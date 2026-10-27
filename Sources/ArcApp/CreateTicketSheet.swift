@@ -45,15 +45,24 @@ struct CreateTicketSheet: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
 
-            // A vertical TextField draws its own placeholder, so caret and placeholder always line up.
-            TextField("Add description… (Markdown)", text: $details, axis: .vertical)
-                .textFieldStyle(.plain)
+            TextEditor(text: $details)
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.textPrimary)
-                .lineLimit(5...12)
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
+                .scrollContentBackground(.hidden)
+                .overlay(alignment: .topLeading) {
+                    if details.isEmpty {
+                        Text("Add description… (Markdown)")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.textTertiary)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .frame(height: 110)
+                .accessibilityLabel("Description (Markdown)")
+                .padding(.horizontal, 15)
+                .padding(.top, 8)
 
             pills
                 .padding(.horizontal, 16)
