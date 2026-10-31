@@ -1,32 +1,24 @@
 #!/bin/sh
-# Builds a release and assembles build/Arc.app (signed ad hoc, for local use).
-#
-#   Contents/MacOS/ArcApp      the SwiftUI app
-#   Contents/Helpers/arc       the command-line tool / MCP server
-#   Contents/Resources/        icon + SwiftPM resource bundles
-#
-# The app executable is not called "Arc": APFS is case-insensitive, so it would collide with "arc".
+# Builds build/Arc.app for local development and signs it with Apple Development.
+# The CloudKit-enabled Mac development provisioning profile must be supplied explicitly.
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/signing.sh
 
+: "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:?Set ARC_DEVELOPMENT_PROVISIONING_PROFILE to the CloudKit-enabled Mac development profile.}"
+ARC_DEVELOPMENT_SIGNING_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
+
+arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
-
 APP="build/Arc.app"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+arc_assemble_app "$BIN" "$APP"
+arc_sign_app \
+    "$APP" \
+    "$ARC_DEVELOPMENT_SIGNING_IDENTITY" \
+    "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" \
+    Resources/ArcApp.Development.entitlements \
+    development
 
-cp "$BIN/ArcApp" "$APP/Contents/MacOS/ArcApp"
-cp "$BIN/arc" "$APP/Contents/Helpers/arc"
-cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-for bundle in "$BIN"/*.bundle; do
-    [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
-done
-
-# Helper first, then the app that contains it.
-codesign --force --sign - "$APP/Contents/Helpers/arc"
-codesign --force --sign - "$APP"
-codesign --verify --strict "$APP"
-
-echo "Built $APP"
+codesign -d --entitlements - --xml "$APP"
+echo "Built Apple Development-signed $APP"

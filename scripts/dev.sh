@@ -1,12 +1,16 @@
 #!/bin/sh
-# Rebuilds and relaunches build/Arc-dev.app whenever a source file changes.
-# /Applications/Arc.app can point at this bundle, so Dock/Finder launches always use the latest debug build.
-# The app restores the screen you were on, so a change is a short blink rather than a restart.
+# Rebuilds, Apple Development-signs, and relaunches build/Arc-dev.app when source files change.
+# /Applications/Arc.app can point at this bundle, so Dock/Finder launches use the latest debug build.
 #
 #   scripts/dev.sh        watch, rebuild, relaunch
 #   Ctrl-C                stop (also quits the app)
 set -u
 cd "$(dirname "$0")/.."
+. scripts/signing.sh
+
+: "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:?Set ARC_DEVELOPMENT_PROVISIONING_PROFILE to the CloudKit-enabled Mac development profile.}"
+ARC_DEVELOPMENT_SIGNING_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
+arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development || exit 1
 
 STAMP="$(mktemp -t arc-dev)"
 APP="build/Arc-dev.app"
@@ -24,45 +28,43 @@ cleanup() { stop_app; rm -f "$STAMP"; exit 0; }
 trap cleanup INT TERM
 
 assemble_app() {
-    BIN="$1"
-    TEMP="$APP.tmp"
-    rm -rf "$TEMP"
-    mkdir -p "$TEMP/Contents/MacOS" "$TEMP/Contents/Helpers" "$TEMP/Contents/Resources"
-
-    cp "$BIN/ArcApp" "$TEMP/Contents/MacOS/ArcApp"
-    cp "$BIN/arc" "$TEMP/Contents/Helpers/arc"
-    cp Resources/Info.plist "$TEMP/Contents/Info.plist"
-    cp Resources/AppIcon.icns "$TEMP/Contents/Resources/AppIcon.icns"
-    for bundle in "$BIN"/*.bundle; do
-        [ -e "$bundle" ] && cp -R "$bundle" "$TEMP/Contents/Resources/"
-    done
-
-    codesign --force --sign - "$TEMP/Contents/Helpers/arc" >/dev/null
-    codesign --force --sign - "$TEMP" >/dev/null
+    bin="$1"
+    temp="$APP.tmp"
+    arc_assemble_app "$bin" "$temp"
+    if ! arc_sign_app \
+        "$temp" \
+        "$ARC_DEVELOPMENT_SIGNING_IDENTITY" \
+        "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" \
+        Resources/ArcApp.Development.entitlements \
+        development >/dev/null 2>&1
+    then
+        rm -rf "$temp"
+        return 1
+    fi
     rm -rf "$APP"
-    mv "$TEMP" "$APP"
+    mv "$temp" "$APP"
 }
 
 build_and_run() {
     touch "$STAMP"
-    if OUTPUT="$(swift build 2>&1)"; then
-        BIN="$(swift build --show-bin-path)"
+    if output="$(swift build 2>&1)"; then
+        bin="$(swift build --show-bin-path)"
         stop_app
-        if assemble_app "$BIN"; then
+        if assemble_app "$bin"; then
             "$APP/Contents/MacOS/ArcApp" &
             PID=$!
             echo "[dev] launched $APP ($(date +%H:%M:%S))"
         else
-            echo "[dev] could not assemble $APP"
+            echo "[dev] could not assemble and sign $APP"
         fi
     else
-        echo "$OUTPUT" | grep -E "error:" | head -20
+        echo "$output" | grep -E "error:" | head -20
         echo "[dev] build failed; keeping the running app"
     fi
 }
 
 changed() {
-    find Sources Package.swift -type f \( -name '*.swift' -o -name 'Package.swift' -o -name '*.md' \) -newer "$STAMP" 2>/dev/null | head -1
+    find Sources Resources Package.swift -type f \( -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name 'Package.swift' \) -newer "$STAMP" 2>/dev/null | head -1
 }
 
 build_and_run
