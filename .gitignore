@@ -5,3 +5,4 @@ build/
 *.xcodeproj
 xcuserdata/
 import/
+.local/

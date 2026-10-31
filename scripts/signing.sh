@@ -11,9 +11,10 @@ arc_require_file() {
     fi
 }
 
-arc_validate_profile() {
+arc_validate_profile() (
     profile="$1"
     environment="$2"
+    distribution="${3:-any}"
     profile_plist="$(mktemp -t arc-profile)"
 
     if ! security cms -D -i "$profile" > "$profile_plist" 2>/dev/null; then
@@ -27,8 +28,14 @@ arc_validate_profile() {
     containers="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-identifiers' "$profile_plist" 2>/dev/null || true)"
     services="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-services' "$profile_plist" 2>/dev/null || true)"
     environments="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-environment' "$profile_plist" 2>/dev/null || true)"
+    provisions_all_devices="$(/usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$profile_plist" 2>/dev/null || true)"
+    expiration_date="$(plutil -extract ExpirationDate raw -o - "$profile_plist" 2>/dev/null || true)"
     rm -f "$profile_plist"
 
+    if [ -z "$expiration_date" ] || [ "$expiration_date" \< "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ]; then
+        echo "Provisioning profile is expired or has no expiration date." >&2
+        return 1
+    fi
     if [ "$team_id" != "$ARC_TEAM_ID" ]; then
         echo "Provisioning profile team is '$team_id'; expected '$ARC_TEAM_ID'." >&2
         return 1
@@ -49,7 +56,11 @@ arc_validate_profile() {
         echo "Provisioning profile does not permit the '$environment' CloudKit environment." >&2
         return 1
     fi
-}
+    if [ "$distribution" = "release" ] && [ "$provisions_all_devices" != "true" ]; then
+        echo "Provisioning profile is not a Developer ID direct-distribution profile." >&2
+        return 1
+    fi
+)
 
 arc_assemble_app() {
     bin="$1"

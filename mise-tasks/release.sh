@@ -1,14 +1,16 @@
-#!/bin/sh
-# Builds, Developer ID-signs, notarizes, and staples build/Arc-release.app.
-set -eu
-cd "$(dirname "$0")/.."
+#!/usr/bin/env bash
+#MISE description="Build, Developer ID-sign, notarize, and staple Arc"
+#MISE depends=["signing-prepare"]
+set -euo pipefail
+
+cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/signing.sh
 
 : "${ARC_RELEASE_PROVISIONING_PROFILE:?Set ARC_RELEASE_PROVISIONING_PROFILE to the CloudKit-enabled Developer ID profile.}"
 : "${ARC_NOTARY_KEYCHAIN_PROFILE:?Set ARC_NOTARY_KEYCHAIN_PROFILE to a notarytool keychain profile.}"
 ARC_RELEASE_SIGNING_IDENTITY="${ARC_RELEASE_SIGNING_IDENTITY:-Developer ID Application: Fickle Bits, LLC (C2K3864N2N)}"
 
-arc_validate_profile "$ARC_RELEASE_PROVISIONING_PROFILE" Production
+arc_validate_profile "$ARC_RELEASE_PROVISIONING_PROFILE" Production release
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
 APP="build/Arc-release.app"
@@ -21,7 +23,7 @@ arc_sign_app \
     Resources/ArcApp.Release.entitlements \
     release
 
-if ! codesign -dv --verbose=4 "$APP" 2>&1 | grep -Fq '(runtime)'; then
+if ! codesign -dv --verbose=4 "$APP" 2>&1 | grep -F '(runtime)' >/dev/null; then
     echo "The release app signature does not enable the hardened runtime." >&2
     exit 1
 fi

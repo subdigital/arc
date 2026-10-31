@@ -1,0 +1,8 @@
+[tools]
+"github:rorkai/App-Store-Connect-CLI" = { version = "latest", rename_exe = "asc" }
+jq = "latest"
+
+[env]
+ARC_NOTARY_KEYCHAIN_PROFILE = "ARC_NOTARY"
+ARC_RELEASE_PROFILE_NAME = "Arc Developer ID"
+ARC_RELEASE_PROVISIONING_PROFILE = ".local/signing/ArcDeveloperID.provisionprofile"

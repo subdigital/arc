@@ -67,25 +67,27 @@ The app entitlements must name the Arc container and Development environment. Th
 ### Developer ID release and notarization
 
 1. Install `Developer ID Application: Fickle Bits, LLC (C2K3864N2N)`.
-2. Download a Developer ID provisioning profile for `com.ficklebits.arc` with CloudKit and `iCloud.com.ficklebits.arc`, then set `ARC_RELEASE_PROVISIONING_PROFILE` to its path. A profile exported by Xcode is available inside the exported app at `Contents/embedded.provisionprofile`.
-3. Store notarization credentials in the login keychain. This Apple ID form prompts securely for the app-specific password:
+2. Prepare the Developer ID provisioning profile:
 
    ```sh
-   xcrun notarytool store-credentials ARC_NOTARY \
-       --apple-id "your-apple-id" \
-       --team-id C2K3864N2N
+   mise run signing-prepare
    ```
 
-   Alternatively, use `--key`, `--key-id`, and `--issuer` for a local App Store Connect team API key. Keep the `.p8` file and all identifiers outside the repository.
+   The task validates the ignored `.local/signing/ArcDeveloperID.provisionprofile` cache. If needed, it copies a matching profile from Xcode's local profile directories or downloads an active ASC `MAC_APP_DIRECT` profile named `Arc Developer ID`. The profile must use `com.ficklebits.arc`, include `iCloud.com.ficklebits.arc`, and permit Production CloudKit. A profile exported by Xcode is also available inside the exported app at `Contents/embedded.provisionprofile`.
+3. Store notarization credentials in the login keychain. The task asks for the Apple Account email and then securely prompts for its app-specific password:
+
+   ```sh
+   mise run notary-setup
+   ```
+
+   To avoid the email prompt, set `ARC_NOTARY_APPLE_ID` for that invocation. Alternatively, use `notarytool store-credentials` directly with `--key`, `--key-id`, and `--issuer` for a local App Store Connect team API key. Keep the `.p8` file and all identifiers outside the repository.
 4. Build, sign with the hardened runtime, submit, staple, and validate:
 
    ```sh
-   export ARC_RELEASE_PROVISIONING_PROFILE="$HOME/path/to/ArcDeveloperID.provisionprofile"
-   export ARC_NOTARY_KEYCHAIN_PROFILE=ARC_NOTARY
-   scripts/release.sh
+   mise run release
    ```
 
-`scripts/release.sh` signs the helper first without CloudKit entitlements, signs the app with the Production CloudKit environment and hardened runtime, submits `build/Arc-release.zip` with `notarytool`, staples the accepted ticket, and verifies the result with `stapler`, `codesign`, and `spctl`. It exits on any failed signing, notarization, or validation step.
+`mise.toml` supplies the `ARC_NOTARY` keychain profile name and stable ignored profile-cache path. `mise-tasks/release.sh` depends on profile preparation, signs the helper first without CloudKit entitlements, signs the app with the Production CloudKit environment and hardened runtime, submits `build/Arc-release.zip` with `notarytool`, staples the accepted ticket, and verifies the result with `stapler`, `codesign`, and `spctl`. It exits on any failed signing, notarization, or validation step.
 
 ## Data location
 
