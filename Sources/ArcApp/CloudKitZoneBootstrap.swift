@@ -8,11 +8,11 @@ struct CloudKitZoneBootstrap: Sendable {
     static let zoneName = "ArcSyncZone"
 
     private let saveZone: @Sendable (String) async throws -> Void
-    private let recordFailure: @Sendable (String) -> Void
+    private let recordFailure: @Sendable (String) async -> Void
 
     init(
         saveZone: @escaping @Sendable (String) async throws -> Void,
-        recordFailure: @escaping @Sendable (String) -> Void
+        recordFailure: @escaping @Sendable (String) async -> Void
     ) {
         self.saveZone = saveZone
         self.recordFailure = recordFailure
@@ -40,7 +40,7 @@ struct CloudKitZoneBootstrap: Sendable {
             return .ready
         } catch {
             let diagnostic = Self.diagnostic(for: error)
-            recordFailure(diagnostic)
+            await recordFailure(diagnostic)
             return .unavailable(diagnostic)
         }
     }
