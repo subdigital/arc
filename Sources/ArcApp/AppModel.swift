@@ -45,6 +45,7 @@ final class AppModel {
     let store: ArcStore
     let feed: ChangeFeed
     let settingsStore: ViewSettingsStore
+    let ticketDraftStore: TicketDraftStore
 
     var selection: SidebarSelection = .allTasks {
         didSet {
@@ -139,6 +140,18 @@ final class AppModel {
     /// Tickets the "Set Parent" picker is choosing a parent for.
     var parentPicking: [String]?
 
+    var ticketIDForCopy: String? {
+        switch path.last {
+        case .ticket(let id), .children(let id): id
+        case nil: selectedTicketID
+        }
+    }
+
+    private var openTicketID: String? {
+        guard case .ticket(let id) = path.last else { return nil }
+        return id
+    }
+
     var creation: CreationRequest?
     var projectEditor: ProjectEditorRequest?
     var error: PresentedError?
@@ -163,9 +176,14 @@ final class AppModel {
     /// Bumped to ask the visible ticket list to toggle between list and board.
     private(set) var layoutToggleRequests = 0
 
-    init(store: ArcStore, settingsStore: ViewSettingsStore = ViewSettingsStore()) {
+    init(
+        store: ArcStore,
+        settingsStore: ViewSettingsStore = ViewSettingsStore(),
+        ticketDraftStore: TicketDraftStore = TicketDraftStore()
+    ) {
         self.store = store
         self.settingsStore = settingsStore
+        self.ticketDraftStore = ticketDraftStore
         self.feed = ChangeFeed(store: store)
     }
 
@@ -207,6 +225,12 @@ final class AppModel {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command {
             switch event.keyCode {
+            case 9: // ⌘V adds pasted images to an open ticket when no text control has focus.
+                guard let ticketID = openTicketID else { return false }
+                let images = PastedImages.read()
+                guard !images.isEmpty else { return false }
+                Task { await attach(images, to: ticketID) }
+                return true
             case 123: navigateBack(); return true      // ⌘←
             case 124: navigateForward(); return true   // ⌘→
             default: return false
@@ -362,8 +386,8 @@ final class AppModel {
         return selectedTicketID.map { [$0] } ?? []
     }
 
-    /// The tickets a right-click on `id` should affect: all ticked rows when `id` is one of them.
-    func contextTargets(for id: String) -> [String] {
+    /// The tickets a row action on `id` should affect: all ticked rows when `id` is one of them.
+    func selectionTargets(for id: String) -> [String] {
         checkedTicketIDs.contains(id) ? Array(checkedTicketIDs) : [id]
     }
 
@@ -407,9 +431,29 @@ final class AppModel {
         }
     }
 
-    func copyToPasteboard(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    private func attach(_ images: [PastedImage], to ticketID: String) async {
+        var attachedCount = 0
+        for image in images {
+            if await perform({
+                try await store.addFile(ticketId: ticketID, data: image.data, filename: image.filename)
+            }) != nil {
+                attachedCount += 1
+            }
+        }
+        guard attachedCount > 0 else { return }
+        showToast("Attached \(attachedCount) \(attachedCount == 1 ? "image" : "images")")
+    }
+
+    func copyTicketIdentifier(to pasteboard: NSPasteboard = .general) async {
+        guard let id = ticketIDForCopy else { return }
+        guard let ticket = await perform({ try await store.ticket(id: id) }) else { return }
+        copyToPasteboard(ticket.identifier, pasteboard: pasteboard)
+        showToast("Copied \(ticket.identifier)")
+    }
+
+    func copyToPasteboard(_ text: String, pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 }
 

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Rebuilds and relaunches the app whenever a source file changes (debug build, no bundling).
+# Rebuilds and relaunches build/Arc-dev.app whenever a source file changes.
+# /Applications/Arc.app can point at this bundle, so Dock/Finder launches always use the latest debug build.
 # The app restores the screen you were on, so a change is a short blink rather than a restart.
 #
 #   scripts/dev.sh        watch, rebuild, relaunch
@@ -8,6 +9,7 @@ set -u
 cd "$(dirname "$0")/.."
 
 STAMP="$(mktemp -t arc-dev)"
+APP="build/Arc-dev.app"
 PID=""
 
 stop_app() {
@@ -21,13 +23,38 @@ stop_app() {
 cleanup() { stop_app; rm -f "$STAMP"; exit 0; }
 trap cleanup INT TERM
 
+assemble_app() {
+    BIN="$1"
+    TEMP="$APP.tmp"
+    rm -rf "$TEMP"
+    mkdir -p "$TEMP/Contents/MacOS" "$TEMP/Contents/Helpers" "$TEMP/Contents/Resources"
+
+    cp "$BIN/ArcApp" "$TEMP/Contents/MacOS/ArcApp"
+    cp "$BIN/arc" "$TEMP/Contents/Helpers/arc"
+    cp Resources/Info.plist "$TEMP/Contents/Info.plist"
+    cp Resources/AppIcon.icns "$TEMP/Contents/Resources/AppIcon.icns"
+    for bundle in "$BIN"/*.bundle; do
+        [ -e "$bundle" ] && cp -R "$bundle" "$TEMP/Contents/Resources/"
+    done
+
+    codesign --force --sign - "$TEMP/Contents/Helpers/arc" >/dev/null
+    codesign --force --sign - "$TEMP" >/dev/null
+    rm -rf "$APP"
+    mv "$TEMP" "$APP"
+}
+
 build_and_run() {
     touch "$STAMP"
-    if OUTPUT="$(swift build --product ArcApp 2>&1)"; then
+    if OUTPUT="$(swift build 2>&1)"; then
+        BIN="$(swift build --show-bin-path)"
         stop_app
-        "$(swift build --product ArcApp --show-bin-path)/ArcApp" &
-        PID=$!
-        echo "[dev] launched ($(date +%H:%M:%S))"
+        if assemble_app "$BIN"; then
+            "$APP/Contents/MacOS/ArcApp" &
+            PID=$!
+            echo "[dev] launched $APP ($(date +%H:%M:%S))"
+        else
+            echo "[dev] could not assemble $APP"
+        fi
     else
         echo "$OUTPUT" | grep -E "error:" | head -20
         echo "[dev] build failed; keeping the running app"

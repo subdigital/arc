@@ -1,3 +1,4 @@
+import AppKit
 import ArcCore
 import Foundation
 import Testing
@@ -6,8 +7,12 @@ import Testing
 @MainActor
 @Suite struct AppModelTests {
     private func model() throws -> AppModel {
-        AppModel(store: try ArcStore(path: temporaryDatabasePath()),
-                 settingsStore: ViewSettingsStore(defaults: UserDefaults(suiteName: "arc-\(UUID().uuidString)")!))
+        let defaults = UserDefaults(suiteName: "arc-\(UUID().uuidString)")!
+        return AppModel(
+            store: try ArcStore(path: temporaryDatabasePath()),
+            settingsStore: ViewSettingsStore(defaults: defaults),
+            ticketDraftStore: TicketDraftStore(defaults: defaults)
+        )
     }
 
     // MARK: History
@@ -110,13 +115,13 @@ import Testing
         #expect(app.error == nil)
     }
 
-    @Test func contextMenuTargetsAllTickedRowsOnlyWhenRightClickingOne() throws {
+    @Test func rowActionsTargetAllTickedRowsOnlyWhenActingOnOne() throws {
         let app = try model()
         app.checkedTicketIDs = ["a", "b"]
-        #expect(Set(app.contextTargets(for: "a")) == ["a", "b"])
-        #expect(app.contextTargets(for: "c") == ["c"])
+        #expect(Set(app.selectionTargets(for: "a")) == ["a", "b"])
+        #expect(app.selectionTargets(for: "c") == ["c"])
         app.checkedTicketIDs = []
-        #expect(app.contextTargets(for: "a") == ["a"])
+        #expect(app.selectionTargets(for: "a") == ["a"])
     }
 
     @Test func bulkMoveChangesEveryTicketsProject() async throws {
@@ -192,5 +197,20 @@ import Testing
         let urgent = TicketPriority.menuOrder.firstIndex(of: .urgent)!
         await app.applyPick(urgent, for: PickerRequest(ticketIDs: [one.id], kind: .priority))
         #expect(try await app.store.ticket(id: one.id).priority == .urgent)
+    }
+
+    @Test func copiesTheOpenTicketIdentifierInsteadOfTheListCursor() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "A")
+        let selected = try await app.store.createTicket(NewTicket(title: "Selected", projectId: project.id))
+        let open = try await app.store.createTicket(NewTicket(title: "Open", projectId: project.id))
+        let pasteboard = NSPasteboard.withUniqueName()
+
+        app.selectedTicketID = selected.id
+        app.open(ticket: open.id)
+        await app.copyTicketIdentifier(to: pasteboard)
+
+        #expect(pasteboard.string(forType: .string) == open.identifier)
+        #expect(app.toast?.message == "Copied \(open.identifier)")
     }
 }

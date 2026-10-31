@@ -17,6 +17,7 @@ struct ShortcutsOverlay: View {
             ("⌘N", "New task"),
             ("⇧⌘N", "New project"),
             ("⌘B", "Switch between list and board"),
+            ("⌘.", "Copy the current ticket ID"),
             ("⌘←  ⌘→", "Back / forward (also ⌘[ ⌘])"),
             ("?", "Show this panel"),
             ("⌘,", "Settings"),

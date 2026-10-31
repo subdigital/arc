@@ -73,6 +73,12 @@ struct ArcApp: App {
                     model?.requestLayoutToggle()
                 }
                 .keyboardShortcut("b")
+
+                Button("Copy Ticket ID") {
+                    Task { await model?.copyTicketIdentifier() }
+                }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(model?.ticketIDForCopy == nil)
             }
         }
 

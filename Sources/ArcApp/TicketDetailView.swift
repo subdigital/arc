@@ -10,13 +10,13 @@ struct TicketDetailView: View {
     @State private var titleDraft = ""
     @State private var descriptionDraft = ""
     @State private var isEditingDescription = false
+    @State private var descriptionFocused = false
     @State private var descriptionSaveTask: Task<Void, Never>?
     @State private var newSubtask = ""
     @State private var commentDraft = ""
     @State private var replyingTo: String?
     @State private var replyDraft = ""
     @FocusState private var titleFocused: Bool
-    @FocusState private var descriptionFocused: Bool
     @FocusState private var commentFocused: Bool
 
     var body: some View {
@@ -52,6 +52,16 @@ struct TicketDetailView: View {
             }
             if press.key == .delete, press.modifiers.contains(.command) {
                 app.pendingDeletion = ticketID
+                return .handled
+            }
+            if press.characters.lowercased() == "v",
+               press.modifiers == .command,
+               !isEditingDescription,
+               !isEditingText
+            {
+                let images = PastedImages.read()
+                guard !images.isEmpty else { return .ignored }
+                Task { await attachPastedImages(images) }
                 return .handled
             }
             return .ignored
@@ -144,19 +154,20 @@ struct TicketDetailView: View {
     @ViewBuilder
     private func descriptionSection(_ detail: TicketDetail) -> some View {
         if isEditingDescription {
-            TextEditor(text: $descriptionDraft)
-                .font(.system(size: 13, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 120)
-                .padding(8)
-                .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 1))
-                .focused($descriptionFocused)
-                .onChange(of: descriptionFocused) {
-                    if !descriptionFocused { finishEditingDescription() }
-                }
-                .onChange(of: descriptionDraft) { scheduleDescriptionSave() }
-                .accessibilityLabel("Description (Markdown)")
+            MarkdownTextEditor(
+                text: $descriptionDraft,
+                font: .monospacedSystemFont(ofSize: 13, weight: .regular),
+                isFocused: $descriptionFocused,
+                onPasteImages: pasteImagesInline
+            )
+            .frame(minHeight: 120)
+            .padding(8)
+            .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 1))
+            .onChange(of: descriptionFocused) {
+                if !descriptionFocused { finishEditingDescription() }
+            }
+            .onChange(of: descriptionDraft) { scheduleDescriptionSave() }
         } else if detail.ticket.description.isEmpty {
             Text("Add description…")
                 .font(Theme.rowFont)
@@ -183,6 +194,38 @@ struct TicketDetailView: View {
         descriptionDraft = detail?.ticket.description ?? ""
         isEditingDescription = true
         descriptionFocused = true
+    }
+
+    private func pasteImagesInline(_ images: [PastedImage]) async -> [String] {
+        await attachPastedImages(images).compactMap { attachment in
+            guard let url = app.store.fileURL(for: attachment) else { return nil }
+            return "![\(markdownAltText(attachment.title))](\(url.absoluteString))"
+        }
+    }
+
+    @discardableResult
+    private func attachPastedImages(_ images: [PastedImage]) async -> [Attachment] {
+        var attachments: [Attachment] = []
+        for image in images {
+            do {
+                let attachment = try await app.store.addFile(
+                    ticketId: ticketID,
+                    data: image.data,
+                    filename: image.filename
+                )
+                attachments.append(attachment)
+            } catch {
+                app.present(error)
+            }
+        }
+        return attachments
+    }
+
+    private func markdownAltText(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
     }
 
     private func scheduleDescriptionSave() {

@@ -177,7 +177,7 @@ struct TicketRowView: View {
         .buttonStyle(.plain)
         .help(kind == .status ? "Change status" : "Change priority")
         .popover(isPresented: Binding(get: { picker == kind }, set: { if !$0 { picker = nil } }), arrowEdge: .bottom) {
-            let request = PickerRequest(ticketIDs: [ticket.id], kind: kind)
+            let request = PickerRequest(ticketIDs: app.selectionTargets(for: ticket.id), kind: kind)
             PickerPopover(request: request) { index in
                 picker = nil
                 Task { await app.applyPick(index, for: request) }

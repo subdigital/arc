@@ -76,7 +76,7 @@ struct TicketContextMenu: ViewModifier {
         content.contextMenu {
             let ticket = summary.ticket
             // Right-clicking a ticked row acts on every ticked row; any other row acts alone.
-            let targets = app.contextTargets(for: ticket.id)
+            let targets = app.selectionTargets(for: ticket.id)
             let many = targets.count > 1
             Menu("Status") {
                 StatusMenuItems(current: many ? nil : ticket.status) { status in

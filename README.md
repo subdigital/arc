@@ -23,7 +23,13 @@ scripts/bundle.sh      # assemble build/Arc.app
 open build/Arc.app
 ```
 
-For development, `scripts/dev.sh` watches `Sources/`, rebuilds on each change and relaunches the debug app. The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
+For development, `scripts/dev.sh` watches `Sources/`, assembles `build/Arc-dev.app` from the latest debug build, and relaunches it after each change. Pointing `/Applications/Arc.app` at that bundle keeps Dock and Finder launches on the current development build:
+
+```sh
+ln -sfn "$PWD/build/Arc-dev.app" /Applications/Arc.app
+```
+
+The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
 
 The app is signed ad hoc for local use. If you copy it to another Mac, Gatekeeper will ask for confirmation the first time.
 

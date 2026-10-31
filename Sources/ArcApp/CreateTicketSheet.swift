@@ -8,6 +8,7 @@ struct CreateTicketSheet: View {
 
     @State private var title = ""
     @State private var details = ""
+    @State private var pendingPastedImages: [PendingPastedImage] = []
     @State private var projectID: String?
     @State private var parentID: String?
     @State private var status: TicketStatus
@@ -15,6 +16,8 @@ struct CreateTicketSheet: View {
     @State private var createMore: Bool
     @State private var parent: Ticket?
     @State private var showingParentPicker = false
+    @State private var hasLoadedDraft = false
+    @State private var restoredSavedDraft = false
     @FocusState private var titleFocused: Bool
 
     init(request: CreationRequest) {
@@ -45,23 +48,13 @@ struct CreateTicketSheet: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
 
-            TextEditor(text: $details)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.textPrimary)
-                .scrollContentBackground(.hidden)
-                .overlay(alignment: .topLeading) {
-                    if details.isEmpty {
-                        Text("Add description… (Markdown)")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Theme.textTertiary)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+            MarkdownTextEditor(
+                text: $details,
+                placeholder: "Add description… (Markdown)",
+                onPasteImages: stagePastedImages
+            )
                 .frame(height: 110)
-                .accessibilityLabel("Description (Markdown)")
-                .padding(.horizontal, 15)
+                .padding(.horizontal, 20)
                 .padding(.top, 8)
 
             pills
@@ -77,7 +70,7 @@ struct CreateTicketSheet: View {
                     .controlSize(.small)
                     .font(Theme.metaFont)
                     .foregroundStyle(Theme.textSecondary)
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { cancel() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(SubtleButtonStyle())
                 Button("Create Ticket") { save() }
@@ -92,14 +85,18 @@ struct CreateTicketSheet: View {
         .frame(width: 640)
         .background(Theme.bgElevated)
         .onAppear {
+            restoreDraft()
             titleFocused = true
-            if projectID == nil { projectID = app.projects.first?.id }
+        }
+        .onChange(of: draft) {
+            guard hasLoadedDraft else { return }
+            app.ticketDraftStore.save(draft)
         }
         .task(id: parentID) {
             guard let parentID else { parent = nil; return }
             parent = try? await app.store.ticket(id: parentID)
             // A child defaults to its parent's project until another one is chosen.
-            if request.projectID == nil, let parent { projectID = parent.projectId }
+            if !restoredSavedDraft, request.projectID == nil, let parent { projectID = parent.projectId }
         }
     }
 
@@ -121,7 +118,7 @@ struct CreateTicketSheet: View {
             Text("New Ticket").font(.system(size: 13)).foregroundStyle(Theme.textPrimary)
             Spacer()
             Button {
-                dismiss()
+                cancel()
             } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary)
                     .frame(width: 24, height: 24).contentShape(Rectangle())
@@ -176,11 +173,57 @@ struct CreateTicketSheet: View {
         }
     }
 
+    private var draft: TicketDraft {
+        TicketDraft(
+            title: title,
+            details: details,
+            pendingPastedImages: pendingPastedImages,
+            projectID: projectID,
+            parentID: parentID,
+            status: status,
+            priority: priority,
+            createMore: createMore
+        )
+    }
+
+    private func restoreDraft() {
+        guard !hasLoadedDraft else { return }
+        if let draft = app.ticketDraftStore.load() {
+            title = draft.title
+            details = draft.details
+            pendingPastedImages = draft.pendingPastedImages
+            projectID = draft.projectID
+            parentID = draft.parentID
+            status = draft.status
+            priority = draft.priority
+            createMore = draft.createMore
+            restoredSavedDraft = true
+        } else if projectID == nil {
+            projectID = app.projects.first?.id
+        }
+        hasLoadedDraft = true
+    }
+
+    private func cancel() {
+        app.ticketDraftStore.clear()
+        dismiss()
+    }
+
+    private func stagePastedImages(_ images: [PastedImage]) async -> [String] {
+        images.map { image in
+            let pending = PendingPastedImage(image: image)
+            pendingPastedImages.append(pending)
+            return pending.markdown
+        }
+    }
+
     private func save() {
         guard canSave else { return }
+        let pendingImages = pendingPastedImages
+        let description = details
         let new = NewTicket(
             title: title,
-            description: details,
+            description: description,
             projectId: projectID,
             parentId: parentID,
             status: status,
@@ -188,6 +231,15 @@ struct CreateTicketSheet: View {
         )
         Task {
             guard let ticket = await app.perform({ try await app.store.createTicket(new) }) else { return }
+            if !pendingImages.isEmpty {
+                let resolved = await resolve(pendingImages, in: description, ticketID: ticket.id)
+                if resolved != description {
+                    await app.perform {
+                        try await app.store.updateTicket(id: ticket.id, TicketPatch(description: resolved))
+                    }
+                }
+            }
+            app.ticketDraftStore.clear()
             app.selectedTicketID = ticket.id
             app.showToast("Created \(ticket.identifier)")
             dismiss()
@@ -204,6 +256,45 @@ struct CreateTicketSheet: View {
             app.creation = next
         }
     }
+
+    private func resolve(_ pendingImages: [PendingPastedImage], in description: String, ticketID: String) async -> String {
+        var resolved = description
+        for pending in pendingImages {
+            guard resolved.contains(pending.source) else { continue }
+            do {
+                let attachment = try await app.store.addFile(
+                    ticketId: ticketID,
+                    data: pending.image.data,
+                    filename: pending.image.filename
+                )
+                guard let url = app.store.fileURL(for: attachment) else { continue }
+                resolved = resolved.replacingOccurrences(of: pending.source, with: url.absoluteString)
+            } catch {
+                app.present(error)
+                resolved = resolved.replacingOccurrences(of: pending.markdown, with: pending.altText)
+            }
+        }
+        return resolved
+    }
+}
+
+struct PendingPastedImage: Codable, Equatable {
+    let id: UUID
+    let image: PastedImage
+
+    init(id: UUID = UUID(), image: PastedImage) {
+        self.id = id
+        self.image = image
+    }
+
+    var source: String { "arc-pasted-image://\(id.uuidString)" }
+    var altText: String {
+        image.filename
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
+    }
+    var markdown: String { "![\(altText)](\(source))" }
 }
 
 /// Capsule used for the property chips in the creation sheet.
