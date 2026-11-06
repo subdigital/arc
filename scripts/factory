@@ -7,6 +7,7 @@
 #   ARC_FACTORY_SESSION_ID=arc-factory-director
 #   ARC_FACTORY_MIN_SLEEP=60
 #   ARC_FACTORY_MAX_SLEEP=1800
+#   ARC_FACTORY_RECONCILE_INTERVAL=300
 #   ARC_FACTORY_PI_ARGS='--model <provider/model:thinking>'
 #   REX=1  # show each subagent worker in a Rex terminal tab
 # Press Enter while sleeping to poll immediately, or type a question for the
@@ -203,7 +204,7 @@ class DirectorRun
     <<~PROMPT
       This is a user-authorized Arc factory polling cycle. Act only as the Director.
 
-      Read roles/DIRECTOR.md and the Arc skill, then inspect the Arc project and repository state. Reconcile interrupted work first. Process all changes since the previous cycle: triage new or clarified tickets (parallel read-only Triage Agents are allowed), and when the exclusive main lane is available, select ready work and facilitate the complete Engineering → QA workflow. Respect the main-writer lock and never run concurrent repository writers.
+      Read roles/DIRECTOR.md and the Arc skill, then inspect the Arc project and repository state. Reconcile interrupted work first. Re-evaluate every recorded blocker against its specific clearing condition, even when Arc has not changed; when a blocker has cleared, record the unblock once and continue the workflow. Process all changes since the previous cycle: triage new or clarified tickets (parallel read-only Triage Agents are allowed), and when the exclusive main lane is available, select ready work and facilitate the complete Engineering → QA workflow. Respect the main-writer lock and never run concurrent repository writers.
 
       #{worker_placement_prompt}
 
@@ -374,10 +375,12 @@ project = ENV.fetch("ARC_FACTORY_PROJECT", "Arc")
 session_id = ENV.fetch("ARC_FACTORY_SESSION_ID", "arc-factory-director")
 minimum_sleep = Integer(ENV.fetch("ARC_FACTORY_MIN_SLEEP", "60"), 10)
 maximum_sleep = Integer(ENV.fetch("ARC_FACTORY_MAX_SLEEP", "1800"), 10)
+reconcile_interval = Integer(ENV.fetch("ARC_FACTORY_RECONCILE_INTERVAL", "300"), 10)
 pi_args = Shellwords.split(ENV.fetch("ARC_FACTORY_PI_ARGS", ""))
 rex_enabled = ENV.fetch("REX", "") == "1"
 raise "ARC_FACTORY_MIN_SLEEP must be positive" unless minimum_sleep.positive?
 raise "ARC_FACTORY_MAX_SLEEP must be at least ARC_FACTORY_MIN_SLEEP" if maximum_sleep < minimum_sleep
+raise "ARC_FACTORY_RECONCILE_INTERVAL must be positive" unless reconcile_interval.positive?
 raise "REX=1 requires running the factory inside Rex (REX_SESSION is not set)" if rex_enabled && ENV.fetch("REX_SESSION", "").strip.empty?
 
 log = FactoryLog.new
@@ -402,6 +405,7 @@ Signal.trap("TERM") { stop_requested = true; Thread.main.raise(Interrupt) }
 
 baseline = nil
 delay = minimum_sleep
+last_director_cycle_at = nil
 force_run = true
 exit_status = 0
 interactive_polling = $stdin.tty?
@@ -414,12 +418,22 @@ begin
     begin
       current = fingerprint.calculate
       changed = !baseline.nil? && current != baseline
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      reconciliation_due = last_director_cycle_at && (now - last_director_cycle_at >= reconcile_interval)
 
-      if force_run || baseline.nil? || changed
-        log.factory(changed ? "Arc changes detected" : "starting initial Director cycle")
+      if force_run || baseline.nil? || changed || reconciliation_due
+        reason = if changed
+                   "Arc changes detected"
+                 elsif reconciliation_due
+                   "periodic blocker reconciliation due"
+                 else
+                   "starting initial Director cycle"
+                 end
+        log.factory(reason)
         active_run = DirectorRun.new(root: root, session_id: session_id, pi_args: pi_args, log: log, rex_enabled: rex_enabled)
         success = active_run.run
         active_run = nil
+        last_director_cycle_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
         baseline = fingerprint.calculate
         delay = minimum_sleep
@@ -448,9 +462,16 @@ begin
       end
     end
 
+    sleep_delay = delay
+    if last_director_cycle_at
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - last_director_cycle_at
+      until_reconciliation = [reconcile_interval - elapsed, 0].max
+      sleep_delay = [sleep_delay, until_reconciliation].min
+    end
+
     if interactive_polling
-      log.factory("sleeping #{delay}s; press Enter to poll now, or type a question for the Director")
-      ready = IO.select([$stdin], nil, nil, delay)
+      log.factory("sleeping #{sleep_delay.ceil}s; press Enter to poll now, or type a question for the Director")
+      ready = IO.select([$stdin], nil, nil, sleep_delay)
       if ready
         if (line = $stdin.gets)
           question = line.strip
@@ -471,12 +492,12 @@ begin
           end
         else
           interactive_polling = false
-          sleep(delay)
+          sleep(sleep_delay)
         end
       end
     else
-      log.factory("sleeping #{delay}s")
-      sleep(delay)
+      log.factory("sleeping #{sleep_delay.ceil}s")
+      sleep(sleep_delay)
     end
   end
 rescue Interrupt

@@ -27,11 +27,13 @@ Use short, structured comments so another session can recover state:
 
 - `TRIAGE: READY` — requirements are implementable.
 - `TRIAGE: NEEDS CLARIFICATION` — followed by specific questions.
+- `ENGINEERING: BLOCKED` — includes the exact blocker and an observable clearing condition.
+- `ENGINEERING: UNBLOCKED` — recorded once when that clearing condition becomes true.
 - `ENGINEERING: COMPLETE` — includes commits and verification.
 - `QA: PASS` — includes checks performed.
 - `QA: FAIL` — includes reproducible findings.
 
-Comments are the durable handoff record. Never rely only on subagent output or chat history.
+Comments are the durable handoff record. Never rely only on subagent output or chat history. On every factory cycle, including unchanged periodic reconciliation cycles, re-check recorded blockers against their clearing conditions. If one clears, add `ENGINEERING: UNBLOCKED` once and resume the normal workflow; do not repeat unchanged blocker comments.
 
 Status meanings for this workflow:
 

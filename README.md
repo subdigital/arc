@@ -160,6 +160,17 @@ arc skill install --force          # overwrite a different, existing file
 
 The skill text is embedded in the `arc` binary. After editing `skills/arc/SKILL.md`, run `scripts/embed-skill.sh` to regenerate `Sources/ArcAgentKit/SkillText.swift` (a test fails if they drift apart).
 
+## Factory Director
+
+`scripts/factory` watches the Arc project and wakes a persistent Director session when tickets change. It also runs a periodic reconciliation cycle every five minutes by default, so externally resolved blockers—such as a cleaned worktree—can be detected without an Arc comment or manual poll.
+
+```sh
+scripts/factory
+ARC_FACTORY_RECONCILE_INTERVAL=600 scripts/factory  # reconcile every 10 minutes
+```
+
+`ARC_FACTORY_MIN_SLEEP` and `ARC_FACTORY_MAX_SLEEP` control unchanged-project polling backoff. `ARC_FACTORY_RECONCILE_INTERVAL` caps how long the Director can remain asleep between full reconciliation cycles.
+
 ## Importing from Linear
 
 `arc import linear <folder>` reads an export folder (`projects.json`, `teams.json` and `issues-*.json`, as written by the export step described in `openspec`/the project notes) and creates projects, milestones, labels, tickets with their original keys (`FIC-123`), parents, relations, comments with their threads, link attachments and downloaded uploads.
