@@ -415,6 +415,7 @@ log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter p
 
 begin
   loop do
+    retry_backoff_required = false
     begin
       current = fingerprint.calculate
       changed = !baseline.nil? && current != baseline
@@ -438,6 +439,7 @@ begin
         baseline = fingerprint.calculate
         delay = minimum_sleep
         force_run = !success
+        retry_backoff_required = !success
 
         if success
           log.factory("Director and agents are idle")
@@ -455,6 +457,7 @@ begin
       active_run = nil
       force_run = true
       delay = minimum_sleep
+      retry_backoff_required = true
       log.factory("cycle failed: #{error.message}")
       if options[:once]
         exit_status = 1
@@ -468,6 +471,7 @@ begin
       until_reconciliation = [reconcile_interval - elapsed, 0].max
       sleep_delay = [sleep_delay, until_reconciliation].min
     end
+    sleep_delay = [sleep_delay, minimum_sleep].max if retry_backoff_required
 
     if interactive_polling
       log.factory("sleeping #{sleep_delay.ceil}s; press Enter to poll now, or type a question for the Director")
