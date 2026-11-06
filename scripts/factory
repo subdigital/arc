@@ -1,0 +1,491 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Polls the Arc project and wakes a persistent Pi Director session when tickets or
+# comments change. Configuration:
+#   ARC_FACTORY_PROJECT=Arc
+#   ARC_FACTORY_SESSION_ID=arc-factory-director
+#   ARC_FACTORY_MIN_SLEEP=60
+#   ARC_FACTORY_MAX_SLEEP=1800
+#   ARC_FACTORY_PI_ARGS='--model <provider/model:thinking>'
+#   REX=1  # show each subagent worker in a Rex terminal tab
+# Press Enter while sleeping to poll immediately, or type a question for the
+# Director. Ctrl-C asks pi-subagents to stop current-session runs, aborts Pi,
+# and then terminates the whole Director process group if orderly shutdown does
+# not finish.
+
+require "digest"
+require "json"
+require "open3"
+require "optparse"
+require "shellwords"
+require "thread"
+require "time"
+
+class FactoryLog
+  CYAN = "\e[36m"
+  MAGENTA = "\e[35m"
+  DIM = "\e[2m"
+  RESET = "\e[0m"
+
+  def initialize
+    @color = $stdout.tty? && ENV.fetch("NO_COLOR", "").empty?
+  end
+
+  def factory(message)
+    puts colorize(CYAN, "[factory #{Time.now.strftime("%H:%M:%S")}] #{message}")
+  end
+
+  def director(message)
+    puts colorize(MAGENTA, "[director] #{message}")
+  end
+
+  def pi(message)
+    puts colorize(DIM, "[factory/pi] #{message}")
+  end
+
+  private
+
+  def colorize(color, text)
+    @color ? "#{color}#{text}#{RESET}" : text
+  end
+end
+
+class PrefixedStream
+  def initialize(log)
+    @log = log
+    @buffer = +""
+  end
+
+  def write(text)
+    @buffer << text
+    while (newline = @buffer.index("\n"))
+      @log.director(@buffer.slice!(0..newline).chomp)
+    end
+  end
+
+  def finish
+    @log.director(@buffer) unless @buffer.empty?
+    @buffer.clear
+  end
+end
+
+class ArcFingerprint
+  def initialize(root:, project:)
+    @root = root
+    @project = project
+  end
+
+  def calculate
+    tickets = run_json("arc", "list", "--project", @project, "--all", "--json")
+    details = tickets.filter_map { |ticket| ticket["identifier"] }
+                     .sort
+                     .map { |identifier| run_json("arc", "show", identifier, "--json") }
+    Digest::SHA256.hexdigest(JSON.generate(canonical(details)))
+  end
+
+  private
+
+  def run_json(*command)
+    stdout, stderr, status = Open3.capture3(*command, chdir: @root)
+    unless status.success?
+      message = stderr.strip.empty? ? stdout.strip : stderr.strip
+      raise "#{command.join(" ")} failed: #{message}"
+    end
+    JSON.parse(stdout)
+  rescue JSON::ParserError => error
+    raise "#{command.join(" ")} returned invalid JSON: #{error.message}"
+  end
+
+  def canonical(value)
+    case value
+    when Hash
+      value.keys.sort.to_h { |key| [key, canonical(value[key])] }
+    when Array
+      value.map { |item| canonical(item) }
+    else
+      value
+    end
+  end
+end
+
+class DirectorRun
+  IDLE_MARKER = "FACTORY_IDLE"
+
+  def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false)
+    @root = root
+    @session_id = session_id
+    @pi_args = pi_args
+    @log = log
+    @rex_enabled = rex_enabled
+    @stdin = nil
+    @wait_thread = nil
+    @reader_threads = []
+    @mutex = Mutex.new
+    @condition = ConditionVariable.new
+    @idle_marker_seen = false
+    @settled_after_marker = false
+    @exited = false
+    @exit_status = nil
+    @stopping = false
+  end
+
+  def run(question: nil)
+    command = [
+      "pi",
+      "--mode", "rpc",
+      "--session-id", @session_id,
+      "--name", "Arc Factory Director",
+      "--approve",
+      "--append-system-prompt", "roles/DIRECTOR.md",
+      *@pi_args
+    ]
+
+    @log.factory("waking Director session #{@session_id.inspect}")
+    stderr, stdout, stdin, wait_thread = spawn(command)
+    @stdin = stdin
+    @wait_thread = wait_thread
+    stream = PrefixedStream.new(@log)
+
+    @reader_threads << Thread.new { read_stderr(stderr) }
+    @reader_threads << Thread.new { read_stdout(stdout, stream) }
+    @reader_threads << Thread.new { wait_for_exit(wait_thread) }
+
+    send_record(
+      id: "factory-#{question ? "question" : "cycle"}-#{Time.now.to_i}",
+      type: "prompt",
+      message: question ? question_prompt(question) : director_prompt
+    )
+
+    wait_for_completion
+    stream.finish
+
+    success = @idle_marker_seen && @settled_after_marker && (@exit_status.nil? || @exit_status.success?)
+    orderly_shutdown
+    success && (@exit_status.nil? || @exit_status.success?)
+  ensure
+    stop unless @stopping || process_finished?
+  end
+
+  def stop
+    return if @stopping
+
+    @stopping = true
+    @log.factory("stopping Director and its spawned agents")
+    safely_send(id: "factory-stop-agents", type: "prompt", message: "/subagents-stop")
+    sleep(0.5)
+    safely_send(type: "clear_queue")
+    safely_send(type: "abort")
+    safely_close_stdin
+
+    return unless @wait_thread
+    return if @wait_thread.join(5)
+
+    kill_group("TERM")
+    return if @wait_thread.join(3)
+
+    kill_group("KILL")
+    @wait_thread.join(2)
+  ensure
+    @reader_threads.each { |thread| thread.join(1) unless thread == Thread.current }
+  end
+
+  private
+
+  def spawn(command)
+    stdin, stdout, stderr, wait_thread = Open3.popen3(*command, chdir: @root, pgroup: true)
+    [stderr, stdout, stdin, wait_thread]
+  rescue Errno::ENOENT
+    raise "pi was not found on PATH"
+  end
+
+  def director_prompt
+    <<~PROMPT
+      This is a user-authorized Arc factory polling cycle. Act only as the Director.
+
+      Read roles/DIRECTOR.md and the Arc skill, then inspect the Arc project and repository state. Reconcile interrupted work first. Process all changes since the previous cycle: triage new or clarified tickets (parallel read-only Triage Agents are allowed), and when the exclusive main lane is available, select ready work and facilitate the complete Engineering → QA workflow. Respect the main-writer lock and never run concurrent repository writers.
+
+      #{worker_placement_prompt}
+
+      Continue handling native subagent completions until every agent you spawned has finished and there is no immediately actionable work. Give QA a fresh agent with read-only repository authority but enough shell and Arc access to inspect commits and run validation. Do not wait inside this cycle for future user input, credentials, or future ticket changes. Record blockers and clarification requests in Arc. Do not ask questions in this terminal; the user will answer through Arc or a later interactive session.
+
+      Keep your visible progress concise. Your final response must summarize the cycle and end with this exact line on its own:
+      #{IDLE_MARKER}
+
+      Never emit #{IDLE_MARKER} while any spawned agent is still active or while an immediate handoff remains to be performed.
+    PROMPT
+  end
+
+  def question_prompt(question)
+    <<~PROMPT
+      The user is asking the Arc Director a question from the factory terminal.
+
+      Read roles/DIRECTOR.md and the Arc skill as needed. Answer the question directly and concisely. You may inspect Arc and the repository to ground the answer, but do not start a factory polling cycle, mutate Arc or repository files, or spawn agents unless the user explicitly asks you to do so. Do not ask a follow-up question in this terminal; explain any missing information instead.
+
+      #{worker_placement_prompt}
+
+      User question:
+      <question>
+      #{question}
+      </question>
+
+      End your response with this exact line on its own:
+      #{IDLE_MARKER}
+    PROMPT
+  end
+
+  def worker_placement_prompt
+    return "Run subagents normally in the background." unless @rex_enabled
+
+    <<~PROMPT.strip
+      Rex worker display is enabled. Pass `machine: "local"` on every native Pi subagent launch, including each task in parallel or scripted workflows, so every Triage, Engineer, QA, or other worker opens visibly in its own background Rex terminal tab. Do not silently fall back to a headless worker if Rex placement fails; report the placement failure as a blocker.
+    PROMPT
+  end
+
+  def send_record(record)
+    @stdin.write(JSON.generate(record) << "\n")
+    @stdin.flush
+  rescue IOError, Errno::EPIPE => error
+    raise "could not send command to Pi: #{error.message}"
+  end
+
+  def safely_send(record)
+    send_record(record)
+  rescue StandardError
+    nil
+  end
+
+  def read_stdout(stdout, stream)
+    stdout.each_line do |line|
+      handle_record(JSON.parse(line), stream)
+    rescue JSON::ParserError => error
+      @log.pi("invalid RPC record: #{error.message}")
+    end
+  rescue IOError => error
+    @log.pi("RPC output closed: #{error.message}") unless @stopping
+  ensure
+    @mutex.synchronize do
+      @exited = true if process_finished?
+      @condition.broadcast
+    end
+  end
+
+  def handle_record(record, stream)
+    case record["type"]
+    when "message_update"
+      event = record["assistantMessageEvent"] || {}
+      stream.write(event["delta"]) if event["type"] == "text_delta" && event["delta"]
+    when "message_end"
+      message = record["message"] || {}
+      return unless message["role"] == "assistant"
+
+      text = Array(message["content"]).filter_map do |block|
+        block["text"] if block["type"] == "text"
+      end.join
+      if text.lines.any? { |line| line.strip == IDLE_MARKER }
+        @mutex.synchronize do
+          @idle_marker_seen = true
+          @condition.broadcast
+        end
+      end
+    when "agent_settled"
+      @mutex.synchronize do
+        @settled_after_marker = true if @idle_marker_seen
+        @condition.broadcast
+      end
+    when "tool_execution_start"
+      @log.pi("Director tool started: #{record["toolName"]}")
+    when "tool_execution_end"
+      status = record["isError"] ? "failed" : "finished"
+      @log.pi("Director tool #{status}: #{record["toolName"]}")
+    when "response"
+      unless record["success"]
+        @log.pi("RPC #{record["command"]} failed: #{record["error"]}")
+      end
+    when "extension_error"
+      @log.pi("extension error: #{record["error"]}")
+    end
+  end
+
+  def read_stderr(stderr)
+    stderr.each_line { |line| @log.pi(line.rstrip) }
+  rescue IOError
+    nil
+  end
+
+  def wait_for_exit(wait_thread)
+    status = wait_thread.value
+    @mutex.synchronize do
+      @exit_status = status
+      @exited = true
+      @condition.broadcast
+    end
+  end
+
+  def wait_for_completion
+    @mutex.synchronize do
+      until (@idle_marker_seen && @settled_after_marker) || @exited
+        @condition.wait(@mutex)
+      end
+    end
+
+    return if @idle_marker_seen && @settled_after_marker
+
+    status = @exit_status ? "exit #{@exit_status.exitstatus}" : "an unknown error"
+    raise "Director exited before #{IDLE_MARKER} (#{status})"
+  end
+
+  def orderly_shutdown
+    safely_close_stdin
+    @wait_thread&.join(10)
+    @reader_threads.each { |thread| thread.join(2) unless thread == Thread.current }
+  end
+
+  def safely_close_stdin
+    @stdin&.close unless @stdin&.closed?
+  rescue IOError
+    nil
+  end
+
+  def process_finished?
+    @wait_thread && !@wait_thread.alive?
+  end
+
+  def kill_group(signal)
+    Process.kill(signal, -@wait_thread.pid)
+  rescue Errno::ESRCH
+    nil
+  end
+end
+
+options = { once: false, check: false }
+OptionParser.new do |parser|
+  parser.banner = "Usage: scripts/factory.sh [--once | --check]"
+  parser.on("--once", "Run one Director cycle and exit") { options[:once] = true }
+  parser.on("--check", "Print the current Arc fingerprint and exit") { options[:check] = true }
+  parser.on("-h", "--help", "Show this help") do
+    puts parser
+    exit 0
+  end
+end.parse!
+
+root = File.expand_path("..", __dir__)
+project = ENV.fetch("ARC_FACTORY_PROJECT", "Arc")
+session_id = ENV.fetch("ARC_FACTORY_SESSION_ID", "arc-factory-director")
+minimum_sleep = Integer(ENV.fetch("ARC_FACTORY_MIN_SLEEP", "60"), 10)
+maximum_sleep = Integer(ENV.fetch("ARC_FACTORY_MAX_SLEEP", "1800"), 10)
+pi_args = Shellwords.split(ENV.fetch("ARC_FACTORY_PI_ARGS", ""))
+rex_enabled = ENV.fetch("REX", "") == "1"
+raise "ARC_FACTORY_MIN_SLEEP must be positive" unless minimum_sleep.positive?
+raise "ARC_FACTORY_MAX_SLEEP must be at least ARC_FACTORY_MIN_SLEEP" if maximum_sleep < minimum_sleep
+raise "REX=1 requires running the factory inside Rex (REX_SESSION is not set)" if rex_enabled && ENV.fetch("REX_SESSION", "").strip.empty?
+
+log = FactoryLog.new
+fingerprint = ArcFingerprint.new(root: root, project: project)
+
+if options[:check]
+  puts fingerprint.calculate
+  exit 0
+end
+
+lock_path = File.join(root, ".git", "arc-factory.lock")
+lock = File.open(lock_path, File::RDWR | File::CREAT, 0o600)
+unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+  warn "Another Arc factory process is already running."
+  exit 1
+end
+
+active_run = nil
+stop_requested = false
+Signal.trap("INT") { stop_requested = true; Thread.main.raise(Interrupt) }
+Signal.trap("TERM") { stop_requested = true; Thread.main.raise(Interrupt) }
+
+baseline = nil
+delay = minimum_sleep
+force_run = true
+exit_status = 0
+interactive_polling = $stdin.tty?
+
+worker_display = rex_enabled ? "; workers open in Rex tabs" : ""
+log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter polls while sleeping; type a question for the Director; Ctrl-C stops the Director and spawned agents")
+
+begin
+  loop do
+    begin
+      current = fingerprint.calculate
+      changed = !baseline.nil? && current != baseline
+
+      if force_run || baseline.nil? || changed
+        log.factory(changed ? "Arc changes detected" : "starting initial Director cycle")
+        active_run = DirectorRun.new(root: root, session_id: session_id, pi_args: pi_args, log: log, rex_enabled: rex_enabled)
+        success = active_run.run
+        active_run = nil
+
+        baseline = fingerprint.calculate
+        delay = minimum_sleep
+        force_run = !success
+
+        if success
+          log.factory("Director and agents are idle")
+        else
+          log.factory("Director cycle did not finish cleanly; retrying after #{delay}s")
+        end
+
+        break if options[:once]
+      else
+        delay = [delay * 2, maximum_sleep].min
+        log.factory("no Arc changes; next unchanged interval will be #{delay}s")
+      end
+    rescue StandardError => error
+      active_run&.stop
+      active_run = nil
+      force_run = true
+      delay = minimum_sleep
+      log.factory("cycle failed: #{error.message}")
+      if options[:once]
+        exit_status = 1
+        break
+      end
+    end
+
+    if interactive_polling
+      log.factory("sleeping #{delay}s; press Enter to poll now, or type a question for the Director")
+      ready = IO.select([$stdin], nil, nil, delay)
+      if ready
+        if (line = $stdin.gets)
+          question = line.strip
+          if question.empty?
+            log.factory("immediate poll requested")
+          else
+            begin
+              log.factory("asking Director: #{question}")
+              active_run = DirectorRun.new(root: root, session_id: session_id, pi_args: pi_args, log: log, rex_enabled: rex_enabled)
+              answered = active_run.run(question: question)
+              active_run = nil
+              log.factory(answered ? "Director answered" : "Director answer did not finish cleanly")
+            rescue StandardError => error
+              active_run&.stop
+              active_run = nil
+              log.factory("Director question failed: #{error.message}")
+            end
+          end
+        else
+          interactive_polling = false
+          sleep(delay)
+        end
+      end
+    else
+      log.factory("sleeping #{delay}s")
+      sleep(delay)
+    end
+  end
+rescue Interrupt
+  log.factory(stop_requested ? "cancellation requested" : "interrupted")
+ensure
+  active_run&.stop
+  lock&.flock(File::LOCK_UN)
+  lock&.close
+  log&.factory("factory stopped")
+end
+
+exit exit_status
