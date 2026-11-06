@@ -13,7 +13,7 @@ Arc is a local issue tracker that the user and their coding agents share. The us
 - Any ticket may have a **parent** ticket, to any depth and even in another project. A ticket with children plays the role of an epic or a task with subtasks; there are no separate kinds.
 - Every ticket has a permanent identifier such as `ARC-12`. New tickets get `ARC-n` from one counter shared by all projects; the numbers are never reused. Tickets imported from another tracker keep their own key (for example `FIC-123`). Identifiers are case-insensitive, and a bare number (`12`) means `ARC-12`.
 - Tickets can have **labels** (any name; a label is created the first time it is used), a **milestone** of their project, **links and files** (stored next to the database), and **relations** to other tickets: `blocks` / `blocked_by`, `related`, `duplicate_of` / `duplicated_by`. A ticket with an open blocker is shown as blocked.
-- Comments can be replies, and imported comments keep their author's name.
+- Comments can be replies, imported comments keep their author's name, and agent comments may identify the specific agent that posted them.
 - Deleting a ticket keeps its children (they become top-level), and moving a ticket to another project does not move its children.
 - Statuses, in workflow order: `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`. `done` and `canceled` are closed; the rest are open.
 - Priorities: `urgent`, `high`, `medium`, `low`, `none`.
@@ -25,7 +25,7 @@ Descriptions and comments are GitHub Flavored Markdown: headings, lists, task li
 1. **Find the work.** If the user named a ticket, read it. Otherwise list open tickets in the relevant project.
 2. **Read the ticket** completely, including its description, children and earlier comments, before changing anything.
 3. **Claim it.** Set the status to `in_progress` before you start.
-4. **Leave progress notes** as comments when something worth recording happens: a decision, a finding, a blocker, a partial result. Keep them short and factual.
+4. **Leave progress notes** as comments when something worth recording happens: a decision, a finding, a blocker, a partial result. Keep them short and factual, and identify yourself with the MCP `agent` parameter or CLI `--agent` option.
 5. **Record follow-up work** as new tickets instead of silently expanding the current one. Give a ticket a `parent` for a step of the current ticket.
 6. **Finish.** Add a closing comment summarizing what changed and how it was verified, then set the status to `in_review` (or `done` if the user told you to close it yourself).
 7. **Drop unwanted work** by setting it to `canceled`. Agents cannot delete tickets through MCP.
@@ -44,7 +44,7 @@ If the `arc` MCP server is registered (`claude mcp add arc -- arc mcp`), use its
 | `get_ticket` | One ticket with description, parent, children and comments. |
 | `create_ticket` | Create a ticket; `title` plus `project` (or `parent`, which supplies the project); optional `labels`, `milestone`. |
 | `update_ticket` | Change status, priority, title, description, project, parent (`none` clears it), `labels` (replaces them), `milestone`. |
-| `add_comment` | Add a comment (recorded as written by an agent). |
+| `add_comment` | Add a comment; pass optional `agent` to identify the specific agent that wrote it. |
 | `add_relation` / `remove_relation` | `ticket`, `relation` (`blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`), `other`. |
 | `add_link` | Attach a URL (a pull request, a design…) to a ticket. |
 
@@ -53,7 +53,7 @@ Examples:
 ```json
 {"tool": "list_tickets", "arguments": {"project": "Website", "status": ["todo", "in_progress"]}}
 {"tool": "update_ticket", "arguments": {"ticket": "ARC-12", "status": "in_progress"}}
-{"tool": "add_comment", "arguments": {"ticket": "ARC-12", "body": "Parser done. Starting on the tests."}}
+{"tool": "add_comment", "arguments": {"ticket": "ARC-12", "body": "Parser done. Starting on the tests.", "agent": "Engineer"}}
 {"tool": "create_ticket", "arguments": {"title": "Add tests", "parent": "ARC-12"}}
 {"tool": "update_ticket", "arguments": {"ticket": "ARC-12", "status": "in_review"}}
 ```
@@ -70,7 +70,7 @@ arc list --project Website --json                    # open tickets only
 arc list --project Website --status done --json      # closed ones need --status or --all
 arc show ARC-12 --json
 arc update ARC-12 --status in_progress --json
-arc comment ARC-12 "Parser done. Starting on the tests."
+arc comment ARC-12 --agent Engineer "Parser done. Starting on the tests."
 arc create --project Website --title "Fix footer" --priority high --json
 arc create --parent ARC-12 --title "Add tests" --json   # child ticket: project comes from the parent
 arc update ARC-12 --status in_review --json
@@ -83,7 +83,7 @@ arc milestone list Website
 Long text can come from stdin with `-`:
 
 ```sh
-arc comment ARC-12 - <<'NOTE'
+arc comment ARC-12 --agent Engineer - <<'NOTE'
 Implemented the parser.
 
 - [x] Headings and lists

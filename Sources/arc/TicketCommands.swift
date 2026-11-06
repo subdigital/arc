@@ -112,13 +112,14 @@ struct CommentCommand: AsyncParsableCommand {
     )
     @OptionGroup var global: GlobalOptions
     @Argument(help: "The ticket: ARC-12, arc-12, FIC-7 or 12 (meaning ARC-12).") var ticket: String
+    @Option(name: .long, help: "The specific agent posting the comment, such as Director, Engineer, or QA.") var agent: String?
     @Argument(help: "The Markdown comment. Use - to read it from stdin.") var body: String
 
     func run() async throws {
         do {
             let text = try CLI.resolveStdin(body) ?? body
-            try await CLI.execute(global, render: HumanFormat.comment) { [ticket] in
-                try await $0.addComment(ticket: ticket, body: text)
+            try await CLI.execute(global, render: HumanFormat.comment) { [ticket, agent] in
+                try await $0.addComment(ticket: ticket, body: text, agent: agent)
             }
         } catch let error as ArcError {
             try CLI.fail(error, json: global.json)

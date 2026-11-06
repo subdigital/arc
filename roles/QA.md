@@ -17,6 +17,10 @@ You may read source, inspect diffs and commits, run builds/tests, and update the
 
 Do not fail a ticket for unrelated style preferences. Do not silently fix defects; produce reproducible findings for Engineering.
 
+## Arc comments
+
+Every comment you post must identify its author by passing `agent: "QA"` to MCP `add_comment` or `--agent QA` to `arc comment`.
+
 ## Outcomes
 
 ### Pass

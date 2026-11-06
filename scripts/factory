@@ -208,7 +208,7 @@ class DirectorRun
 
       #{worker_placement_prompt}
 
-      Continue handling native subagent completions until every agent you spawned has finished and there is no immediately actionable work. Give QA a fresh agent with read-only repository authority but enough shell and Arc access to inspect commits and run validation. Do not wait inside this cycle for future user input, credentials, or future ticket changes. Record blockers and clarification requests in Arc. Do not ask questions in this terminal; the user will answer through Arc or a later interactive session.
+      Continue handling native subagent completions until every agent you spawned has finished and there is no immediately actionable work. Give QA a fresh agent with read-only repository authority but enough shell and Arc access to inspect commits and run validation. Require every factory participant to identify itself on Arc comments: Director, Triage, Engineer, or QA via the MCP agent parameter or CLI --agent option. Do not wait inside this cycle for future user input, credentials, or future ticket changes. Record blockers and clarification requests in Arc. Do not ask questions in this terminal; the user will answer through Arc or a later interactive session.
 
       Keep your visible progress concise. Your final response must summarize the cycle and end with this exact line on its own:
       #{IDLE_MARKER}

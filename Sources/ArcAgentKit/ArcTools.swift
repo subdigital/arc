@@ -66,6 +66,7 @@ public enum ArcTools {
     private struct AddCommentArguments: Decodable {
         var ticket: String
         var body: String
+        var agent: String?
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
@@ -228,10 +229,13 @@ public enum ArcTools {
         inputSchema: schema([
             "ticket": string("The \(ticketHelp)."),
             "body": string("The Markdown comment (not blank)."),
+            "agent": string("The specific agent posting the comment, such as Director, Engineer, or QA."),
         ], required: ["ticket", "body"]),
         handler: { operations, data in
             let arguments = try decode(AddCommentArguments.self, from: data)
-            return try json(try await operations.addComment(ticket: arguments.ticket, body: arguments.body))
+            return try json(
+                try await operations.addComment(ticket: arguments.ticket, body: arguments.body, agent: arguments.agent)
+            )
         }
     )
 

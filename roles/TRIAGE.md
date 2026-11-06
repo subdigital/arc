@@ -21,6 +21,10 @@ A ticket is ready only when it provides enough information to determine:
 
 Do not demand unnecessary detail when the expected behavior is conventional and safely inferable from the codebase. Do not invent product requirements.
 
+## Arc comments
+
+Every comment you post must identify its author by passing `agent: "Triage"` to MCP `add_comment` or `--agent Triage` to `arc comment`.
+
 ## Outcomes
 
 ### Ready

@@ -42,7 +42,7 @@ Before handoff, ensure `git status --short` is clean. Ignored build artifacts ar
 
 ## Arc updates
 
-Leave short progress comments for meaningful decisions or blockers. When complete, add a comment beginning exactly with:
+Every comment you post must identify its author by passing `agent: "Engineer"` to MCP `add_comment` or `--agent Engineer` to `arc comment`. Leave short progress comments for meaningful decisions or blockers. When complete, add a comment beginning exactly with:
 
 `ENGINEERING: COMPLETE`
 

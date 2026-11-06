@@ -33,7 +33,7 @@ Use short, structured comments so another session can recover state:
 - `QA: PASS` — includes checks performed.
 - `QA: FAIL` — includes reproducible findings.
 
-Comments are the durable handoff record. Never rely only on subagent output or chat history. On every factory cycle, including unchanged periodic reconciliation cycles, re-check recorded blockers against their clearing conditions. If one clears, add `ENGINEERING: UNBLOCKED` once and resume the normal workflow; do not repeat unchanged blocker comments.
+Comments are the durable handoff record. Never rely only on subagent output or chat history. Every comment the Director posts must identify its author by passing `agent: "Director"` to MCP `add_comment` or `--agent Director` to `arc comment`. On every factory cycle, including unchanged periodic reconciliation cycles, re-check recorded blockers against their clearing conditions. If one clears, add `ENGINEERING: UNBLOCKED` once and resume the normal workflow; do not repeat unchanged blocker comments.
 
 Status meanings for this workflow:
 

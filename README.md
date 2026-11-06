@@ -119,7 +119,7 @@ arc list --all --limit 20                          # include Done and Canceled
 arc show ARC-1
 arc update ARC-1 --status "In Progress"
 arc update ARC-1 --parent none
-arc comment ARC-1 "Parser done, starting tests"    # recorded as written by an agent
+arc comment ARC-1 --agent Engineer "Parser done, starting tests"
 arc create --project Site --title "Fix nav" --label bug --label mobile   # labels are created when first used
 arc relate ARC-1 blocks ARC-2                      # blocks, blocked_by, related, duplicate_of, duplicated_by
 arc attach ARC-1 --url https://github.com/org/repo/pull/7 --title "PR"
@@ -133,7 +133,7 @@ Long text can be piped in with `-`:
 
 ```sh
 echo "Steps to reproduce..." | arc update ARC-1 --description -
-echo "Multi-line note" | arc comment ARC-1 -
+echo "Multi-line note" | arc comment ARC-1 --agent QA -
 ```
 
 Add `--json` to any data command for machine-readable output. Errors then look like `{"error": {"code": "not_found", "message": "..."}}` on stdout. Exit status is 0 on success, 1 on errors and 64 on usage errors. Run `arc --help` or `arc <command> --help` for every option.
@@ -146,7 +146,7 @@ Add `--json` to any data command for machine-readable output. Errors then look l
 claude mcp add arc -- arc mcp
 ```
 
-Tools: `list_projects`, `create_project`, `list_tickets`, `get_ticket`, `create_ticket`, `update_ticket`, `add_comment`, `add_relation`, `remove_relation` and `add_link`. There is deliberately no delete tool; agents cancel unwanted work instead.
+Tools: `list_projects`, `create_project`, `list_tickets`, `get_ticket`, `create_ticket`, `update_ticket`, `add_comment`, `add_relation`, `remove_relation` and `add_link`. Pass the optional `agent` argument to `add_comment` so the UI shows which agent wrote it. There is deliberately no delete tool; agents cancel unwanted work instead.
 
 ## Agent skill
 

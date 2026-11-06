@@ -189,9 +189,15 @@ public struct ArcOperations: Sendable {
         return trimmed.isEmpty || trimmed == "none"
     }
 
-    public func addComment(ticket reference: String, body: String) async throws -> CommentResultDTO {
+    public func addComment(ticket reference: String, body: String, agent: String? = nil) async throws -> CommentResultDTO {
         let ticket = try await store.resolveTicket(reference)
-        let comment = try await store.addComment(ticketId: ticket.id, body: body, author: .agent)
+        let agentName = agent?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let comment = try await store.addComment(
+            ticketId: ticket.id,
+            body: body,
+            author: .agent,
+            authorName: agentName?.isEmpty == false ? agentName : nil
+        )
         didWrite()
         return CommentResultDTO(ticket: ticket.identifier, comment: CommentDTO(comment))
     }

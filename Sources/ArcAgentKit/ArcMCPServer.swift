@@ -19,8 +19,9 @@ public enum ArcMCPServer {
         Statuses: backlog, todo, in_progress, in_review, done, canceled. Priorities: none, urgent, high, medium, low.
 
         Workflow: find work with list_tickets (open tickets by default) and read it with get_ticket; \
-        set it to in_progress with update_ticket before you start; leave progress notes with add_comment; \
-        when finished set it to in_review (or done if the user said so). To drop work, set canceled; there is no delete tool. \
+        set it to in_progress with update_ticket before you start; leave progress notes with add_comment, passing your \
+        specific role or agent name in its agent parameter; when finished set it to in_review (or done if the user said so). \
+        To drop work, set canceled; there is no delete tool. \
         Descriptions and comments are GitHub Flavored Markdown (task lists, fenced code blocks with a language, ARC-12 references).
         """
 

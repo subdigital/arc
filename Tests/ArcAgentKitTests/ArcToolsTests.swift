@@ -75,6 +75,8 @@ import Testing
         }
         let listTickets = try #require(ArcTools.tool(named: "list_tickets")?.inputSchema.objectValue?["properties"]?.objectValue)
         #expect(Set(listTickets.keys) == ["project", "status", "priority", "parent", "label", "milestone", "query", "include_closed", "limit"])
+        let addComment = try #require(ArcTools.tool(named: "add_comment")?.inputSchema.objectValue?["properties"]?.objectValue)
+        #expect(Set(addComment.keys) == ["ticket", "body", "agent"])
     }
 
     @Test func createListGetUpdateAndCommentFlow() async throws {
@@ -93,13 +95,22 @@ import Testing
         let (_, updated) = try await call("update_ticket", ["ticket": "arc-1", "status": "In Progress"], ops)
         #expect((updated as? [String: Any])?["status"] as? String == "in_progress")
 
-        let (commentOutcome, comment) = try await call("add_comment", ["ticket": "1", "body": "Working on it"], ops)
+        let (commentOutcome, comment) = try await call(
+            "add_comment",
+            ["ticket": "1", "body": "Working on it", "agent": "Engineer"],
+            ops
+        )
         #expect(!commentOutcome.isError)
-        #expect(((comment as? [String: Any])?["comment"] as? [String: Any])?["author"] as? String == "agent")
+        let createdComment = try #require((comment as? [String: Any])?["comment"] as? [String: Any])
+        #expect(createdComment["author"] as? String == "agent")
+        #expect(createdComment["authorName"] as? String == "Engineer")
+        _ = try await call("add_comment", ["ticket": "1", "body": "Unnamed note"], ops)
 
         let (_, ticket) = try await call("get_ticket", ["ticket": "ARC-1"], ops)
         let fields = try #require(ticket as? [String: Any])
-        #expect((fields["comments"] as? [[String: Any]])?.count == 1)
+        let comments = try #require(fields["comments"] as? [[String: Any]])
+        #expect(comments.count == 2)
+        #expect(comments.map { $0["authorName"] as? String } == ["Engineer", nil])
         #expect(fields["description"] as? String == "")
 
         let (_, listed) = try await call("list_tickets", ["project": "API", "status": "in_progress"], ops)

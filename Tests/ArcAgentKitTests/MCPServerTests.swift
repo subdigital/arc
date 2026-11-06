@@ -120,9 +120,19 @@ final class MCPSession: @unchecked Sendable {
         #expect(ticket["identifier"] as? String == "ARC-1")
 
         // The ticket is really in the shared database.
+        let namedComment = try session.callTool(
+            "add_comment",
+            ["ticket": "ARC-1", "body": "Implementation started", "agent": "Engineer"]
+        )
+        #expect(!namedComment.isError)
+        _ = try session.callTool("add_comment", ["ticket": "ARC-1", "body": "Unnamed note"])
+
         let shown = try runArc(["show", "ARC-1", "--json"], db: db)
         #expect(shown.status == 0)
-        #expect(try shown.json()["title"] as? String == "Add OAuth")
+        let shownTicket = try shown.json()
+        #expect(shownTicket["title"] as? String == "Add OAuth")
+        let comments = try #require(shownTicket["comments"] as? [[String: Any]])
+        #expect(comments.map { $0["authorName"] as? String } == ["Engineer", nil])
     }
 
     @Test func toolErrorsAreMarkedAsErrors() throws {

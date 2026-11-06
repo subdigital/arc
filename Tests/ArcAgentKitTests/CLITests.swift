@@ -10,6 +10,7 @@ import Testing
         for option in ["--title", "--project", "--description", "--parent", "--status", "--priority", "--json"] {
             #expect(result.stdout.contains(option), "missing \(option)")
         }
+        #expect(try runArc(["comment", "--help"], db: db).stdout.contains("--agent"))
         #expect(!FileManager.default.fileExists(atPath: db), "--help must not touch the database")
     }
 
@@ -216,13 +217,19 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T"], db: db)
-        let inline = try runArc(["comment", "ARC-1", "Parser done, starting tests", "--json"], db: db)
+        let inline = try runArc(
+            ["comment", "ARC-1", "--agent", "Engineer", "Parser done, starting tests", "--json"],
+            db: db
+        )
         #expect(inline.status == 0)
-        #expect(((try inline.json()["comment"]) as? [String: Any])?["author"] as? String == "agent")
+        let inlineComment = try #require(try inline.json()["comment"] as? [String: Any])
+        #expect(inlineComment["author"] as? String == "agent")
+        #expect(inlineComment["authorName"] as? String == "Engineer")
         try runArc(["comment", "1", "-"], db: db, stdin: "Multi\nline\n")
         let comments = try #require(try runArc(["show", "1", "--json"], db: db).json()["comments"] as? [[String: Any]])
         #expect(comments.map { $0["body"] as? String } == ["Parser done, starting tests", "Multi\nline"])
         #expect(comments.allSatisfy { $0["author"] as? String == "agent" })
+        #expect(comments.map { $0["authorName"] as? String } == ["Engineer", nil])
 
         let blank = try runArc(["comment", "1", "   ", "--json"], db: db)
         #expect(blank.status == 1)
