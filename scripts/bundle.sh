@@ -1,14 +1,18 @@
 #!/bin/sh
 # Builds build/Arc.app for local development and signs it with Apple Development.
-# The CloudKit-enabled Mac development provisioning profile must be supplied explicitly.
+# A matching installed profile is discovered unless an explicit override is supplied.
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/signing.sh
 
-: "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:?Set ARC_DEVELOPMENT_PROVISIONING_PROFILE to the CloudKit-enabled Mac development profile.}"
 ARC_DEVELOPMENT_SIGNING_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
+if ARC_DEVELOPMENT_PROVISIONING_PROFILE="$(arc_resolve_development_profile)"; then
+    :
+else
+    exit 1
+fi
 
-arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development
+echo "Using development provisioning profile: $ARC_DEVELOPMENT_PROVISIONING_PROFILE"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
 APP="build/Arc.app"

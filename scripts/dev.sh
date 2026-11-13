@@ -8,9 +8,14 @@ set -u
 cd "$(dirname "$0")/.."
 . scripts/signing.sh
 
-: "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:?Set ARC_DEVELOPMENT_PROVISIONING_PROFILE to the CloudKit-enabled Mac development profile.}"
 ARC_DEVELOPMENT_SIGNING_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
-arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development || exit 1
+if ARC_DEVELOPMENT_PROVISIONING_PROFILE="$(arc_resolve_development_profile)"; then
+    :
+else
+    exit 1
+fi
+
+echo "[dev] using provisioning profile: $ARC_DEVELOPMENT_PROVISIONING_PROFILE"
 
 STAMP="$(mktemp -t arc-dev)"
 APP="build/Arc-dev.app"

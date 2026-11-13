@@ -21,10 +21,9 @@ swift build            # build everything
 swift test             # run the test suite
 ```
 
-Assembling an app bundle requires the Apple Development signing setup described below. Once configured:
+Assembling an app bundle requires the Apple Development signing setup described below. Once configured, the build scripts automatically discover a matching profile installed by Xcode:
 
 ```sh
-export ARC_DEVELOPMENT_PROVISIONING_PROFILE="$HOME/path/to/ArcDevelopment.provisionprofile"
 scripts/bundle.sh      # assemble and sign build/Arc.app
 open build/Arc.app
 ```
@@ -32,7 +31,6 @@ open build/Arc.app
 For development, `scripts/dev.sh` watches `Sources/` and `Resources/`, assembles `build/Arc-dev.app` from the latest debug build, and relaunches it after each change. Pointing `/Applications/Arc.app` at that bundle keeps Dock and Finder launches on the current development build:
 
 ```sh
-export ARC_DEVELOPMENT_PROVISIONING_PROFILE="$HOME/path/to/ArcDevelopment.provisionprofile"
 ln -sfn "$PWD/build/Arc-dev.app" /Applications/Arc.app
 scripts/dev.sh
 ```
@@ -49,10 +47,9 @@ No certificate, provisioning profile, App Store Connect key, Apple ID password, 
 
 1. Sign into the `Fickle Bits, LLC` account in Xcode and install an `Apple Development` certificate whose organizational unit is `C2K3864N2N`.
 2. In Certificates, Identifiers & Profiles, download a macOS development provisioning profile for `com.ficklebits.arc` that includes `iCloud.com.ficklebits.arc` and CloudKit. Xcode automatic signing can create and download this profile when the App ID's iCloud capability is enabled.
-3. Point `ARC_DEVELOPMENT_PROVISIONING_PROFILE` at the downloaded `.provisionprofile`. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` only if `Apple Development` does not select the intended identity.
-4. Run `scripts/bundle.sh` or `scripts/dev.sh`.
+3. Run `scripts/bundle.sh` or `scripts/dev.sh`. The scripts search Xcode's standard profile directories and deterministically select the first valid matching profile by path. Set `ARC_DEVELOPMENT_PROVISIONING_PROFILE` only to require a specific profile; an invalid explicit override fails instead of falling back to another installed profile. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` if `Apple Development` does not select the intended identity.
 
-The scripts validate the profile's team, application identifier, container, CloudKit service, and Development environment before signing. They sign `Contents/Helpers/arc` first without CloudKit entitlements, then sign the containing app with `Resources/ArcApp.Development.entitlements`.
+The scripts validate the profile's team, application identifier, exact container and CloudKit values, expiration, Development environment, and authorized Mac list before signing. They sign `Contents/Helpers/arc` first without CloudKit entitlements, then sign the containing app with `Resources/ArcApp.Development.entitlements`.
 
 Inspect a local build with:
 

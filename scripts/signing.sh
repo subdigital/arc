@@ -4,6 +4,11 @@ ARC_TEAM_ID="C2K3864N2N"
 ARC_BUNDLE_ID="com.ficklebits.arc"
 ARC_CONTAINER_ID="iCloud.com.ficklebits.arc"
 
+ARC_SECURITY_TOOL="${ARC_SECURITY_TOOL:-security}"
+ARC_PLISTBUDDY_TOOL="${ARC_PLISTBUDDY_TOOL:-/usr/libexec/PlistBuddy}"
+ARC_PLUTIL_TOOL="${ARC_PLUTIL_TOOL:-plutil}"
+ARC_DATE_TOOL="${ARC_DATE_TOOL:-date}"
+
 arc_require_file() {
     if [ ! -f "$1" ]; then
         echo "Required file not found: $1" >&2
@@ -11,29 +16,76 @@ arc_require_file() {
     fi
 }
 
+arc_plist_value_is() {
+    value="$1"
+    expected="$2"
+
+    printf '%s\n' "$value" |
+        sed 's/^[[:space:]]*//; s/[[:space:]]*$//' |
+        grep -Fxq "$expected"
+}
+
+arc_plist_array_has_value() {
+    value="$1"
+    expected="$2"
+
+    printf '%s\n' "$value" |
+        sed 's/^[[:space:]]*//; s/[[:space:]]*$//' |
+        grep -Fxq "$expected"
+}
+
+arc_plist_array_has_member() {
+    value="$1"
+
+    printf '%s\n' "$value" |
+        sed 's/^[[:space:]]*//; s/[[:space:]]*$//' |
+        grep -Ev '^(Array \{|\})$' |
+        grep -q .
+}
+
 arc_validate_profile() (
     profile="$1"
     environment="$2"
     distribution="${3:-any}"
     profile_plist="$(mktemp -t arc-profile)"
+    trap 'rm -f "$profile_plist"' EXIT
 
-    if ! security cms -D -i "$profile" > "$profile_plist" 2>/dev/null; then
+    if [ ! -f "$profile" ]; then
+        echo "Provisioning profile not found: $profile" >&2
+        return 1
+    fi
+    if ! "$ARC_SECURITY_TOOL" cms -D -i "$profile" > "$profile_plist" 2>/dev/null; then
         echo "Could not decode provisioning profile: $profile" >&2
-        rm -f "$profile_plist"
         return 1
     fi
 
-    team_id="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist" 2>/dev/null || true)"
-    application_identifier="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$profile_plist" 2>/dev/null || true)"
-    containers="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-identifiers' "$profile_plist" 2>/dev/null || true)"
-    services="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-services' "$profile_plist" 2>/dev/null || true)"
-    environments="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-environment' "$profile_plist" 2>/dev/null || true)"
-    provisions_all_devices="$(/usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$profile_plist" 2>/dev/null || true)"
-    expiration_date="$(plutil -extract ExpirationDate raw -o - "$profile_plist" 2>/dev/null || true)"
-    rm -f "$profile_plist"
+    team_id="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :TeamIdentifier:0' "$profile_plist" 2>/dev/null || true)"
+    application_identifier="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :Entitlements:com.apple.application-identifier' "$profile_plist" 2>/dev/null || true)"
+    containers="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :Entitlements:com.apple.developer.icloud-container-identifiers' "$profile_plist" 2>/dev/null || true)"
+    services="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :Entitlements:com.apple.developer.icloud-services' "$profile_plist" 2>/dev/null || true)"
+    environments="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :Entitlements:com.apple.developer.icloud-container-environment' "$profile_plist" 2>/dev/null || true)"
+    provisioned_devices="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :ProvisionedDevices' "$profile_plist" 2>/dev/null || true)"
+    provisions_all_devices="$("$ARC_PLISTBUDDY_TOOL" -c 'Print :ProvisionsAllDevices' "$profile_plist" 2>/dev/null || true)"
+    expiration_date="$("$ARC_PLUTIL_TOOL" -extract ExpirationDate raw -o - "$profile_plist" 2>/dev/null || true)"
 
-    if [ -z "$expiration_date" ] || [ "$expiration_date" \< "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ]; then
-        echo "Provisioning profile is expired or has no expiration date." >&2
+    case "$expiration_date" in
+        ????-??-??T??:??:??Z) ;;
+        *)
+            echo "Provisioning profile has no valid expiration date." >&2
+            return 1
+            ;;
+    esac
+    case "$expiration_date" in
+        *[!0-9TZ:-]*)
+            echo "Provisioning profile has no valid expiration date." >&2
+            return 1
+            ;;
+    esac
+
+    current_date="$("$ARC_DATE_TOOL" -u '+%Y-%m-%dT%H:%M:%SZ')"
+    first_date="$(printf '%s\n%s\n' "$expiration_date" "$current_date" | LC_ALL=C sort | sed -n '1p')"
+    if [ "$expiration_date" = "$current_date" ] || [ "$first_date" = "$expiration_date" ]; then
+        echo "Provisioning profile expired at $expiration_date." >&2
         return 1
     fi
     if [ "$team_id" != "$ARC_TEAM_ID" ]; then
@@ -44,16 +96,20 @@ arc_validate_profile() (
         echo "Provisioning profile application identifier is '$application_identifier'; expected '$ARC_TEAM_ID.$ARC_BUNDLE_ID'." >&2
         return 1
     fi
-    if ! printf '%s\n' "$containers" | grep -Fq "$ARC_CONTAINER_ID"; then
+    if ! arc_plist_array_has_value "$containers" "$ARC_CONTAINER_ID"; then
         echo "Provisioning profile does not include CloudKit container '$ARC_CONTAINER_ID'." >&2
         return 1
     fi
-    if ! printf '%s\n' "$services" | grep -Eq 'CloudKit|\*'; then
+    if ! arc_plist_value_is "$services" CloudKit && ! arc_plist_value_is "$services" '*'; then
         echo "Provisioning profile does not permit CloudKit." >&2
         return 1
     fi
-    if ! printf '%s\n' "$environments" | grep -Fq "$environment"; then
+    if ! arc_plist_array_has_value "$environments" "$environment"; then
         echo "Provisioning profile does not permit the '$environment' CloudKit environment." >&2
+        return 1
+    fi
+    if [ "$distribution" = "development" ] && ! arc_plist_array_has_member "$provisioned_devices"; then
+        echo "Provisioning profile is not an Apple Development profile for an authorized Mac." >&2
         return 1
     fi
     if [ "$distribution" = "release" ] && [ "$provisions_all_devices" != "true" ]; then
@@ -61,6 +117,47 @@ arc_validate_profile() (
         return 1
     fi
 )
+
+arc_resolve_development_profile() {
+    if [ -n "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:-}" ]; then
+        if arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development development >/dev/null 2>&1; then
+            printf '%s\n' "$ARC_DEVELOPMENT_PROVISIONING_PROFILE"
+            return 0
+        fi
+        echo "ARC_DEVELOPMENT_PROVISIONING_PROFILE is not a valid Arc development profile:" >&2
+        echo "  $ARC_DEVELOPMENT_PROVISIONING_PROFILE" >&2
+        arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development development >&2
+        return 1
+    fi
+
+    selected="$(
+        for directory in \
+            "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles"
+        do
+            for candidate in "$directory"/*.provisionprofile "$directory"/*.mobileprovision; do
+                [ -f "$candidate" ] || continue
+                if arc_validate_profile "$candidate" Development development >/dev/null 2>&1; then
+                    printf '%s\n' "$candidate"
+                fi
+            done
+        done | LC_ALL=C sort | sed -n '1p'
+    )"
+    if [ -n "$selected" ]; then
+        printf '%s\n' "$selected"
+        return 0
+    fi
+
+    cat >&2 <<EOF
+No valid Arc Apple Development provisioning profile was found.
+
+Install a macOS development profile for $ARC_BUNDLE_ID through Xcode, or set
+ARC_DEVELOPMENT_PROVISIONING_PROFILE explicitly. The profile must be unexpired,
+belong to team $ARC_TEAM_ID, authorize this Mac, include $ARC_CONTAINER_ID,
+and permit the Development CloudKit environment.
+EOF
+    return 1
+}
 
 arc_assemble_app() {
     bin="$1"
