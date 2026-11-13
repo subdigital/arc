@@ -49,7 +49,7 @@ No certificate, provisioning profile, App Store Connect key, Apple ID password, 
 2. In Certificates, Identifiers & Profiles, download a macOS development provisioning profile for `com.ficklebits.arc` that includes `iCloud.com.ficklebits.arc` and CloudKit. Xcode automatic signing can create and download this profile when the App ID's iCloud capability is enabled.
 3. Run `scripts/bundle.sh` or `scripts/dev.sh`. The scripts search Xcode's standard profile directories and deterministically select the first valid matching profile by path. Set `ARC_DEVELOPMENT_PROVISIONING_PROFILE` only to require a specific profile; an invalid explicit override fails instead of falling back to another installed profile. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` if `Apple Development` does not select the intended identity.
 
-The scripts validate the profile's team, application identifier, exact container and CloudKit values, expiration, Development environment, and authorized Mac list before signing. They sign `Contents/Helpers/arc` first without CloudKit entitlements, then sign the containing app with `Resources/ArcApp.Development.entitlements`.
+The scripts validate the profile's team, application identifier, exact container and CloudKit values, expiration, Development environment, and that its authorized-device list contains the current Mac's Provisioning UDID before signing. They sign `Contents/Helpers/arc` first without CloudKit entitlements, then sign the containing app with `Resources/ArcApp.Development.entitlements`.
 
 Inspect a local build with:
 

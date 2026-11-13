@@ -20,7 +20,8 @@ chmod +x "$TMP/date"
 
 ARC_SECURITY_TOOL="$TMP/security"
 ARC_DATE_TOOL="$TMP/date"
-export ARC_SECURITY_TOOL ARC_DATE_TOOL
+ARC_HOST_PROVISIONING_UDID="TEST-MAC"
+export ARC_SECURITY_TOOL ARC_DATE_TOOL ARC_HOST_PROVISIONING_UDID
 . "$ROOT/scripts/signing.sh"
 
 fail() {
@@ -69,6 +70,7 @@ EOF
 }
 
 device_list='<key>ProvisionedDevices</key><array><string>TEST-MAC</string></array>'
+other_device_list='<key>ProvisionedDevices</key><array><string>OTHER-MAC</string></array>'
 
 HOME="$TMP/override-home"
 export HOME
@@ -91,16 +93,26 @@ fi
 assert_contains "$output" 'ARC_DEVELOPMENT_PROVISIONING_PROFILE is not a valid Arc development profile'
 assert_contains "$output" 'Provisioning profile expired at 2025-01-01T00:00:00Z'
 
+other_mac_override="$TMP/other-mac.provisionprofile"
+write_profile "$other_mac_override" '2027-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$other_device_list"
+ARC_DEVELOPMENT_PROVISIONING_PROFILE="$other_mac_override"
+if output="$(arc_resolve_development_profile 2>&1)"; then
+    fail "other-Mac explicit override unexpectedly fell back to an installed profile"
+fi
+assert_contains "$output" 'ARC_DEVELOPMENT_PROVISIONING_PROFILE is not a valid Arc development profile'
+assert_contains "$output" "does not authorize this Mac's Provisioning UDID 'TEST-MAC'"
+
 unset ARC_DEVELOPMENT_PROVISIONING_PROFILE
 HOME="$TMP/discovery-home"
 export HOME
 profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 write_profile "$profiles/z-valid.provisionprofile" '2028-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$device_list"
-write_profile "$profiles/a-valid.provisionprofile" '2027-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$device_list"
+write_profile "$profiles/a-other-mac.provisionprofile" '2028-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$other_device_list"
+write_profile "$profiles/b-valid.provisionprofile" '2027-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$device_list"
 write_profile "$profiles/0-wrong-container.provisionprofile" '2029-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc.extra' Development "$device_list"
 write_profile "$profiles/1-distribution.provisionprofile" '2029-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development ''
 resolved="$(arc_resolve_development_profile)"
-[ "$resolved" = "$profiles/a-valid.provisionprofile" ] || fail "discovery was not deterministic or accepted an invalid profile: $resolved"
+[ "$resolved" = "$profiles/b-valid.provisionprofile" ] || fail "discovery did not skip the other-Mac profile or was not deterministic: $resolved"
 
 malformed="$TMP/malformed.provisionprofile"
 printf '%s\n' 'not a plist' > "$malformed"

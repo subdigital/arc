@@ -34,14 +34,22 @@ arc_plist_array_has_value() {
         grep -Fxq "$expected"
 }
 
-arc_plist_array_has_member() {
-    value="$1"
+arc_host_provisioning_udid() (
+    if [ -n "${ARC_HOST_PROVISIONING_UDID:-}" ]; then
+        printf '%s\n' "$ARC_HOST_PROVISIONING_UDID"
+        return 0
+    fi
 
-    printf '%s\n' "$value" |
-        sed 's/^[[:space:]]*//; s/[[:space:]]*$//' |
-        grep -Ev '^(Array \{|\})$' |
-        grep -q .
-}
+    host_udid="$(
+        /usr/sbin/system_profiler SPHardwareDataType 2>/dev/null |
+            awk -F ':' '/^[[:space:]]*Provisioning UDID:/ && !found { value=$2; sub(/^[[:space:]]*/, "", value); sub(/[[:space:]]*$/, "", value); print value; found=1 }'
+    )"
+    if [ -z "$host_udid" ]; then
+        echo "Could not determine this Mac's Provisioning UDID with system_profiler." >&2
+        return 1
+    fi
+    printf '%s\n' "$host_udid"
+)
 
 arc_validate_profile() (
     profile="$1"
@@ -108,9 +116,14 @@ arc_validate_profile() (
         echo "Provisioning profile does not permit the '$environment' CloudKit environment." >&2
         return 1
     fi
-    if [ "$distribution" = "development" ] && ! arc_plist_array_has_member "$provisioned_devices"; then
-        echo "Provisioning profile is not an Apple Development profile for an authorized Mac." >&2
-        return 1
+    if [ "$distribution" = "development" ]; then
+        if ! host_udid="$(arc_host_provisioning_udid)"; then
+            return 1
+        fi
+        if ! arc_plist_array_has_value "$provisioned_devices" "$host_udid"; then
+            echo "Provisioning profile does not authorize this Mac's Provisioning UDID '$host_udid'." >&2
+            return 1
+        fi
     fi
     if [ "$distribution" = "release" ] && [ "$provisions_all_devices" != "true" ]; then
         echo "Provisioning profile is not a Developer ID direct-distribution profile." >&2
