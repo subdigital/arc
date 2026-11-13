@@ -2,6 +2,8 @@
 
 require "json"
 require "minitest/autorun"
+require "open3"
+require "rbconfig"
 require "tmpdir"
 require_relative "../../scripts/factory_rex_layout"
 
@@ -173,6 +175,58 @@ class RexLayoutStateTest < Minitest::Test
       session_id: "session",
       client: client
     )
+  end
+end
+
+class RexWrapperProcessTest < Minitest::Test
+  def test_surfaces_move_failure_and_closes_the_exact_new_block
+    Dir.mktmpdir("rex-wrapper-test") do |directory|
+      log_path = File.join(directory, "rex.log")
+      fake_rex = File.join(directory, "rex")
+      File.write(fake_rex, <<~RUBY)
+        #!#{RbConfig.ruby}
+        require "json"
+        File.open(ENV.fetch("FAKE_REX_LOG"), "a") { |file| file.puts(JSON.generate(ARGV)) }
+        if ARGV.each_cons(2).any? { |pair| pair == ["window", "new"] }
+          puts JSON.generate(window_id: "worker-window", block_ids: ["worker-new"])
+        elsif ARGV.each_cons(2).any? { |pair| pair == ["session", "inspect"] }
+          puts JSON.generate(
+            session_id: "session",
+            active_window_id: "worker-window",
+            windows: [
+              { window_id: "director-window", focused_block_id: "director", layers: [{ blocks: [{ block_id: "director" }] }] },
+              { window_id: "worker-window", focused_block_id: "worker-new", layers: [{ blocks: [{ block_id: "worker-new" }] }] }
+            ]
+          )
+        elsif ARGV.include?("session.move_block")
+          warn "simulated placement failure"
+          exit 1
+        end
+      RUBY
+      FileUtils.chmod(0o755, fake_rex)
+
+      env = {
+        "ARC_FACTORY_REX_BINARY" => fake_rex,
+        "ARC_FACTORY_REX_SERVER" => "",
+        "ARC_FACTORY_REX_SESSION" => "session",
+        "ARC_FACTORY_REX_ANCHOR_BLOCK" => "director",
+        "ARC_FACTORY_REX_LAYOUT_STATE" => File.join(directory, "layout.json"),
+        "FAKE_REX_LOG" => log_path
+      }
+      wrapper = File.expand_path("../../scripts/rex", __dir__)
+      stdout, stderr, status = Open3.capture3(
+        env,
+        wrapper,
+        "window", "new", "-s", "session", "subagent-deadbeef", "--focus=false", "--json", "--", "sleep", "60"
+      )
+
+      refute status.success?
+      assert_empty stdout
+      assert_match(/ARC factory Rex placement failed: Rex move block failed/, stderr)
+      calls = File.readlines(log_path, chomp: true).map { |line| JSON.parse(line) }
+      assert calls.any? { |arguments| arguments.each_cons(3).any? { |items| items == ["block", "close", "-s"] } && arguments.include?("worker-new") }
+      assert calls.any? { |arguments| arguments.include?("focus") && arguments.last == "director" }
+    end
   end
 end
 
