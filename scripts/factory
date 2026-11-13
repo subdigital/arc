@@ -9,7 +9,7 @@
 #   ARC_FACTORY_MAX_SLEEP=1800
 #   ARC_FACTORY_RECONCILE_INTERVAL=300
 #   ARC_FACTORY_PI_ARGS='--model <provider/model:thinking>'
-#   REX=1  # show each subagent worker in a Rex terminal tab
+#   REX=1  # tile subagent workers beside the Director in the current Rex window
 # Press Enter while sleeping to poll immediately, or type a question for the
 # Director. Ctrl-C asks pi-subagents to stop current-session runs, aborts Pi,
 # and then terminates the whole Director process group if orderly shutdown does
@@ -22,6 +22,7 @@ require "optparse"
 require "shellwords"
 require "thread"
 require "time"
+require_relative "factory_rex_layout"
 
 class FactoryLog
   CYAN = "\e[36m"
@@ -113,12 +114,13 @@ end
 class DirectorRun
   IDLE_MARKER = "FACTORY_IDLE"
 
-  def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false)
+  def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false, pi_env: {})
     @root = root
     @session_id = session_id
     @pi_args = pi_args
     @log = log
     @rex_enabled = rex_enabled
+    @pi_env = pi_env
     @stdin = nil
     @wait_thread = nil
     @reader_threads = []
@@ -194,7 +196,7 @@ class DirectorRun
   private
 
   def spawn(command)
-    stdin, stdout, stderr, wait_thread = Open3.popen3(*command, chdir: @root, pgroup: true)
+    stdin, stdout, stderr, wait_thread = Open3.popen3(@pi_env, *command, chdir: @root, pgroup: true)
     [stderr, stdout, stdin, wait_thread]
   rescue Errno::ENOENT
     raise "pi was not found on PATH"
@@ -239,7 +241,7 @@ class DirectorRun
     return "Run subagents normally in the background." unless @rex_enabled
 
     <<~PROMPT.strip
-      Rex worker display is enabled. Pass `machine: "local"` on every native Pi subagent launch, including each task in parallel or scripted workflows, so every Triage, Engineer, QA, or other worker opens visibly in its own background Rex terminal tab. Do not silently fall back to a headless worker if Rex placement fails; report the placement failure as a blocker.
+      Rex worker display is enabled. Pass `machine: "local"` on every native Pi subagent launch, including each task in parallel or scripted workflows. The factory places each exact worker pane beside this Director: at most three workers per vertical column, then another column to the right, while preserving Director focus. Do not silently fall back to a headless worker if Rex placement fails; report the placement failure as a blocker.
     PROMPT
   end
 
@@ -378,10 +380,10 @@ maximum_sleep = Integer(ENV.fetch("ARC_FACTORY_MAX_SLEEP", "1800"), 10)
 reconcile_interval = Integer(ENV.fetch("ARC_FACTORY_RECONCILE_INTERVAL", "300"), 10)
 pi_args = Shellwords.split(ENV.fetch("ARC_FACTORY_PI_ARGS", ""))
 rex_enabled = ENV.fetch("REX", "") == "1"
+rex_layout_environment = ArcFactory::RexLayoutEnvironment.new(root: root, enabled: rex_enabled)
 raise "ARC_FACTORY_MIN_SLEEP must be positive" unless minimum_sleep.positive?
 raise "ARC_FACTORY_MAX_SLEEP must be at least ARC_FACTORY_MIN_SLEEP" if maximum_sleep < minimum_sleep
 raise "ARC_FACTORY_RECONCILE_INTERVAL must be positive" unless reconcile_interval.positive?
-raise "REX=1 requires running the factory inside Rex (REX_SESSION is not set)" if rex_enabled && ENV.fetch("REX_SESSION", "").strip.empty?
 
 log = FactoryLog.new
 fingerprint = ArcFingerprint.new(root: root, project: project)
@@ -410,7 +412,7 @@ force_run = true
 exit_status = 0
 interactive_polling = $stdin.tty?
 
-worker_display = rex_enabled ? "; workers open in Rex tabs" : ""
+worker_display = rex_enabled ? "; workers tile beside the Director in Rex" : ""
 log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter polls while sleeping; type a question for the Director; Ctrl-C stops the Director and spawned agents")
 
 begin
@@ -431,7 +433,14 @@ begin
                    "starting initial Director cycle"
                  end
         log.factory(reason)
-        active_run = DirectorRun.new(root: root, session_id: session_id, pi_args: pi_args, log: log, rex_enabled: rex_enabled)
+        active_run = DirectorRun.new(
+          root: root,
+          session_id: session_id,
+          pi_args: pi_args,
+          log: log,
+          rex_enabled: rex_enabled,
+          pi_env: rex_layout_environment.overrides
+        )
         success = active_run.run
         active_run = nil
         last_director_cycle_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -484,7 +493,14 @@ begin
           else
             begin
               log.factory("asking Director: #{question}")
-              active_run = DirectorRun.new(root: root, session_id: session_id, pi_args: pi_args, log: log, rex_enabled: rex_enabled)
+              active_run = DirectorRun.new(
+                root: root,
+                session_id: session_id,
+                pi_args: pi_args,
+                log: log,
+                rex_enabled: rex_enabled,
+                pi_env: rex_layout_environment.overrides
+              )
               answered = active_run.run(question: question)
               active_run = nil
               log.factory(answered ? "Director answered" : "Director answer did not finish cleanly")
@@ -510,6 +526,7 @@ ensure
   active_run&.stop
   lock&.flock(File::LOCK_UN)
   lock&.close
+  rex_layout_environment&.cleanup
   log&.factory("factory stopped")
 end
 

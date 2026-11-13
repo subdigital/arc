@@ -168,6 +168,15 @@ ARC_FACTORY_RECONCILE_INTERVAL=600 scripts/factory  # reconcile every 10 minutes
 
 `ARC_FACTORY_MIN_SLEEP` and `ARC_FACTORY_MAX_SLEEP` control unchanged-project polling backoff. `ARC_FACTORY_RECONCILE_INTERVAL` caps how long the Director can remain asleep between full reconciliation cycles.
 
+Set `REX=1` when starting the factory from a Rex pane to show local native subagents in the Director's existing window. The Director remains the focused left pane. Workers are stacked three per column; worker 4 starts the next column, workers 5–6 stack below it, and worker 7 starts a third column. The factory moves pi-subagents' original Rex block rather than replacing it, so status, steering, resume, reconciliation, and exact-block cleanup keep their existing identity. A placement failure fails the launch instead of leaving a worker in another tab.
+
+Bounded manual Rex check:
+
+1. In a disposable Rex session, run `REX=1 scripts/factory` and wait for the sleep prompt.
+2. Enter: `Manual layout check: launch seven local scout subagents concurrently; have each sleep for 20 seconds before replying, then wait for all seven.`
+3. While they run, use `rex session inspect "$REX_SESSION" --json` from another terminal. Confirm one window contains the focused Director block plus worker columns of 3, 3, and 1.
+4. Steer or inspect one worker through pi-subagents, then let all workers finish. Confirm their exact blocks close and the Director pane remains open, unmoved, and focused.
+
 ## Importing from Linear
 
 `arc import linear <folder>` reads an export folder (`projects.json`, `teams.json` and `issues-*.json`, as written by the export step described in `openspec`/the project notes) and creates projects, milestones, labels, tickets with their original keys (`FIC-123`), parents, relations, comments with their threads, link attachments and downloaded uploads.

@@ -1,0 +1,88 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+require_relative "factory_rex_layout"
+
+module ArcFactory
+  class RexWrapper
+    def initialize(arguments:, env: ENV)
+      @arguments = arguments
+      @env = env
+      @binary = env.fetch("ARC_FACTORY_REX_BINARY")
+    end
+
+    def run
+      label = subagent_window_label
+      exec_real unless label
+
+      stdout, stderr, status = Open3.capture3(@binary, *@arguments)
+      unless status.success?
+        $stdout.write(stdout)
+        $stderr.write(stderr)
+        exit(status.exitstatus || 1)
+      end
+
+      created = JSON.parse(stdout)
+      worker_block_id = Array(created["block_ids"]).fetch(0)
+      place(worker_block_id)
+      $stdout.write(stdout)
+      $stderr.write(stderr)
+    rescue KeyError, JSON::ParserError, IndexError => error
+      fail_placement("could not identify the worker block returned for #{label.inspect}: #{error.message}")
+    rescue StandardError => error
+      fail_placement(error.message)
+    end
+
+    private
+
+    def exec_real
+      exec(@binary, *@arguments)
+    rescue Errno::ENOENT => error
+      warn "ARC factory Rex wrapper could not start #{@binary}: #{error.message}"
+      exit 127
+    end
+
+    def subagent_window_label
+      index = @arguments.each_index.find { |position| @arguments[position, 2] == ["window", "new"] }
+      return unless index
+
+      remaining = @arguments.drop(index + 2)
+      position = 0
+      while position < remaining.length
+        argument = remaining.fetch(position)
+        if ["-s", "--session", "-c", "--cwd"].include?(argument)
+          position += 2
+        elsif argument.start_with?("-")
+          position += 1
+        else
+          return argument if argument.start_with?("subagent-")
+          return
+        end
+      end
+      nil
+    end
+
+    def place(worker_block_id)
+      client = RexLayoutClient.new(
+        binary: @binary,
+        server: @env["ARC_FACTORY_REX_SERVER"],
+        session_id: @env.fetch("ARC_FACTORY_REX_SESSION")
+      )
+      RexLayoutState.new(
+        state_path: @env.fetch("ARC_FACTORY_REX_LAYOUT_STATE"),
+        anchor_block_id: @env.fetch("ARC_FACTORY_REX_ANCHOR_BLOCK"),
+        session_id: @env.fetch("ARC_FACTORY_REX_SESSION"),
+        client: client
+      ).place(worker_block_id)
+    end
+
+    def fail_placement(message)
+      warn "ARC factory Rex placement failed: #{message}"
+      exit 1
+    end
+  end
+end
+
+ArcFactory::RexWrapper.new(arguments: ARGV).run
