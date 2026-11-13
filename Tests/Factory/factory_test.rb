@@ -16,7 +16,9 @@ class FactoryProcessTest < Minitest::Test
     @bin = File.join(@root, "bin")
     @git = File.join(@root, ".git")
     FileUtils.mkdir_p([@scripts, @bin, @git])
-    FileUtils.cp(File.expand_path("../../scripts/factory", __dir__), File.join(@scripts, "factory"))
+    %w[factory factory_rex_layout.rb rex].each do |script|
+      FileUtils.cp(File.expand_path("../../scripts/#{script}", __dir__), File.join(@scripts, script))
+    end
 
     @outage = File.join(@root, "arc-outage")
     @arc_failures = File.join(@root, "arc-failures")
