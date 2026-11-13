@@ -34,14 +34,14 @@ arc_plist_array_has_value() {
         grep -Fxq "$expected"
 }
 
-arc_host_provisioning_udid() (
-    if [ -n "${ARC_HOST_PROVISIONING_UDID:-}" ]; then
-        printf '%s\n' "$ARC_HOST_PROVISIONING_UDID"
-        return 0
-    fi
+# Shell tests replace this function after sourcing; public bundle/dev entry points always use this definition.
+_arc_system_profiler() {
+    /usr/sbin/system_profiler "$@"
+}
 
+arc_host_provisioning_udid() (
     host_udid="$(
-        /usr/sbin/system_profiler SPHardwareDataType 2>/dev/null |
+        _arc_system_profiler SPHardwareDataType 2>/dev/null |
             awk -F ':' '/^[[:space:]]*Provisioning UDID:/ && !found { value=$2; sub(/^[[:space:]]*/, "", value); sub(/[[:space:]]*$/, "", value); print value; found=1 }'
     )"
     if [ -z "$host_udid" ]; then

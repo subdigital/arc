@@ -20,9 +20,14 @@ chmod +x "$TMP/date"
 
 ARC_SECURITY_TOOL="$TMP/security"
 ARC_DATE_TOOL="$TMP/date"
-ARC_HOST_PROVISIONING_UDID="TEST-MAC"
-export ARC_SECURITY_TOOL ARC_DATE_TOOL ARC_HOST_PROVISIONING_UDID
+export ARC_SECURITY_TOOL ARC_DATE_TOOL
 . "$ROOT/scripts/signing.sh"
+
+system_profiler_output="$TMP/system-profiler-output"
+printf '%s\n' '      Provisioning UDID: TEST-MAC' > "$system_profiler_output"
+_arc_system_profiler() {
+    cat "$system_profiler_output"
+}
 
 fail() {
     echo "signing_test: $*" >&2
@@ -72,6 +77,9 @@ EOF
 device_list='<key>ProvisionedDevices</key><array><string>TEST-MAC</string></array>'
 other_device_list='<key>ProvisionedDevices</key><array><string>OTHER-MAC</string></array>'
 
+ARC_HOST_PROVISIONING_UDID="DEFINITELY-NOT-THIS-MAC"
+export ARC_HOST_PROVISIONING_UDID
+
 HOME="$TMP/override-home"
 export HOME
 mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
@@ -81,6 +89,7 @@ ARC_DEVELOPMENT_PROVISIONING_PROFILE="$valid_override"
 export ARC_DEVELOPMENT_PROVISIONING_PROFILE
 resolved="$(arc_resolve_development_profile)"
 [ "$resolved" = "$valid_override" ] || fail "valid override was not preserved"
+[ "$(arc_host_provisioning_udid)" = "TEST-MAC" ] || fail "inherited ARC_HOST_PROVISIONING_UDID changed public host resolution"
 
 installed_fallback="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/valid.provisionprofile"
 write_profile "$installed_fallback" '2027-01-01T00:00:00Z' 'iCloud.com.ficklebits.arc' Development "$device_list"
@@ -120,6 +129,22 @@ if output="$(arc_validate_profile "$malformed" Development development 2>&1)"; t
     fail "malformed profile unexpectedly passed validation"
 fi
 assert_contains "$output" 'Provisioning profile has no valid expiration date'
+
+_arc_system_profiler() {
+    return 1
+}
+if output="$(arc_validate_profile "$valid_override" Development development 2>&1)"; then
+    fail "profile validation unexpectedly passed when system_profiler was unavailable"
+fi
+assert_contains "$output" "Could not determine this Mac's Provisioning UDID with system_profiler"
+
+_arc_system_profiler() {
+    printf '%s\n' '      Hardware UUID: NOT-A-PROVISIONING-UDID'
+}
+if output="$(arc_validate_profile "$valid_override" Development development 2>&1)"; then
+    fail "profile validation unexpectedly passed with malformed system_profiler output"
+fi
+assert_contains "$output" "Could not determine this Mac's Provisioning UDID with system_profiler"
 
 HOME="$TMP/empty-home"
 export HOME
