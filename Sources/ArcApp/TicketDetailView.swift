@@ -519,6 +519,23 @@ private struct PropertiesPanel: View {
                         }
                     }
                 }
+                property("Waiting on") {
+                    Menu {
+                        WaitingOnMenuItems(current: ticket.waitingOn) { waitingOn in
+                            Task { await app.setWaitingOn(waitingOn, for: [ticket.id]) }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if ticket.waitingOn == .user {
+                                WaitingOnBadge()
+                                Text("Me")
+                            } else {
+                                Text("Nobody").foregroundStyle(Theme.textTertiary)
+                            }
+                        }
+                    }
+                    .disabled(ticket.status.isClosed)
+                }
                 property("Project") {
                     Menu {
                         ForEach(app.projects) { project in

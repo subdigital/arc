@@ -52,6 +52,25 @@ struct StatusMenuItems: View {
     }
 }
 
+/// Marks tickets as waiting on the user, or clears it.
+struct WaitingOnMenuItems: View {
+    var current: WaitingOn?
+    var action: (WaitingOn?) -> Void
+
+    var body: some View {
+        Button {
+            action(.user)
+        } label: {
+            Label("Me", systemImage: current == .user ? "checkmark" : "person.fill")
+        }
+        Button {
+            action(nil)
+        } label: {
+            Label("Nobody", systemImage: current == nil ? "checkmark" : "minus")
+        }
+    }
+}
+
 struct PriorityMenuItems: View {
     var current: TicketPriority?
     var action: (TicketPriority) -> Void
@@ -86,6 +105,11 @@ struct TicketContextMenu: ViewModifier {
             Menu("Priority") {
                 PriorityMenuItems(current: many ? nil : ticket.priority) { priority in
                     Task { await app.bulkUpdate(targets, TicketPatch(priority: priority), done: "Updated") }
+                }
+            }
+            Menu("Waiting On") {
+                WaitingOnMenuItems(current: many ? nil : ticket.waitingOn) { waitingOn in
+                    Task { await app.setWaitingOn(waitingOn, for: targets) }
                 }
             }
             Menu("Parent") {
@@ -281,6 +305,19 @@ struct LabelChips: View {
                 Text("+\(labels.count - limit)").font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
             }
         }
+    }
+}
+
+/// Shown on rows and cards while the ticket needs the user: an answer, a review, a decision.
+struct WaitingOnBadge: View {
+    var body: some View {
+        Image(systemName: "person.fill")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 16)
+            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 4))
+            .help("Waiting on you")
+            .accessibilityLabel("Waiting on you")
     }
 }
 

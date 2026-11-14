@@ -109,11 +109,11 @@ import Testing
         let store = try ArcStore(path: temporaryDatabasePath())
         let website = try await store.createProject(name: "Website")
         let epic = try await store.createTicket(NewTicket(title: "Launch the new site", projectId: website.id, status: .inProgress))
-        let footer = try await store.createTicket(NewTicket(title: "Build footer", projectId: website.id, parentId: epic.id, status: .inProgress, priority: .high))
+        let footer = try await store.createTicket(NewTicket(title: "Build footer", projectId: website.id, parentId: epic.id, status: .inProgress, priority: .high, waitingOn: .user))
         try await store.createTicket(NewTicket(title: "Add tests", parentId: footer.id, status: .inProgress))
         try await store.createTicket(NewTicket(title: "Check accessibility", parentId: footer.id, status: .done))
         try await store.createTicket(NewTicket(title: "Hero image", projectId: website.id, parentId: epic.id, priority: .medium))
-        try await store.createTicket(NewTicket(title: "Write launch copy", projectId: website.id, status: .inReview, priority: .urgent))
+        try await store.createTicket(NewTicket(title: "Write launch copy", projectId: website.id, status: .inReview, priority: .urgent, waitingOn: .user))
         try await store.createTicket(NewTicket(title: "Pick a typeface", projectId: website.id, status: .backlog))
         try await store.createTicket(NewTicket(title: "Old banner", projectId: website.id, parentId: epic.id, status: .done))
 

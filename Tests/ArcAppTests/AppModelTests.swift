@@ -115,6 +115,27 @@ import Testing
         #expect(app.error == nil)
     }
 
+    @Test func waitingOnAppliesToEveryTicketAndRefusesClosedOnes() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "A")
+        let one = try await app.store.createTicket(NewTicket(title: "1", projectId: project.id))
+        let two = try await app.store.createTicket(NewTicket(title: "2", projectId: project.id, status: .inReview))
+        let closed = try await app.store.createTicket(NewTicket(title: "3", projectId: project.id, status: .done))
+
+        await app.setWaitingOn(.user, for: [one.id, two.id])
+        for id in [one.id, two.id] { #expect(try await app.store.ticket(id: id).waitingOn == .user) }
+        #expect(app.toast?.message == "Updated 2 tickets")
+        #expect(app.error == nil)
+
+        await app.setWaitingOn(nil, for: [one.id])
+        #expect(try await app.store.ticket(id: one.id).waitingOn == nil)
+        #expect(try await app.store.ticket(id: two.id).waitingOn == .user)
+
+        await app.setWaitingOn(.user, for: [closed.id])
+        #expect(try await app.store.ticket(id: closed.id).waitingOn == nil)
+        #expect(app.error != nil)
+    }
+
     @Test func rowActionsTargetAllTickedRowsOnlyWhenActingOnOne() throws {
         let app = try model()
         app.checkedTicketIDs = ["a", "b"]

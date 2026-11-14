@@ -103,6 +103,7 @@ struct BoardCardView: View {
                     .font(Theme.metaFont.monospacedDigit())
                     .foregroundStyle(Theme.textSecondary)
                 if summary.isBlocked { BlockedBadge() }
+                if ticket.waitingOn == .user { WaitingOnBadge() }
                 Spacer()
                 PriorityGlyph(priority: ticket.priority)
             }
@@ -182,7 +183,10 @@ struct BoardCardView: View {
         }
         .ticketContextMenu(summary)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(ticket.identifier), \(ticket.title), \(ticket.priority.displayName) priority")
+        .accessibilityLabel(
+            "\(ticket.identifier), \(ticket.title), \(ticket.priority.displayName) priority"
+                + (ticket.waitingOn == .user ? ", waiting on you" : "")
+        )
         .accessibilityAddTraits(.isButton)
     }
 }

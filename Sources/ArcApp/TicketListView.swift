@@ -98,6 +98,7 @@ struct TicketRowView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
             if summary.isBlocked { BlockedBadge() }
+            if ticket.waitingOn == .user { WaitingOnBadge() }
             if !summary.labels.isEmpty { LabelChips(labels: summary.labels) }
             Spacer(minLength: 12)
             Group {
@@ -146,7 +147,10 @@ struct TicketRowView: View {
         .onTapGesture { click() }
         .ticketContextMenu(summary)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(ticket.identifier), \(ticket.title), \(ticket.status.displayName), \(ticket.priority.displayName) priority")
+        .accessibilityLabel(
+            "\(ticket.identifier), \(ticket.title), \(ticket.status.displayName), \(ticket.priority.displayName) priority"
+                + (ticket.waitingOn == .user ? ", waiting on you" : "")
+        )
         .accessibilityAddTraits(.isButton)
     }
 

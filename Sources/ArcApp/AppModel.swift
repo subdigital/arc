@@ -348,6 +348,11 @@ final class AppModel {
         await perform { try await store.updateTicket(id: id, TicketPatch(priority: priority)) }
     }
 
+    /// Closed tickets cannot wait on anyone; marking one reports that instead of changing it.
+    func setWaitingOn(_ waitingOn: WaitingOn?, for ids: [String]) async {
+        await bulkUpdate(ids, TicketPatch(waitingOn: .set(waitingOn)), done: "Updated")
+    }
+
     func setParent(_ parentID: String?, for ids: [String]) async {
         await bulkUpdate(ids, TicketPatch(parentId: .set(parentID)), done: "Updated")
     }
