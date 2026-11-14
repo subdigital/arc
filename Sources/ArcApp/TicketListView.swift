@@ -21,7 +21,7 @@ struct TicketListView: View {
                                         isChecked: app.checkedTicketIDs.contains(row.id),
                                         order: model.navigationOrder
                                     )
-                                    .id(row.id)
+                                    .id("\(row.id)-\(row.depth)")
                                 }
                             }
                         } header: {

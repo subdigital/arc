@@ -146,6 +146,33 @@ import Testing
         #expect(todo.rows.map(\.depth) == [0, 1, 2])
     }
 
+    @Test func statusTransitionMovesChildToDepthZeroWhenParentNotInGroup() async throws {
+        let (model, store, project) = try await seeded()
+        let parent = try await store.createTicket(NewTicket(title: "parent", projectId: project.id))
+        let child = try await store.createTicket(NewTicket(title: "child", parentId: parent.id))
+        await model.reload()
+
+        // Initial state: parent and child both in .todo, child should be depth 1
+        let todo = try #require(model.listGroups.first { $0.status == .todo })
+        #expect(todo.rows.map(\.id) == [parent.id, child.id])
+        #expect(todo.rows.map(\.depth) == [0, 1])
+
+        // Transition: move child to .done (parent stays in .todo)
+        try await store.updateTicket(id: child.id, TicketPatch(status: .done))
+        await model.reload()
+
+        // Child should now be depth 0 in .done group (parent not rendered there)
+        let done = try #require(model.listGroups.first { $0.status == .done })
+        #expect(done.rows.map(\.id) == [child.id])
+        #expect(done.rows[0].depth == 0)
+        #expect(done.rows[0].isNested == false)
+
+        // Parent is still in .todo, depth 0
+        let todoAfter = try #require(model.listGroups.first { $0.status == .todo })
+        #expect(todoAfter.rows.map(\.id) == [parent.id])
+        #expect(todoAfter.rows[0].depth == 0)
+    }
+
     @Test func boardHasWorkflowColumnsAndHidesCanceledByDefault() async throws {
         let (model, store, project) = try await seeded()
         try await store.createTicket(NewTicket(title: "x", projectId: project.id, status: .canceled))
