@@ -13,7 +13,7 @@
 #   REX=1  # tile subagent workers beside the Director in the current Rex window
 # When run inside Rex, the tab title shows the factory state (Director running,
 # waiting on you, next poll time) and is restored on exit.
-# Press Enter while sleeping to poll immediately or while running to request a
+# Press Enter while sleeping to force an immediate Director cycle or while running to request a
 # progress update; type a question for the Director at any time. Ctrl-C asks
 # pi-subagents to stop current-session runs, aborts Pi,
 # and then terminates the whole Director process group if orderly shutdown does
@@ -118,6 +118,28 @@ class ArcFingerprint
     else
       value
     end
+  end
+end
+
+class RepositoryFingerprint
+  def initialize(root:)
+    @root = root
+  end
+
+  def calculate
+    head = run_git("rev-parse", "--verify", "HEAD").strip
+    status = run_git("status", "--porcelain=v1", "--untracked-files=normal")
+    Digest::SHA256.hexdigest(JSON.generate(head: head, status: status.lines.sort))
+  end
+
+  private
+
+  def run_git(*arguments)
+    stdout, stderr, status = Open3.capture3("git", *arguments, chdir: @root)
+    return stdout if status.success?
+
+    message = stderr.strip.empty? ? stdout.strip : stderr.strip
+    raise "git #{arguments.join(" ")} failed: #{message}"
   end
 end
 
@@ -587,6 +609,7 @@ raise "ARC_FACTORY_PROGRESS_INTERVAL must be positive" unless progress_interval.
 
 log = FactoryLog.new
 fingerprint = ArcFingerprint.new(root: root, project: project)
+repository_fingerprint = RepositoryFingerprint.new(root: root)
 status = ArcFactory::FactoryStatus.new(title: options[:check] ? nil : ArcFactory::RexTitle.build(log: log))
 
 if options[:check]
@@ -606,7 +629,8 @@ stop_requested = false
 Signal.trap("INT") { stop_requested = true; Thread.main.raise(Interrupt) }
 Signal.trap("TERM") { stop_requested = true; Thread.main.raise(Interrupt) }
 
-baseline = nil
+arc_baseline = nil
+repository_baseline = nil
 delay = minimum_sleep
 last_director_cycle_at = nil
 force_run = true
@@ -614,24 +638,29 @@ exit_status = 0
 interactive_polling = $stdin.tty? || ENV.fetch("ARC_FACTORY_FORCE_INTERACTIVE", "") == "1"
 
 worker_display = rex_enabled ? "; workers tile beside the Director in Rex" : ""
-log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter polls while sleeping or requests progress while running; type a question for the Director anytime; Ctrl-C stops the Director and spawned agents")
+log.factory("monitoring Arc project #{project.inspect} and Git state#{worker_display}; Enter wakes the Director while sleeping or requests progress while running; type a question anytime; Ctrl-C stops the Director and spawned agents")
 
 begin
   loop do
     retry_backoff_required = false
     begin
       current = fingerprint.calculate
+      repository_current = repository_fingerprint.calculate
       status.tickets = fingerprint.tickets
-      changed = !baseline.nil? && current != baseline
+      arc_changed = !arc_baseline.nil? && current != arc_baseline
+      repository_changed = !repository_baseline.nil? && repository_current != repository_baseline
       now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       reconciliation_due = last_director_cycle_at && (now - last_director_cycle_at >= reconcile_interval)
 
-      # With nothing the Director could act on (every open ticket is waiting on the user, blocked, or backlog),
-      # a change or a reconcile timer would only wake it to find nothing, so keep sleeping.
-      wake = force_run || baseline.nil? || ((changed || reconciliation_due) && status.triage.actionable?)
+      # Arc-only changes and periodic reconciliation can stay asleep when no ticket is actionable. Repository changes
+      # always wake the Director because a new commit or clean/dirty transition may complete or invalidate active work.
+      wake = force_run || arc_baseline.nil? || repository_baseline.nil? || repository_changed ||
+             ((arc_changed || reconciliation_due) && status.triage.actionable?)
 
       if wake
-        reason = if changed
+        reason = if repository_changed
+                   "repository changes detected"
+                 elsif arc_changed
                    "Arc changes detected"
                  elsif reconciliation_due
                    "periodic blocker reconciliation due"
@@ -656,7 +685,8 @@ begin
         active_run = nil
         last_director_cycle_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-        baseline = fingerprint.calculate
+        arc_baseline = fingerprint.calculate
+        repository_baseline = repository_fingerprint.calculate
         status.tickets = fingerprint.tickets
         delay = minimum_sleep
         force_run = !success
@@ -676,8 +706,8 @@ begin
         delay = [delay * 2, maximum_sleep].min
         # A skipped reconcile counts as done, or the overdue timer would turn the sleep into a busy loop.
         last_director_cycle_at = now if reconciliation_due
-        if changed
-          baseline = current
+        if arc_changed
+          arc_baseline = current
           log.factory("Arc changed but nothing is actionable; staying asleep (#{status.summary_line})")
         else
           log.factory("no Arc changes; next unchanged interval will be #{delay}s (#{status.summary_line})")
@@ -708,13 +738,14 @@ begin
     status.sleeping(Time.now + sleep_delay)
 
     if interactive_polling
-      log.factory("sleeping #{sleep_delay.ceil}s; press Enter to poll now, or type a question for the Director")
+      log.factory("sleeping #{sleep_delay.ceil}s; press Enter to wake the Director now, or type a question")
       ready = IO.select([$stdin], nil, nil, sleep_delay)
       if ready
         if (line = $stdin.gets)
           question = line.strip
           if question.empty?
-            log.factory("immediate poll requested")
+            log.factory("immediate Director cycle requested")
+            force_run = true
           else
             begin
               log.factory("asking Director: #{question}")

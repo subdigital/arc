@@ -25,10 +25,12 @@ class FactoryProcessTest < Minitest::Test
     @arc_failures = File.join(@root, "arc-failures")
     @pi_invocations = File.join(@root, "pi-invocations")
     @pi_steers = File.join(@root, "pi-steers")
+    @git_version = File.join(@root, "git-version")
     @initial_director = File.join(@root, "initial-director")
     @tickets = File.join(@root, "arc-tickets")
     @version = File.join(@root, "arc-version")
     install_fake_arc
+    install_fake_git
     install_fake_pi
   end
 
@@ -139,6 +141,27 @@ class FactoryProcessTest < Minitest::Test
     assert_match(/Window original\z/, renames.last)
   end
 
+  def test_repository_change_wakes_the_director_even_when_arc_has_nothing_actionable
+    write_tickets([{ "identifier" => "ARC-1", "status" => "in_review", "waitingOn" => "user" }])
+    start_factory("ARC_FACTORY_RECONCILE_INTERVAL" => "30")
+    wait_until { @output.include?("Director and agents are idle") }
+
+    File.write(@git_version, "commit-2")
+    wait_for_lines(@pi_invocations, 2)
+
+    assert_includes @output, "repository changes detected"
+  end
+
+  def test_enter_forces_a_director_cycle_when_nothing_changed
+    start_factory("ARC_FACTORY_FORCE_INTERACTIVE" => "1", "ARC_FACTORY_RECONCILE_INTERVAL" => "30")
+    wait_until { @output.match?(/sleeping \d+s;/) }
+    @factory_stdin.puts
+    @factory_stdin.flush
+    wait_for_lines(@pi_invocations, 2)
+
+    assert_includes @output, "immediate Director cycle requested"
+  end
+
   def test_tickets_waiting_on_the_user_do_not_wake_the_director_until_the_user_answers
     write_tickets([{ "identifier" => "ARC-1", "status" => "in_review", "waitingOn" => "user" }])
     start_factory("ARC_FACTORY_RECONCILE_INTERVAL" => "1")
@@ -213,6 +236,21 @@ class FactoryProcessTest < Minitest::Test
     RUBY
   end
 
+  def install_fake_git
+    write_executable("git", <<~RUBY)
+      #!#{RbConfig.ruby}
+      version = ENV.fetch("GIT_VERSION")
+      if ARGV[0, 3] == %w[rev-parse --verify HEAD]
+        puts File.exist?(version) ? File.read(version) : "commit-1"
+      elsif ARGV[0] == "status"
+        puts ENV.fetch("GIT_STATUS", "")
+      else
+        warn "unexpected fake git command: \#{ARGV.join(" ")}"
+        exit 1
+      end
+    RUBY
+  end
+
   def install_fake_pi
     write_executable("pi", <<~RUBY)
       #!#{RbConfig.ruby}
@@ -266,6 +304,7 @@ class FactoryProcessTest < Minitest::Test
       "ARC_VERSION" => @version,
       "PI_INVOCATIONS" => @pi_invocations,
       "PI_STEERS" => @pi_steers,
+      "GIT_VERSION" => @git_version,
       "INITIAL_DIRECTOR" => @initial_director,
       "ARC_FACTORY_MIN_SLEEP" => "1",
       "ARC_FACTORY_MAX_SLEEP" => "8",
