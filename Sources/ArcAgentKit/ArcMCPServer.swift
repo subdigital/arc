@@ -20,7 +20,9 @@ public enum ArcMCPServer {
 
         Workflow: find work with list_tickets (open tickets by default) and read it with get_ticket; \
         set it to in_progress with update_ticket before you start; leave progress notes with add_comment, passing your \
-        specific role or agent name in its agent parameter; when finished set it to in_review (or done if the user said so). \
+        specific role or agent name in its agent parameter; when you need an answer or a decision only the user can give, \
+        comment what you need and set waiting_on to user (it clears when the user comments or the ticket closes); \
+        when finished set it to in_review with waiting_on user (or done if the user said so). \
         To drop work, set canceled; there is no delete tool. \
         Descriptions and comments are GitHub Flavored Markdown (task lists, fenced code blocks with a language, ARC-12 references).
         """

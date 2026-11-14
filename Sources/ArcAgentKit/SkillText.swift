@@ -21,6 +21,7 @@ extension ArcSkill {
         - Deleting a ticket keeps its children (they become top-level), and moving a ticket to another project does not move its children.
         - Statuses, in workflow order: `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`. `done` and `canceled` are closed; the rest are open.
         - Priorities: `urgent`, `high`, `medium`, `low`, `none`.
+        - **`waiting_on`** says who a ticket is waiting on: `user` (shown to the user as a person badge in the app) or none. It is separate from status: a `todo`, `in_progress` or `in_review` ticket can all be waiting on the user. It clears by itself when the user comments on the ticket or the ticket is closed.
 
         Descriptions and comments are GitHub Flavored Markdown: headings, lists, task lists (`- [ ] step`), tables, fenced code blocks with a language tag, and ticket references like `ARC-12` (rendered as links when the ticket exists).
 
@@ -31,8 +32,9 @@ extension ArcSkill {
         3. **Claim it.** Set the status to `in_progress` before you start.
         4. **Leave progress notes** as comments when something worth recording happens: a decision, a finding, a blocker, a partial result. Keep them short and factual, and identify yourself with the MCP `agent` parameter or CLI `--agent` option.
         5. **Record follow-up work** as new tickets instead of silently expanding the current one. Give a ticket a `parent` for a step of the current ticket.
-        6. **Finish.** Add a closing comment summarizing what changed and how it was verified, then set the status to `in_review` (or `done` if the user told you to close it yourself).
-        7. **Drop unwanted work** by setting it to `canceled`. Agents cannot delete tickets through MCP.
+        6. **Ask when you are stuck on the user.** If you need an answer, a decision or something only the user can do, leave a comment that says exactly what you need, then set `waiting_on` to `user` so the ticket shows up as needing them. Do not set it for ordinary progress notes or for blockers other tickets or tools can clear.
+        7. **Finish.** Add a closing comment summarizing what changed and how it was verified, then set the status to `in_review` with `waiting_on` set to `user` (or `done` if the user told you to close it yourself).
+        8. **Drop unwanted work** by setting it to `canceled`. Agents cannot delete tickets through MCP.
 
         Do not create projects unless the user asks or no existing project fits. Do not change tickets you were not asked to touch.
 
@@ -77,7 +79,8 @@ extension ArcSkill {
         arc comment ARC-12 --agent Engineer "Parser done. Starting on the tests."
         arc create --project Website --title "Fix footer" --priority high --json
         arc create --parent ARC-12 --title "Add tests" --json   # child ticket: project comes from the parent
-        arc update ARC-12 --status in_review --json
+        arc update ARC-12 --status in_review --waiting-on user --json   # needs the user; also: arc list --waiting-on user
+        arc update ARC-12 --waiting-on none --json                      # clear it (a user comment or closing clears it too)
         arc create --project Website --title "Fix footer" --label bug --label mobile --json   # labels are created on demand
         arc relate ARC-12 blocked_by FIC-9                  # also: blocks, related, duplicate_of; arc unrelate to remove
         arc attach ARC-12 --url https://github.com/org/repo/pull/7 --title "PR"

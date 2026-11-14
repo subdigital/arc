@@ -115,6 +115,8 @@ public enum ArcTools {
 
     private static let statusNames = TicketStatus.allCases.map(\.rawValue)
     private static let priorityNames = TicketPriority.allCases.map(\.name)
+    private static let waitingOnNames = WaitingOn.allCases.map(\.rawValue)
+    private static let waitingOnHelp = "Who the ticket is waiting on. Set it to user when you need the human (a question only they can answer, a review, a blocker only they can clear) and nothing else on the ticket is actionable. It clears by itself when the user comments or the ticket is closed."
     private static let ticketHelp = "ticket identifier such as ARC-12 or FIC-123 (case-insensitive; a bare number like 12 means ARC-12)"
 
     // MARK: - Tools
@@ -159,6 +161,7 @@ public enum ArcTools {
             "parent": string("Only direct children of this ticket, \(ticketHelp)."),
             "label": stringOrList("Only tickets with any of these labels (names, case-insensitive).", values: nil),
             "milestone": string("Only tickets in this milestone (name); needs project."),
+            "waiting_on": string("Only tickets waiting on the user.", enum: waitingOnNames),
             "query": string("Case-insensitive text matched against title, description and identifier."),
             "include_closed": .object(["type": "boolean", "description": "Include done and canceled tickets. Default false."]),
             "limit": .object(["type": "integer", "minimum": 0, "description": "Return at most this many tickets."]),
@@ -193,6 +196,7 @@ public enum ArcTools {
             "priority": string("Defaults to none.", enum: priorityNames),
             "labels": stringOrList("Labels to put on the ticket; any that do not exist yet are created.", values: nil),
             "milestone": string("Milestone name in the ticket's project."),
+            "waiting_on": string(waitingOnHelp, enum: waitingOnNames),
         ], required: ["title"]),
         handler: { operations, data in
             try json(try await operations.createTicket(try decode(CreateTicketRequest.self, from: data)))
@@ -217,6 +221,7 @@ public enum ArcTools {
             "parent": string("Parent ticket \(ticketHelp), or \"none\" to clear."),
             "labels": stringOrList("Replace the ticket's labels with these (an empty list removes them all); new names are created.", values: nil),
             "milestone": string("Milestone name in the ticket's project, or \"none\" to clear."),
+            "waiting_on": string(waitingOnHelp + " Pass \"none\" to clear.", enum: waitingOnNames + ["none"]),
         ], required: ["ticket"]),
         handler: { operations, data in
             try json(try await operations.updateTicket(try decode(UpdateTicketRequest.self, from: data)))

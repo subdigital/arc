@@ -40,6 +40,7 @@ public enum HumanFormat {
                 var title = ticket.title
                 if let progress = ticket.childProgress { title += " [\(progress.done)/\(progress.total)]" }
                 if ticket.blocked == true { title += " (blocked)" }
+                if ticket.waitingOn == "user" { title += " (waiting on you)" }
                 return [
                     ticket.identifier, ticket.status, ticket.priority, title,
                     ticket.project.name, ticket.parent?.identifier ?? "", ticket.labels.map(\.name).joined(separator: ", "),
@@ -51,6 +52,7 @@ public enum HumanFormat {
     public static func ticket(_ ticket: TicketDTO) -> String {
         var lines = ["\(ticket.identifier)  \(ticket.title)"]
         lines.append("Status: \(ticket.status)   Priority: \(ticket.priority)")
+        if ticket.waitingOn == "user" { lines.append("Waiting on: you") }
         lines.append("Project: \(ticket.project.name)")
         if let parent = ticket.parent { lines.append("Parent: \(parent.identifier) \(parent.title)") }
         if let milestone = ticket.milestone { lines.append("Milestone: \(milestone)") }

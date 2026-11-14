@@ -65,6 +65,12 @@ public struct ArcOperations: Sendable {
             guard let project = request.project else { throw ArcError.invalidArgument("Filtering by milestone needs a project.") }
             query.milestoneId = try await store.resolveMilestone(milestone, projectId: try await store.resolveProject(project).id).id
         }
+        if let waitingOn = request.waitingOn {
+            guard let value = try Reference.waitingOn(waitingOn) else {
+                throw ArcError.invalidArgument("The waiting_on filter takes 'user' (to list tickets waiting on the user).")
+            }
+            query.waitingOn = value
+        }
         query.text = request.query
 
         let rows = try await store.tickets(matching: query)
@@ -82,6 +88,7 @@ public struct ArcOperations: Sendable {
         if let description = request.description { new.description = description }
         if let status = request.status { new.status = try Reference.status(status) }
         if let priority = request.priority { new.priority = try Reference.priority(priority) }
+        if let waitingOn = request.waitingOn { new.waitingOn = try Reference.waitingOn(waitingOn) }
 
         let ticket = try await store.createTicket(new)
         if let names = request.labels?.values, !names.isEmpty { try await store.setLabels(ticketId: ticket.id, names: names) }
@@ -98,6 +105,7 @@ public struct ArcOperations: Sendable {
         var patch = TicketPatch(title: request.title, description: request.description)
         if let status = request.status { patch.status = try Reference.status(status) }
         if let priority = request.priority { patch.priority = try Reference.priority(priority) }
+        if let waitingOn = request.waitingOn { patch.waitingOn = .set(try Reference.waitingOn(waitingOn)) }
         if let project = request.project { patch.projectId = try await store.resolveProject(project).id }
         if let parent = request.parent { patch.parentId = .set(try await resolveOptionalTicket(parent)) }
 

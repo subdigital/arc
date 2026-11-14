@@ -30,6 +30,7 @@ public struct ListTicketsRequest: Codable, Sendable, Equatable {
     public var parent: String?
     public var label: StringList?
     public var milestone: String?
+    public var waitingOn: String?
     public var query: String?
     public var includeClosed: Bool?
     public var limit: Int?
@@ -37,13 +38,15 @@ public struct ListTicketsRequest: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case project, status, priority, parent, label, milestone, query, limit
         case includeClosed = "include_closed"
+        case waitingOn = "waiting_on"
     }
 
     public init(
         project: String? = nil, status: StringList? = nil, priority: StringList? = nil,
         parent: String? = nil, label: StringList? = nil, milestone: String? = nil,
-        query: String? = nil, includeClosed: Bool? = nil, limit: Int? = nil
+        waitingOn: String? = nil, query: String? = nil, includeClosed: Bool? = nil, limit: Int? = nil
     ) {
+        self.waitingOn = waitingOn
         self.label = label
         self.milestone = milestone
         self.project = project
@@ -65,12 +68,19 @@ public struct CreateTicketRequest: Codable, Sendable, Equatable {
     public var priority: String?
     public var labels: StringList?
     public var milestone: String?
+    public var waitingOn: String?
+
+    enum CodingKeys: String, CodingKey {
+        case title, project, description, parent, status, priority, labels, milestone
+        case waitingOn = "waiting_on"
+    }
 
     public init(
         title: String, project: String? = nil, description: String? = nil,
         parent: String? = nil, status: String? = nil, priority: String? = nil,
-        labels: StringList? = nil, milestone: String? = nil
+        labels: StringList? = nil, milestone: String? = nil, waitingOn: String? = nil
     ) {
+        self.waitingOn = waitingOn
         self.labels = labels
         self.milestone = milestone
         self.title = title
@@ -82,7 +92,7 @@ public struct CreateTicketRequest: Codable, Sendable, Equatable {
     }
 }
 
-/// `parent` and `milestone` accept `"none"` (or an empty string) to clear the field; `labels` replaces the
+/// `parent`, `milestone` and `waiting_on` accept `"none"` (or an empty string) to clear the field; `labels` replaces the
 /// ticket's labels (an empty list removes them all), creating any label that does not exist yet.
 public struct UpdateTicketRequest: Codable, Sendable, Equatable {
     public var ticket: String
@@ -94,12 +104,19 @@ public struct UpdateTicketRequest: Codable, Sendable, Equatable {
     public var parent: String?
     public var labels: StringList?
     public var milestone: String?
+    public var waitingOn: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ticket, title, description, status, priority, project, parent, labels, milestone
+        case waitingOn = "waiting_on"
+    }
 
     public init(
         ticket: String, title: String? = nil, description: String? = nil,
         status: String? = nil, priority: String? = nil, project: String? = nil, parent: String? = nil,
-        labels: StringList? = nil, milestone: String? = nil
+        labels: StringList? = nil, milestone: String? = nil, waitingOn: String? = nil
     ) {
+        self.waitingOn = waitingOn
         self.labels = labels
         self.milestone = milestone
         self.ticket = ticket

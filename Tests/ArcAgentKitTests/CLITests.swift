@@ -56,6 +56,26 @@ import Testing
         #expect(try runArc(["project", "list"], db: db).stdout.contains("Site"))
     }
 
+    @Test func waitingOnCanBeSetFilteredAndCleared() throws {
+        let db = temporaryDatabasePath()
+        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["create", "--project", "Website", "--title", "Ask", "--waiting-on", "user"], db: db)
+        try runArc(["create", "--project", "Website", "--title", "Other"], db: db)
+
+        let waiting = try runArc(["list", "--waiting-on", "user", "--json"], db: db).jsonArray()
+        #expect(waiting.map { $0["identifier"] as? String } == ["ARC-1"])
+        #expect(waiting.first?["waitingOn"] as? String == "user")
+        #expect(try runArc(["list"], db: db).stdout.contains("Ask (waiting on you)"))
+        #expect(try runArc(["show", "ARC-1"], db: db).stdout.contains("Waiting on: you"))
+
+        let cleared = try runArc(["update", "ARC-1", "--waiting-on", "none", "--json"], db: db)
+        #expect(try cleared.json()["waitingOn"] is NSNull)
+        #expect(try runArc(["list", "--waiting-on", "user", "--json"], db: db).jsonArray().isEmpty)
+
+        let bad = try runArc(["update", "ARC-1", "--waiting-on", "robot"], db: db)
+        #expect(bad.status != 0)
+    }
+
     @Test func listExcludesClosedByDefault() throws {
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)

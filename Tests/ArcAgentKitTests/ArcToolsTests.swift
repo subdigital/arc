@@ -74,7 +74,7 @@ import Testing
             }
         }
         let listTickets = try #require(ArcTools.tool(named: "list_tickets")?.inputSchema.objectValue?["properties"]?.objectValue)
-        #expect(Set(listTickets.keys) == ["project", "status", "priority", "parent", "label", "milestone", "query", "include_closed", "limit"])
+        #expect(Set(listTickets.keys) == ["project", "status", "priority", "parent", "label", "milestone", "waiting_on", "query", "include_closed", "limit"])
         let addComment = try #require(ArcTools.tool(named: "add_comment")?.inputSchema.objectValue?["properties"]?.objectValue)
         #expect(Set(addComment.keys) == ["ticket", "body", "agent"])
     }
@@ -115,6 +115,33 @@ import Testing
 
         let (_, listed) = try await call("list_tickets", ["project": "API", "status": "in_progress"], ops)
         #expect((listed as? [[String: Any]])?.map { $0["identifier"] as? String } == ["ARC-1"])
+    }
+
+    @Test func waitingOnFlowsThroughTools() async throws {
+        let ops = try operations()
+        _ = try await call("create_project", ["name": "API"], ops)
+        let (_, created) = try await call("create_ticket", ["title": "Ask", "project": "API", "waiting_on": "user"], ops)
+        #expect((created as? [String: Any])?["waitingOn"] as? String == "user")
+        _ = try await call("create_ticket", ["title": "Other", "project": "API"], ops)
+
+        let (_, listed) = try await call("list_tickets", ["waiting_on": "user"], ops)
+        let rows = try #require(listed as? [[String: Any]])
+        #expect(rows.map { $0["identifier"] as? String } == ["ARC-1"])
+        #expect(rows.first?["waitingOn"] as? String == "user")
+        let (_, unrelated) = try await call("list_tickets", [:], ops)
+        #expect((unrelated as? [[String: Any]])?.first?["waitingOn"] is NSNull)
+
+        let (_, flagged) = try await call("update_ticket", ["ticket": "ARC-2", "waiting_on": "user", "status": "in_review"], ops)
+        #expect((flagged as? [String: Any])?["waitingOn"] as? String == "user")
+        let (_, cleared) = try await call("update_ticket", ["ticket": "ARC-2", "waiting_on": "none"], ops)
+        #expect((cleared as? [String: Any])?["waitingOn"] is NSNull)
+
+        let (closed, _) = try await call("update_ticket", ["ticket": "ARC-1", "status": "done", "waiting_on": "user"], ops)
+        #expect(closed.isError)
+        let (bad, _) = try await call("update_ticket", ["ticket": "ARC-1", "waiting_on": "robot"], ops)
+        #expect(bad.isError)
+        let (filter, _) = try await call("list_tickets", ["waiting_on": "none"], ops)
+        #expect(filter.isError)
     }
 
     @Test func includeClosedDefaultsToFalse() async throws {
