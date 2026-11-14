@@ -18,6 +18,7 @@ struct TicketDetailView: View {
     @State private var replyDraft = ""
     @FocusState private var titleFocused: Bool
     @FocusState private var commentFocused: Bool
+    @FocusState private var replyFocused: Bool
 
     var body: some View {
         Group {
@@ -312,7 +313,11 @@ struct TicketDetailView: View {
                             ForEach(thread.replies) { reply in
                                 CommentView(comment: reply) { replyingTo = thread.root.id; replyDraft = "" }
                             }
-                            if replyingTo == thread.root.id { replyComposer(thread.root) }
+                            VStack(alignment: .leading, spacing: 6) {
+                                if replyingTo == thread.root.id {
+                                    replyComposer(thread.root).focused($replyFocused)
+                                }
+                            }
                         }
                         .padding(.leading, 22)
                         .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2).padding(.leading, 6) }
@@ -320,12 +325,9 @@ struct TicketDetailView: View {
                 }
             }
             VStack(alignment: .trailing, spacing: 8) {
-                TextField("Leave a comment… (Markdown)", text: $commentDraft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .lineLimit(3...10)
-                    .padding(10)
+                MultilineTextEditor(text: $commentDraft, placeholder: "Leave a comment… (Markdown)")
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(10)
                     .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(commentFocused ? Theme.accent : Theme.border, lineWidth: 1))
                     .focused($commentFocused)
@@ -357,14 +359,12 @@ struct TicketDetailView: View {
 
     private func replyComposer(_ root: Comment) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            TextField("Reply…", text: $replyDraft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .lineLimit(2...8)
-                .padding(10)
+            MultilineTextEditor(text: $replyDraft, placeholder: "Reply…")
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(10)
                 .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 1))
+                .focused($replyFocused)
                 .accessibilityLabel("Reply (Markdown)")
             HStack {
                 Button("Cancel") { replyingTo = nil }.buttonStyle(SubtleButtonStyle())
