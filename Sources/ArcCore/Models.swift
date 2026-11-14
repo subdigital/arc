@@ -67,6 +67,13 @@ public enum TicketPriority: Int, Codable, Sendable, CaseIterable, DatabaseValueC
     }
 }
 
+/// Who a ticket is waiting on before work can continue. Separate from status: a Todo or In Progress ticket can be
+/// waiting on an answer just as an In Review ticket is waiting on a verdict. `nil` means nobody.
+public enum WaitingOn: String, Codable, Sendable, CaseIterable, DatabaseValueConvertible {
+    /// The human user: a question to answer, a review to do, or a blocker only they can clear.
+    case user
+}
+
 public enum CommentAuthor: String, Codable, Sendable, CaseIterable, DatabaseValueConvertible {
     case user, agent
 }
@@ -118,6 +125,8 @@ public struct Ticket: Codable, FetchableRecord, PersistableRecord, Sendable, Has
     public var canceledAt: Date?
     public var archivedAt: Date?
     public var milestoneId: String?
+    /// Who the ticket is waiting on. Cleared when the ticket closes and when the user comments on it.
+    public var waitingOn: WaitingOn?
     /// Set for imported tickets (`linear:issue:<id>`), so re-running an import updates instead of duplicating.
     public var externalId: String?
 

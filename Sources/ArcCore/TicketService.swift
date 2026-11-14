@@ -8,6 +8,7 @@ public struct NewTicket: Sendable {
     public var parentId: String?
     public var status: TicketStatus
     public var priority: TicketPriority
+    public var waitingOn: WaitingOn?
 
     public init(
         title: String,
@@ -15,7 +16,8 @@ public struct NewTicket: Sendable {
         projectId: String? = nil,
         parentId: String? = nil,
         status: TicketStatus = .todo,
-        priority: TicketPriority = .none
+        priority: TicketPriority = .none,
+        waitingOn: WaitingOn? = nil
     ) {
         self.title = title
         self.description = description
@@ -23,6 +25,7 @@ public struct NewTicket: Sendable {
         self.parentId = parentId
         self.status = status
         self.priority = priority
+        self.waitingOn = waitingOn
     }
 }
 
@@ -40,6 +43,7 @@ public struct TicketPatch: Sendable {
     public var projectId: String?
     public var parentId: Change<String?>
     public var milestoneId: Change<String?>
+    public var waitingOn: Change<WaitingOn?>
 
     public init(
         title: String? = nil,
@@ -48,7 +52,8 @@ public struct TicketPatch: Sendable {
         priority: TicketPriority? = nil,
         projectId: String? = nil,
         parentId: Change<String?> = .keep,
-        milestoneId: Change<String?> = .keep
+        milestoneId: Change<String?> = .keep,
+        waitingOn: Change<WaitingOn?> = .keep
     ) {
         self.title = title
         self.description = description
@@ -57,6 +62,7 @@ public struct TicketPatch: Sendable {
         self.projectId = projectId
         self.parentId = parentId
         self.milestoneId = milestoneId
+        self.waitingOn = waitingOn
     }
 }
 
@@ -135,9 +141,14 @@ extension ArcStore {
                 canceledAt: nil,
                 archivedAt: nil,
                 milestoneId: nil,
+                waitingOn: nil,
                 externalId: nil
             )
             Self.apply(status: new.status, to: &ticket, at: timestamp)
+            if new.waitingOn != nil {
+                try Self.requireOpen(ticket, forWaitingOn: new.waitingOn)
+                ticket.waitingOn = new.waitingOn
+            }
             try Self.validateHierarchy(db, ticket)
             try ticket.insert(db)
             ticket = try Self.requireTicket(db, id: ticket.id)
@@ -180,6 +191,10 @@ extension ArcStore {
 
             try Self.validateHierarchy(db, ticket)
 
+            if case .set(let waitingOn) = patch.waitingOn {
+                try Self.requireOpen(ticket, status: patch.status, forWaitingOn: waitingOn)
+                ticket.waitingOn = waitingOn
+            }
             if let status = patch.status, status != ticket.status {
                 Self.apply(status: status, to: &ticket, at: timestamp)
                 ticket.sortKey = try Self.topSortKey(db, status: status, excluding: ticket.id)
@@ -211,6 +226,7 @@ extension ArcStore {
     /// moving back to an open status clears both closing dates.
     static func apply(status: TicketStatus, to ticket: inout Ticket, at timestamp: Date) {
         ticket.status = status
+        if status.isClosed { ticket.waitingOn = nil }
         switch status {
         case .backlog, .todo:
             ticket.completedAt = nil
@@ -350,7 +366,7 @@ extension ArcStore {
             guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw ArcError.invalidArgument("A comment body is required.")
             }
-            _ = try Self.requireTicket(db, id: ticketId)
+            let ticket = try Self.requireTicket(db, id: ticketId)
             if let parentId {
                 guard let parent = try Comment.fetchOne(db, sql: "SELECT * FROM comment WHERE id = ?", arguments: [parentId]),
                       parent.ticketId == ticketId
@@ -361,6 +377,13 @@ extension ArcStore {
                 parentId: parentId, authorName: authorName, updatedAt: nil, externalId: nil
             )
             try comment.insert(db)
+            // Answering counts as the user's reply: whatever the ticket was waiting on them for is now with the agents.
+            if author == .user, ticket.waitingOn == .user {
+                try db.execute(
+                    sql: "UPDATE ticket SET waiting_on = NULL, updated_at = ? WHERE id = ?",
+                    arguments: [timestamp.timeIntervalSince1970, ticketId]
+                )
+            }
             return comment
         }
     }
@@ -384,6 +407,12 @@ extension ArcStore {
 }
 
 extension ArcStore {
+    /// A closed ticket (Done or Canceled) cannot be waiting on anyone.
+    static func requireOpen(_ ticket: Ticket, status: TicketStatus? = nil, forWaitingOn waitingOn: WaitingOn?) throws {
+        guard waitingOn != nil, (status ?? ticket.status).isClosed else { return }
+        throw ArcError.invalidArgument("\(ticket.identifier) is closed, so it cannot be waiting on anyone.")
+    }
+
     /// A milestone must belong to the ticket's own project.
     static func validateMilestone(_ db: Database, _ ticket: Ticket) throws {
         guard let milestoneId = ticket.milestoneId else { return }

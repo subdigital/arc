@@ -224,6 +224,12 @@ public enum ArcDatabase {
             try db.create(index: "ticket_milestone", on: "ticket", columns: ["milestone_id"])
         }
 
+        // Who a ticket is waiting on (today only the user), so "needs my attention" is a field and not a convention.
+        migrator.registerMigration("v4") { db in
+            try db.execute(sql: "ALTER TABLE ticket ADD COLUMN waiting_on TEXT CHECK (waiting_on IS NULL OR waiting_on IN ('user'))")
+            try db.execute(sql: "CREATE INDEX ticket_waiting_on ON ticket(waiting_on) WHERE waiting_on IS NOT NULL")
+        }
+
         return migrator
     }
 }

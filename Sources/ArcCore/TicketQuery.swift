@@ -12,6 +12,8 @@ public struct TicketQuery: Sendable, Equatable {
     /// Tickets with any of these labels.
     public var labelIds: Set<String>
     public var milestoneId: String?
+    /// Only tickets waiting on this.
+    public var waitingOn: WaitingOn?
     public var text: String?
     /// Without explicit `statuses`, closed tickets (Done, Canceled) are left out unless this is true.
     public var includeClosed: Bool
@@ -27,6 +29,7 @@ public struct TicketQuery: Sendable, Equatable {
         topLevelOnly: Bool = false,
         labelIds: Set<String> = [],
         milestoneId: String? = nil,
+        waitingOn: WaitingOn? = nil,
         text: String? = nil,
         includeClosed: Bool = false,
         includeArchivedProjects: Bool = false,
@@ -39,6 +42,7 @@ public struct TicketQuery: Sendable, Equatable {
         self.topLevelOnly = topLevelOnly
         self.labelIds = labelIds
         self.milestoneId = milestoneId
+        self.waitingOn = waitingOn
         self.text = text
         self.includeClosed = includeClosed
         self.includeArchivedProjects = includeArchivedProjects
@@ -179,6 +183,10 @@ extension ArcStore {
         if let milestoneId = query.milestoneId {
             clauses.append("ticket.milestone_id = ?")
             arguments += [milestoneId]
+        }
+        if let waitingOn = query.waitingOn {
+            clauses.append("ticket.waiting_on = ?")
+            arguments += [waitingOn.rawValue]
         }
         if let text = query.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
             let escaped = text

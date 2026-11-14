@@ -59,6 +59,16 @@ public enum Reference {
         )
     }
 
+    /// `user`, `me` or `human` → `.user`; `none`, `nobody` or an empty string → `nil` (not waiting on anyone).
+    public static func waitingOn(_ reference: String) throws -> WaitingOn? {
+        switch normalize(reference) {
+        case "user", "me", "human": return .user
+        case "", "none", "nobody", "null": return nil
+        default:
+            throw ArcError.invalidArgument("Unknown waiting_on value '\(reference)'. Use user, or none to clear.")
+        }
+    }
+
     /// Lowercases, trims, and turns runs of spaces/hyphens into underscores.
     public static func normalize(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)

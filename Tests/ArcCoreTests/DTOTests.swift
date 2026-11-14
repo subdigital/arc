@@ -73,7 +73,8 @@ import Testing
           "startedAt" : "2027-01-15T08:00:00Z",
           "status" : "in_progress",
           "title" : "Build footer",
-          "updatedAt" : "2027-01-15T08:00:00Z"
+          "updatedAt" : "2027-01-15T08:00:00Z",
+          "waitingOn" : null
         }
         """)
     }

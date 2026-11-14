@@ -159,6 +159,8 @@ public struct TicketDTO: Codable, Sendable, Equatable {
     public var description: String?
     public var status: String
     public var priority: String
+    /// `"user"` while the ticket needs the user's attention (an answer, a review), otherwise null.
+    public var waitingOn: String?
     public var project: ProjectRefDTO
     public var parent: TicketRefDTO?
     public var milestone: String?
@@ -178,7 +180,7 @@ public struct TicketDTO: Codable, Sendable, Equatable {
     public var archivedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case identifier, title, description, status, priority, project, parent, milestone, labels, blocked
+        case identifier, title, description, status, priority, waitingOn, project, parent, milestone, labels, blocked
         case childProgress, children, relations, attachments, comments
         case createdAt, updatedAt, startedAt, completedAt, canceledAt, archivedAt
     }
@@ -190,6 +192,7 @@ public struct TicketDTO: Codable, Sendable, Equatable {
         try container.encodeIfPresent(description, forKey: .description)
         try container.encode(status, forKey: .status)
         try container.encode(priority, forKey: .priority)
+        try container.encode(waitingOn, forKey: .waitingOn)
         try container.encode(project, forKey: .project)
         try container.encode(parent, forKey: .parent)
         try container.encode(milestone, forKey: .milestone)
@@ -215,6 +218,7 @@ public struct TicketDTO: Codable, Sendable, Equatable {
         description = nil
         status = ticket.status.rawValue
         priority = ticket.priority.name
+        waitingOn = ticket.waitingOn?.rawValue
         project = ProjectRefDTO(id: projectId, name: summary.projectName)
         parent = summary.parent.map(TicketRefDTO.init)
         milestone = summary.milestoneName
@@ -242,6 +246,7 @@ public struct TicketDTO: Codable, Sendable, Equatable {
         description = ticket.description
         status = ticket.status.rawValue
         priority = ticket.priority.name
+        waitingOn = ticket.waitingOn?.rawValue
         project = ProjectRefDTO(id: detail.project.id, name: detail.project.name)
         parent = detail.parent.map(TicketRefDTO.init)
         milestone = detail.milestone?.name
