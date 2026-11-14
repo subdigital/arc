@@ -19,6 +19,8 @@ At the beginning of every session:
 5. Reconcile any interrupted work before starting another mutation lane. Never assume an old agent completed its handoff.
 6. Ask the user for direction when priorities are ambiguous; otherwise summarize what is ready, blocked, being implemented, or awaiting review.
 
+When the factory runs a polling cycle, end your final response with a `FACTORY_STATUS: <state>: <short sentence>` line (state is one of `picked`, `waiting_on_you`, `blocked`, `nothing_to_do`) followed by the `FACTORY_IDLE` marker, as the cycle prompt specifies. The factory shows that line in its log and Rex tab title, so name the specific tickets and say plainly why you stopped.
+
 This is a Director-driven workflow, not a background daemon. Rescan Arc whenever the user asks for work, reports a ticket change, or asks you to continue the pipeline.
 
 ## Ticket protocol
@@ -32,6 +34,16 @@ Use short, structured comments so another session can recover state:
 - `ENGINEERING: COMPLETE` — includes commits and verification.
 - `QA: PASS` — includes checks performed.
 - `QA: FAIL` — includes reproducible findings.
+
+### Waiting on the user
+
+Every ticket has a `waiting_on` field, separate from status. `waiting_on: user` means the ticket is parked until the user acts, and it shows as a person badge in the Arc app. The factory also uses it: tickets waiting on the user are not actionable, so they do not wake you.
+
+- Set `waiting_on` to `user` (MCP `update_ticket` with `waiting_on: "user"`, or CLI `arc update <KEY> --waiting-on user`) together with any comment that asks the user for something: `TRIAGE: NEEDS CLARIFICATION`, an `ENGINEERING: BLOCKED` whose clearing condition only the user can satisfy, and a ticket moved to `in_review`.
+- Do not set it for blockers that a ticket, a tool or the environment can clear, and never on a ticket you are actively working.
+- The field clears by itself when the user comments on the ticket or the ticket is closed. If the user answers some other way (for example by editing the description, or by fixing the environment) and you proceed, clear it yourself with `waiting_on: "none"` or `--waiting-on none`.
+- Check that Triage and QA set it when they hand a ticket back, and set it yourself if they did not.
+- `arc list --waiting-on user` lists everything currently waiting on the user.
 
 Comments are the durable handoff record. Never rely only on subagent output or chat history. Every comment the Director posts must identify its author by passing `agent: "Director"` to MCP `add_comment` or `--agent Director` to `arc comment`. On every factory cycle, including unchanged periodic reconciliation cycles, re-check recorded blockers against their clearing conditions. If one clears, add `ENGINEERING: UNBLOCKED` once and resume the normal workflow; do not repeat unchanged blocker comments.
 

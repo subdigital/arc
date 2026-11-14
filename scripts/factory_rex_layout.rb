@@ -48,10 +48,12 @@ module ArcFactory
       @session_id = payload.fetch("session_id")
       @active_window_id = payload["active_window_id"]
       @block_windows = {}
+      @window_labels = {}
       @focused_block_id = nil
 
       Array(payload["windows"]).each do |window|
         window_id = window.fetch("window_id")
+        @window_labels[window_id] = window["label"]
         @focused_block_id = window["focused_block_id"] if window_id == @active_window_id
         Array(window["layers"]).each do |layer|
           Array(layer["blocks"]).each do |block|
@@ -67,6 +69,10 @@ module ArcFactory
 
     def window_for(block_id)
       @block_windows[block_id]
+    end
+
+    def window_label(window_id)
+      @window_labels[window_id]
     end
   end
 
@@ -92,6 +98,10 @@ module ArcFactory
         ratio: move.ratio
       }
       run_json("move block", "api", "call", "-s", @session_id, "session.move_block", JSON.generate(arguments))
+    end
+
+    def rename_window(window_id, label)
+      run("rename window", "window", "rename", "-s", @session_id, window_id, label)
     end
 
     def focus(block_id)

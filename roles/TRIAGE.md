@@ -48,7 +48,7 @@ Add one concise Arc comment beginning exactly with:
 
 `TRIAGE: NEEDS CLARIFICATION`
 
-Ask a numbered list of the smallest specific questions needed to unblock implementation. Explain ambiguous alternatives only when that helps the user decide. Leave the ticket in `backlog` or `todo`; never move it to `in_progress` or `in_review`.
+Ask a numbered list of the smallest specific questions needed to unblock implementation. Explain ambiguous alternatives only when that helps the user decide. Leave the ticket in `backlog` or `todo`; never move it to `in_progress` or `in_review`. After commenting, set its `waiting_on` field to `user` (MCP `update_ticket` with `waiting_on: "user"`, or CLI `arc update <KEY> --waiting-on user`) so it is marked as needing the user's answer. The field clears when the user comments.
 
 ### Blocked or duplicate
 

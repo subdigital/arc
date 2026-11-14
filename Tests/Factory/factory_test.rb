@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 require "minitest/autorun"
 require "open3"
 require "rbconfig"
@@ -16,7 +17,7 @@ class FactoryProcessTest < Minitest::Test
     @bin = File.join(@root, "bin")
     @git = File.join(@root, ".git")
     FileUtils.mkdir_p([@scripts, @bin, @git])
-    %w[factory factory_rex_layout.rb rex].each do |script|
+    %w[factory factory_rex_layout.rb factory_status.rb rex].each do |script|
       FileUtils.cp(File.expand_path("../../scripts/#{script}", __dir__), File.join(@scripts, script))
     end
 
@@ -24,6 +25,8 @@ class FactoryProcessTest < Minitest::Test
     @arc_failures = File.join(@root, "arc-failures")
     @pi_invocations = File.join(@root, "pi-invocations")
     @initial_director = File.join(@root, "initial-director")
+    @tickets = File.join(@root, "arc-tickets")
+    @version = File.join(@root, "arc-version")
     install_fake_arc
     install_fake_pi
   end
@@ -56,7 +59,91 @@ class FactoryProcessTest < Minitest::Test
                     -> { "expected Director failure retries at least 1s apart, got #{factory_diagnostics(invocations)}" }
   end
 
+  def test_idle_cycle_reports_director_verdict_and_arc_counts
+    start_factory
+    wait_for_file(@initial_director)
+    wait_until { @output.include?("Arc: 1 in review (not marked as waiting on you)") }
+
+    assert_includes @output, "Director and agents are idle (waiting on you: ARC-1 needs review)"
+  end
+
+  def test_rex_tab_title_tracks_state_and_is_restored_on_exit
+    rename_log = File.join(@root, "rex-renames")
+    install_fake_rex(rename_log)
+    start_factory(
+      "REX_SESSION" => "session:test",
+      "REX_BLOCK" => "block:director",
+      "ARC_FACTORY_REX_BINARY" => File.join(@bin, "fake-rex"),
+      "ARC_FACTORY_RECONCILE_INTERVAL" => "30"
+    )
+
+    begin
+      wait_until { File.exist?(rename_log) && File.read(rename_log).include?("sleeping") }
+    rescue Timeout::Error
+      flunk "no title: #{File.exist?(rename_log) ? File.read(rename_log) : "(no log)"}\n#{@output}"
+    end
+    stop_factory
+
+    renames = File.readlines(rename_log, chomp: true)
+    assert renames.all? { |line| line.include?("window:one") && line.include?("session:test") }
+    assert_match(/factory · Director running/, renames.join("\n"))
+    assert_match(/factory · sleeping · 1 in review · next \d\d:\d\d/, renames.join("\n"))
+    assert_match(/Window original\z/, renames.last)
+  end
+
+  def test_tickets_waiting_on_the_user_do_not_wake_the_director_until_the_user_answers
+    write_tickets([{ "identifier" => "ARC-1", "status" => "in_review", "waitingOn" => "user" }])
+    start_factory("ARC_FACTORY_RECONCILE_INTERVAL" => "1")
+    # The baseline is taken after the first cycle ends, so edit only once that has happened.
+    wait_until { @output.include?("Arc: 1 waiting on you") }
+
+    # Edits to a parked ticket, and the reconcile timer, find nothing for the Director to do.
+    write_version("edited")
+    wait_until { @output.include?("Arc changed but nothing is actionable") }
+    sleep 2.5
+    assert_equal 1, File.readlines(@pi_invocations).length, @output
+    assert_includes @output, "Arc: 1 waiting on you"
+
+    # The user replies: the field clears, the ticket becomes actionable, and the Director wakes.
+    write_tickets([{ "identifier" => "ARC-1", "status" => "in_review", "waitingOn" => nil }])
+    write_version("answered")
+    wait_for_lines(@pi_invocations, 2)
+    assert_includes @output, "Arc changes detected"
+  end
+
+  def test_rex_tab_title_failure_does_not_stop_factory
+    install_fake_rex(File.join(@root, "rex-renames"), fail_rename: true)
+    start_factory(
+      "REX_SESSION" => "session:test",
+      "REX_BLOCK" => "block:director",
+      "ARC_FACTORY_REX_BINARY" => File.join(@bin, "fake-rex")
+    )
+
+    wait_for_file(@initial_director)
+    wait_until { @output.include?("Rex tab title disabled") && @output.include?("Director and agents are idle") }
+  end
+
   private
+
+  def install_fake_rex(rename_log, fail_rename: false)
+    write_executable("fake-rex", <<~RUBY)
+      #!#{RbConfig.ruby}
+      args = ARGV.reject { |argument| argument.start_with?("--autostart") }
+      if args[0, 2] == %w[session inspect]
+        puts '{"session_id":"session:test","active_window_id":"window:one","windows":[{"window_id":"window:one","label":"Window original","layers":[{"blocks":[{"block_id":"block:director"}]}]}]}'
+      elsif args[0, 2] == %w[window rename]
+        #{fail_rename ? 'warn "rename refused"; exit 1' : %(File.open(#{rename_log.inspect}, "a") { |file| file.puts(args.join(" ")) })}
+      end
+    RUBY
+  end
+
+  def write_tickets(tickets)
+    File.write(@tickets, JSON.generate(tickets))
+  end
+
+  def write_version(version)
+    File.write(@version, version)
+  end
 
   def install_fake_arc
     write_executable("arc", <<~RUBY)
@@ -69,9 +156,11 @@ class FactoryProcessTest < Minitest::Test
           warn "simulated Arc outage"
           exit 1
         end
-        puts '[{"identifier":"ARC-1"}]'
+        tickets = ENV.fetch("ARC_TICKETS")
+        puts File.exist?(tickets) ? File.read(tickets) : '[{"identifier":"ARC-1","status":"in_review"}]'
       else
-        puts '{"identifier":"ARC-1","updatedAt":"stable"}'
+        version = ENV.fetch("ARC_VERSION")
+        puts '{"identifier":"ARC-1","updatedAt":"' + (File.exist?(version) ? File.read(version) : "stable") + '"}'
       end
     RUBY
   end
@@ -90,7 +179,9 @@ class FactoryProcessTest < Minitest::Test
         exit 1
       end
       File.write(ENV.fetch("INITIAL_DIRECTOR"), "done")
-      puts '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"FACTORY_IDLE"}]}}'
+      require "json"
+      text = "Cycle summary.\\nFACTORY_STATUS: waiting_on_you: ARC-1 needs review\\nFACTORY_IDLE"
+      puts JSON.generate(type: "message_end", message: { role: "assistant", content: [{ type: "text", text: text }] })
       puts '{"type":"agent_settled"}'
     RUBY
   end
@@ -105,8 +196,13 @@ class FactoryProcessTest < Minitest::Test
     env = {
       "PATH" => "#{@bin}:#{ENV.fetch("PATH")}",
       "NO_COLOR" => "1",
+      "REX_SESSION" => "",
+      "REX_BLOCK" => "",
+      "REX_SERVER" => "",
       "ARC_OUTAGE" => @outage,
       "ARC_FAILURES" => @arc_failures,
+      "ARC_TICKETS" => @tickets,
+      "ARC_VERSION" => @version,
       "PI_INVOCATIONS" => @pi_invocations,
       "INITIAL_DIRECTOR" => @initial_director,
       "ARC_FACTORY_MIN_SLEEP" => "1",
@@ -122,7 +218,7 @@ class FactoryProcessTest < Minitest::Test
     )
     @factory_stdin.close
     @output = +""
-    @output_reader = Thread.new { @output << @factory_output.read }
+    @output_reader = Thread.new { @factory_output.each_line { |line| @output << line } }
   end
 
   def stop_factory

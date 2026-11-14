@@ -116,6 +116,8 @@ arc list --all --limit 20                          # include Done and Canceled
 arc show ARC-1
 arc update ARC-1 --status "In Progress"
 arc update ARC-1 --parent none
+arc update ARC-1 --waiting-on user                 # needs you: shown as a person badge in the app; --waiting-on none clears it
+arc list --waiting-on user                         # everything waiting on you
 arc comment ARC-1 --agent Engineer "Parser done, starting tests"
 arc create --project Site --title "Fix nav" --label bug --label mobile   # labels are created when first used
 arc relate ARC-1 blocks ARC-2                      # blocks, blocked_by, related, duplicate_of, duplicated_by
@@ -167,6 +169,12 @@ ARC_FACTORY_RECONCILE_INTERVAL=600 scripts/factory  # reconcile every 10 minutes
 ```
 
 `ARC_FACTORY_MIN_SLEEP` and `ARC_FACTORY_MAX_SLEEP` control unchanged-project polling backoff. `ARC_FACTORY_RECONCILE_INTERVAL` caps how long the Director can remain asleep between full reconciliation cycles.
+
+Tickets have a `waiting_on` field (currently `user` or nobody), separate from status. Agents set it to `user` when they need an answer, a decision or a review (a ticket moved to `in_review` is marked too), and the app shows a person badge on those tickets in the list and board views. It clears when you comment on the ticket in the app or the ticket is closed, and you can set or clear it from the ticket's Waiting on property or its right-click menu.
+
+The factory only wakes the Director when something is actionable: an in-progress ticket, an `in_review` ticket not yet marked as waiting on you, or an unblocked `todo` ticket, none of them waiting on you. If every open ticket is waiting on you, blocked by another ticket, or in the backlog, changes and the periodic reconcile cycle are skipped and the log says why. Answering a parked ticket makes it actionable again.
+
+Each cycle ends with a `FACTORY_STATUS:` line from the Director saying why it stopped (`picked`, `waiting_on_you`, `blocked`, or `nothing_to_do`), and the factory logs deterministic Arc counts (waiting on you, in progress, in review, todo, blocked) after each cycle and poll. When started inside Rex (`REX_SESSION` and `REX_BLOCK` set), the factory also renames the tab to match, for example `factory · idle · 2 for you · next 14:32`, or `sleeping` while there is actionable work, and restores the original name on exit. If Rex rejects a rename, the title is disabled and the factory carries on.
 
 Set `REX=1` when starting the factory from a Rex pane to show local native subagents in the Director's existing window. The Director remains the focused left pane. Workers are stacked three per column; worker 4 starts the next column, workers 5–6 stack below it, and worker 7 starts a third column. The factory moves pi-subagents' original Rex block rather than replacing it, so status, steering, resume, reconciliation, and exact-block cleanup keep their existing identity. A placement failure fails the launch instead of leaving a worker in another tab.
 

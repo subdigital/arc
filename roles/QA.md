@@ -29,7 +29,7 @@ Add an Arc comment beginning exactly with:
 
 `QA: PASS`
 
-Include the acceptance criteria checked, commands/manual checks run, and results. Then move the ticket from `in_progress` to `in_review` for the user.
+Include the acceptance criteria checked, commands/manual checks run, and results. Then move the ticket from `in_progress` to `in_review` for the user and set its `waiting_on` field to `user` in the same update (MCP `update_ticket` with `waiting_on: "user"`, or CLI `arc update <KEY> --status in_review --waiting-on user`), so it is marked as needing them.
 
 ### Fail
 

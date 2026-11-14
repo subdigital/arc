@@ -10,6 +10,8 @@
 #   ARC_FACTORY_RECONCILE_INTERVAL=300
 #   ARC_FACTORY_PI_ARGS='--model <provider/model:thinking>'
 #   REX=1  # tile subagent workers beside the Director in the current Rex window
+# When run inside Rex, the tab title shows the factory state (Director running,
+# waiting on you, next poll time) and is restored on exit.
 # Press Enter while sleeping to poll immediately, or type a question for the
 # Director. Ctrl-C asks pi-subagents to stop current-session runs, aborts Pi,
 # and then terminates the whole Director process group if orderly shutdown does
@@ -23,6 +25,7 @@ require "shellwords"
 require "thread"
 require "time"
 require_relative "factory_rex_layout"
+require_relative "factory_status"
 
 class FactoryLog
   CYAN = "\e[36m"
@@ -73,9 +76,12 @@ class PrefixedStream
 end
 
 class ArcFingerprint
+  attr_reader :tickets
+
   def initialize(root:, project:)
     @root = root
     @project = project
+    @tickets = []
   end
 
   def calculate
@@ -83,7 +89,9 @@ class ArcFingerprint
     details = tickets.filter_map { |ticket| ticket["identifier"] }
                      .sort
                      .map { |identifier| run_json("arc", "show", identifier, "--json") }
-    Digest::SHA256.hexdigest(JSON.generate(canonical(details)))
+    digest = Digest::SHA256.hexdigest(JSON.generate(canonical(details)))
+    @tickets = tickets
+    digest
   end
 
   private
@@ -114,7 +122,10 @@ end
 class DirectorRun
   IDLE_MARKER = "FACTORY_IDLE"
 
+  attr_reader :verdict
+
   def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false, pi_env: {})
+    @verdict = ArcFactory::Verdict.unreported
     @root = root
     @session_id = session_id
     @pi_args = pi_args
@@ -210,9 +221,17 @@ class DirectorRun
 
       #{worker_placement_prompt}
 
-      Continue handling native subagent completions until every agent you spawned has finished and there is no immediately actionable work. Give QA a fresh agent with read-only repository authority but enough shell and Arc access to inspect commits and run validation. Require every factory participant to identify itself on Arc comments: Director, Triage, Engineer, or QA via the MCP agent parameter or CLI --agent option. Do not wait inside this cycle for future user input, credentials, or future ticket changes. Record blockers and clarification requests in Arc. Do not ask questions in this terminal; the user will answer through Arc or a later interactive session.
+      Continue handling native subagent completions until every agent you spawned has finished and there is no immediately actionable work. Give QA a fresh agent with read-only repository authority but enough shell and Arc access to inspect commits and run validation. Require every factory participant to identify itself on Arc comments: Director, Triage, Engineer, or QA via the MCP agent parameter or CLI --agent option. Do not wait inside this cycle for future user input, credentials, or future ticket changes. Record blockers and clarification requests in Arc, and set waiting_on to user on every ticket that needs the user (see roles/DIRECTOR.md). Do not ask questions in this terminal; the user will answer through Arc or a later interactive session.
 
-      Keep your visible progress concise. Your final response must summarize the cycle and end with this exact line on its own:
+      Keep your visible progress concise. Your final response must summarize the cycle and end with two lines, each on its own: first a status line, then the idle marker.
+
+      The status line is `FACTORY_STATUS: <state>: <one short sentence naming the tickets involved>` where <state> is exactly one of:
+      - picked: you started or completed work on a ticket this cycle
+      - waiting_on_you: tickets need the user (in_review, a clarification request, a user-only blocker) and nothing else is actionable
+      - blocked: nothing is actionable because of blockers that are not waiting on the user
+      - nothing_to_do: no open tickets need attention
+
+      If several apply, report the one that best explains why the factory is idle. The idle marker is:
       #{IDLE_MARKER}
 
       Never emit #{IDLE_MARKER} while any spawned agent is still active or while an immediate handoff remains to be performed.
@@ -287,6 +306,7 @@ class DirectorRun
       end.join
       if text.lines.any? { |line| line.strip == IDLE_MARKER }
         @mutex.synchronize do
+          @verdict = ArcFactory::Verdict.parse(text)
           @idle_marker_seen = true
           @condition.broadcast
         end
@@ -387,6 +407,7 @@ raise "ARC_FACTORY_RECONCILE_INTERVAL must be positive" unless reconcile_interva
 
 log = FactoryLog.new
 fingerprint = ArcFingerprint.new(root: root, project: project)
+status = ArcFactory::FactoryStatus.new(title: options[:check] ? nil : ArcFactory::RexTitle.build(log: log))
 
 if options[:check]
   puts fingerprint.calculate
@@ -420,11 +441,16 @@ begin
     retry_backoff_required = false
     begin
       current = fingerprint.calculate
+      status.tickets = fingerprint.tickets
       changed = !baseline.nil? && current != baseline
       now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       reconciliation_due = last_director_cycle_at && (now - last_director_cycle_at >= reconcile_interval)
 
-      if force_run || baseline.nil? || changed || reconciliation_due
+      # With nothing the Director could act on (every open ticket is waiting on the user, blocked, or backlog),
+      # a change or a reconcile timer would only wake it to find nothing, so keep sleeping.
+      wake = force_run || baseline.nil? || ((changed || reconciliation_due) && status.triage.actionable?)
+
+      if wake
         reason = if changed
                    "Arc changes detected"
                  elsif reconciliation_due
@@ -433,6 +459,7 @@ begin
                    "starting initial Director cycle"
                  end
         log.factory(reason)
+        status.running
         active_run = DirectorRun.new(
           root: root,
           session_id: session_id,
@@ -442,24 +469,36 @@ begin
           pi_env: rex_layout_environment.overrides
         )
         success = active_run.run
+        verdict = active_run.verdict
         active_run = nil
         last_director_cycle_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
         baseline = fingerprint.calculate
+        status.tickets = fingerprint.tickets
         delay = minimum_sleep
         force_run = !success
         retry_backoff_required = !success
 
         if success
-          log.factory("Director and agents are idle")
+          status.verdict = verdict
+          log.factory("Director and agents are idle (#{verdict.summary})")
+          log.factory("Arc: #{status.triage.summary}")
         else
+          status.failed
           log.factory("Director cycle did not finish cleanly; retrying after #{delay}s")
         end
 
         break if options[:once]
       else
         delay = [delay * 2, maximum_sleep].min
-        log.factory("no Arc changes; next unchanged interval will be #{delay}s")
+        # A skipped reconcile counts as done, or the overdue timer would turn the sleep into a busy loop.
+        last_director_cycle_at = now if reconciliation_due
+        if changed
+          baseline = current
+          log.factory("Arc changed but nothing is actionable; staying asleep (#{status.summary_line})")
+        else
+          log.factory("no Arc changes; next unchanged interval will be #{delay}s (#{status.summary_line})")
+        end
       end
     rescue StandardError => error
       active_run&.stop
@@ -467,6 +506,7 @@ begin
       force_run = true
       delay = minimum_sleep
       retry_backoff_required = true
+      status.failed
       log.factory("cycle failed: #{error.message}")
       if options[:once]
         exit_status = 1
@@ -482,6 +522,8 @@ begin
     end
     sleep_delay = [sleep_delay, minimum_sleep].max if retry_backoff_required
 
+    status.sleeping(Time.now + sleep_delay)
+
     if interactive_polling
       log.factory("sleeping #{sleep_delay.ceil}s; press Enter to poll now, or type a question for the Director")
       ready = IO.select([$stdin], nil, nil, sleep_delay)
@@ -493,6 +535,7 @@ begin
           else
             begin
               log.factory("asking Director: #{question}")
+              status.running("Director answering")
               active_run = DirectorRun.new(
                 root: root,
                 session_id: session_id,
@@ -527,6 +570,7 @@ ensure
   lock&.flock(File::LOCK_UN)
   lock&.close
   rex_layout_environment&.cleanup
+  status&.finish
   log&.factory("factory stopped")
 end
 
