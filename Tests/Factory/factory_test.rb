@@ -24,6 +24,7 @@ class FactoryProcessTest < Minitest::Test
     @outage = File.join(@root, "arc-outage")
     @arc_failures = File.join(@root, "arc-failures")
     @pi_invocations = File.join(@root, "pi-invocations")
+    @pi_steers = File.join(@root, "pi-steers")
     @initial_director = File.join(@root, "initial-director")
     @tickets = File.join(@root, "arc-tickets")
     @version = File.join(@root, "arc-version")
@@ -64,7 +65,54 @@ class FactoryProcessTest < Minitest::Test
     wait_for_file(@initial_director)
     wait_until { @output.include?("Arc: 1 in review (not marked as waiting on you)") }
 
+    assert_includes @output, "Arc queue: review ARC-1"
     assert_includes @output, "Director and agents are idle (waiting on you: ARC-1 needs review)"
+  end
+
+  def test_director_activity_describes_work_instead_of_only_naming_tools
+    start_factory("PI_EMIT_ACTIVITY" => "1")
+    wait_until { @output.include?("worker abcdef12") }
+
+    assert_includes @output, "Director reading roles/DIRECTOR.md"
+    assert_includes @output, "Director running shell: git status --short"
+    assert_includes @output, "Director launching QA agent for ARC-42 (async, test-model)"
+    assert_includes @output, "Director launched QA agent for ARC-42 (async, test-model) as worker abcdef12"
+    refute_includes @output, "Director tool started"
+    refute_includes @output, "Director launched checking worker"
+  end
+
+  def test_long_cycle_reports_what_the_director_is_waiting_for
+    start_factory("PI_EMIT_ACTIVITY" => "1", "PI_DELAY_RESULT" => "0.2", "ARC_FACTORY_PROGRESS_INTERVAL" => "0.05")
+    wait_until { @output.include?("waiting for QA agent for ARC-42") }
+
+    assert_match(/Director still working after \d+s: waiting for QA agent for ARC-42 .*\[abcdef12\]/, @output)
+  end
+
+  def test_question_can_steer_an_active_director_cycle
+    start_factory("ARC_FACTORY_FORCE_INTERACTIVE" => "1", "PI_WAIT_FOR_STEER" => "1")
+    wait_for_file(@initial_director)
+    @factory_stdin.puts("What is happening now?")
+    @factory_stdin.flush
+    wait_for_file(@pi_steers)
+    wait_until { @output.include?("steering Director: What is happening now?") }
+
+    steer = JSON.parse(File.read(@pi_steers))
+    assert_equal "steer", steer["type"]
+    assert_equal "What is happening now?", steer["message"]
+    assert_includes @output, "steering Director: What is happening now?"
+  end
+
+  def test_enter_requests_progress_while_director_is_active
+    start_factory("ARC_FACTORY_FORCE_INTERACTIVE" => "1", "PI_WAIT_FOR_STEER" => "1")
+    wait_for_file(@initial_director)
+    @factory_stdin.puts
+    @factory_stdin.flush
+    wait_for_file(@pi_steers)
+    wait_until { @output.include?("requesting an immediate Director progress update") }
+
+    steer = JSON.parse(File.read(@pi_steers))
+    assert_equal "steer", steer["type"]
+    assert_match(/concise progress update/, steer["message"])
   end
 
   def test_rex_tab_title_tracks_state_and_is_restored_on_exit
@@ -168,6 +216,7 @@ class FactoryProcessTest < Minitest::Test
   def install_fake_pi
     write_executable("pi", <<~RUBY)
       #!#{RbConfig.ruby}
+      $stdout.sync = true
       invocation_file = ENV.fetch("PI_INVOCATIONS")
       invocation = File.exist?(invocation_file) ? File.readlines(invocation_file).length + 1 : 1
       File.open(invocation_file, "a") do |file|
@@ -180,6 +229,18 @@ class FactoryProcessTest < Minitest::Test
       end
       File.write(ENV.fetch("INITIAL_DIRECTOR"), "done")
       require "json"
+      if ENV["PI_WAIT_FOR_STEER"] == "1"
+        File.write(ENV.fetch("PI_STEERS"), STDIN.gets)
+      end
+      if ENV["PI_EMIT_ACTIVITY"] == "1"
+        puts JSON.generate(type: "tool_execution_start", toolCallId: "read-1", toolName: "read", args: { path: File.join(Dir.pwd, "roles/DIRECTOR.md") })
+        puts JSON.generate(type: "tool_execution_end", toolCallId: "read-1", toolName: "read", result: {}, isError: false, durationMs: 12)
+        puts JSON.generate(type: "tool_execution_start", toolCallId: "bash-1", toolName: "bash", args: { command: "git status --short" })
+        puts JSON.generate(type: "tool_execution_end", toolCallId: "bash-1", toolName: "bash", result: {}, isError: false, durationMs: 25)
+        puts JSON.generate(type: "tool_execution_start", toolCallId: "agent-1", toolName: "subagent", args: { agent: "worker", model: "local/test-model", async: true, task: "Act only as a fresh QA Agent for ARC-42. Verify the change." })
+        puts JSON.generate(type: "tool_execution_end", toolCallId: "agent-1", toolName: "subagent", result: { details: { asyncId: "abcdef12-3456" } }, isError: false, durationMs: 30)
+      end
+      sleep ENV.fetch("PI_DELAY_RESULT", "0").to_f
       text = "Cycle summary.\\nFACTORY_STATUS: waiting_on_you: ARC-1 needs review\\nFACTORY_IDLE"
       puts JSON.generate(type: "message_end", message: { role: "assistant", content: [{ type: "text", text: text }] })
       puts '{"type":"agent_settled"}'
@@ -204,6 +265,7 @@ class FactoryProcessTest < Minitest::Test
       "ARC_TICKETS" => @tickets,
       "ARC_VERSION" => @version,
       "PI_INVOCATIONS" => @pi_invocations,
+      "PI_STEERS" => @pi_steers,
       "INITIAL_DIRECTOR" => @initial_director,
       "ARC_FACTORY_MIN_SLEEP" => "1",
       "ARC_FACTORY_MAX_SLEEP" => "8",
@@ -216,7 +278,7 @@ class FactoryProcessTest < Minitest::Test
       File.join(@scripts, "factory"),
       chdir: @root
     )
-    @factory_stdin.close
+    @factory_stdin.close unless extra_env["ARC_FACTORY_FORCE_INTERACTIVE"] == "1"
     @output = +""
     @output_reader = Thread.new { @factory_output.each_line { |line| @output << line } }
   end

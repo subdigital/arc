@@ -8,12 +8,14 @@
 #   ARC_FACTORY_MIN_SLEEP=60
 #   ARC_FACTORY_MAX_SLEEP=1800
 #   ARC_FACTORY_RECONCILE_INTERVAL=300
+#   ARC_FACTORY_PROGRESS_INTERVAL=15
 #   ARC_FACTORY_PI_ARGS='--model <provider/model:thinking>'
 #   REX=1  # tile subagent workers beside the Director in the current Rex window
 # When run inside Rex, the tab title shows the factory state (Director running,
 # waiting on you, next poll time) and is restored on exit.
-# Press Enter while sleeping to poll immediately, or type a question for the
-# Director. Ctrl-C asks pi-subagents to stop current-session runs, aborts Pi,
+# Press Enter while sleeping to poll immediately or while running to request a
+# progress update; type a question for the Director at any time. Ctrl-C asks
+# pi-subagents to stop current-session runs, aborts Pi,
 # and then terminates the whole Director process group if orderly shutdown does
 # not finish.
 
@@ -124,7 +126,7 @@ class DirectorRun
 
   attr_reader :verdict
 
-  def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false, pi_env: {})
+  def initialize(root:, session_id:, pi_args:, log:, rex_enabled: false, pi_env: {}, interactive: false, progress_interval: 15)
     @verdict = ArcFactory::Verdict.unreported
     @root = root
     @session_id = session_id
@@ -132,9 +134,16 @@ class DirectorRun
     @log = log
     @rex_enabled = rex_enabled
     @pi_env = pi_env
+    @interactive = interactive
+    @progress_interval = progress_interval
     @stdin = nil
     @wait_thread = nil
     @reader_threads = []
+    @tool_activity = {}
+    @active_workers = {}
+    @run_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    @last_activity_at = @run_started_at
+    @stdin_mutex = Mutex.new
     @mutex = Mutex.new
     @condition = ConditionVariable.new
     @idle_marker_seen = false
@@ -170,6 +179,7 @@ class DirectorRun
       type: "prompt",
       message: question ? question_prompt(question) : director_prompt
     )
+    @reader_threads << Thread.new { read_terminal_input } if @interactive
 
     wait_for_completion
     stream.finish
@@ -265,8 +275,10 @@ class DirectorRun
   end
 
   def send_record(record)
-    @stdin.write(JSON.generate(record) << "\n")
-    @stdin.flush
+    @stdin_mutex.synchronize do
+      @stdin.write(JSON.generate(record) << "\n")
+      @stdin.flush
+    end
   rescue IOError, Errno::EPIPE => error
     raise "could not send command to Pi: #{error.message}"
   end
@@ -296,7 +308,10 @@ class DirectorRun
     case record["type"]
     when "message_update"
       event = record["assistantMessageEvent"] || {}
-      stream.write(event["delta"]) if event["type"] == "text_delta" && event["delta"]
+      if event["type"] == "text_delta" && event["delta"]
+        note_activity
+        stream.write(event["delta"])
+      end
     when "message_end"
       message = record["message"] || {}
       return unless message["role"] == "assistant"
@@ -317,16 +332,161 @@ class DirectorRun
         @condition.broadcast
       end
     when "tool_execution_start"
-      @log.pi("Director tool started: #{record["toolName"]}")
+      description = describe_tool(record["toolName"], record["args"] || {})
+      @tool_activity[record["toolCallId"]] = description
+      note_activity
+      @log.pi("Director #{description}")
     when "tool_execution_end"
-      status = record["isError"] ? "failed" : "finished"
-      @log.pi("Director tool #{status}: #{record["toolName"]}")
+      description = @tool_activity.delete(record["toolCallId"]) || record["toolName"]
+      note_activity
+      if record["isError"]
+        @log.pi("Director failed while #{description}#{duration_suffix(record)}")
+      elsif record["toolName"] == "subagent"
+        report_subagent_result(description, record)
+      elsif record["durationMs"].to_i >= 1_000
+        @log.pi("Director finished #{description}#{duration_suffix(record)}")
+      end
     when "response"
       unless record["success"]
         @log.pi("RPC #{record["command"]} failed: #{record["error"]}")
       end
     when "extension_error"
       @log.pi("extension error: #{record["error"]}")
+    end
+  end
+
+  def describe_tool(name, args)
+    case name
+    when "read"
+      "reading #{display_path(args["path"])}"
+    when "bash"
+      "running shell: #{compact_text(args["command"], 160)}"
+    when "subagent"
+      describe_subagent(args)
+    when "edit"
+      "editing #{display_path(args["path"])}"
+    when "write"
+      "writing #{display_path(args["path"])}"
+    else
+      subject = args["path"] || args["issue"] || args["id"]
+      subject ? "using #{name} on #{compact_text(subject, 100)}" : "using #{name}"
+    end
+  end
+
+  def describe_subagent(args)
+    action = args["action"]
+    worker_id = args["id"].to_s
+    return "checking worker #{worker_id[0, 8]}" if action == "status"
+    return "resuming worker #{worker_id[0, 8]}" if action == "resume"
+    return "steering worker #{worker_id[0, 8]}" if action == "steer"
+    return "stopping worker #{worker_id[0, 8]}" if action == "stop"
+
+    task = args["task"].to_s
+    ticket = task[/\bARC-\d+\b/]
+    role = task[/\b(QA|Triage|Engineer(?:ing)?|Director)\b/i, 1]
+    role = "Engineer" if role&.match?(/engineering/i)
+    label = [role, "agent", ("for #{ticket}" if ticket)].compact.join(" ")
+    if role.nil?
+      first_sentence = task.split(/(?<=[.!?])\s+/, 2).first
+      label = first_sentence.empty? ? args.fetch("agent", "subagent") : compact_text(first_sentence, 120)
+    end
+    model = args["model"]&.split("/")&.last
+    details = []
+    details << "async" if args["async"]
+    details << model if model
+    suffix = details.empty? ? "" : " (#{details.join(", ")})"
+    "launching #{label}#{suffix}"
+  end
+
+  def report_subagent_result(description, record)
+    if description.start_with?("launching ") && (worker_id = async_worker_id(record))
+      label = description.sub(/\Alaunching /, "")
+      @active_workers[worker_id] = label
+      @log.pi("Director launched #{label} as worker #{worker_id[0, 8]}")
+    elsif description.start_with?("checking ")
+      text = tool_result_text(record)
+      state = text[/^State:\s*(.+)$/i, 1]
+      activity = text[/^Activity:\s*(.+)$/i, 1]
+      worker_id = description[/[0-9a-f]{8}/]
+      if state&.match?(/running|active/i)
+        @active_workers[worker_id] ||= "worker #{worker_id}"
+      else
+        @active_workers.delete(worker_id)
+      end
+      detail = [state, activity].compact.join(" — ")
+      @log.pi("Director found #{description.sub("checking ", "")}#{detail.empty? ? "" : ": #{detail}"}")
+    elsif description.start_with?("steering ")
+      @log.pi("Director sent guidance to #{description.sub("steering ", "worker ")}")
+    elsif record["durationMs"].to_i >= 1_000
+      @log.pi("Director finished #{description}#{duration_suffix(record)}")
+    end
+  end
+
+  def async_worker_id(record)
+    record.dig("result", "details", "asyncId") || record.dig("result", "details", "runId")
+  end
+
+  def tool_result_text(record)
+    Array(record.dig("result", "content")).filter_map do |block|
+      block["text"] if block["type"] == "text"
+    end.join("\n")
+  end
+
+  def note_activity
+    @last_activity_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+
+  def duration_suffix(record)
+    milliseconds = record["durationMs"]
+    return "" unless milliseconds
+
+    format(" (%.1fs)", milliseconds.to_f / 1_000)
+  end
+
+  def display_path(path)
+    value = path.to_s
+    relative = value.delete_prefix("#{@root}/")
+    compact_text(relative.empty? ? value : relative, 120)
+  end
+
+  def compact_text(value, limit)
+    text = value.to_s.gsub(/\s+/, " ").strip
+    return "(details unavailable)" if text.empty?
+    return text if text.length <= limit
+
+    "#{text[0, limit - 1]}…"
+  end
+
+  def read_terminal_input
+    loop do
+      break unless run_active?
+
+      ready = IO.select([$stdin], nil, nil, 0.2)
+      next unless ready
+
+      line = $stdin.gets
+      break unless line
+
+      question = line.strip
+      if question.empty?
+        @log.factory("requesting an immediate Director progress update")
+        question = "Give the user a concise progress update now: name the ticket and current phase, then continue the factory cycle."
+      else
+        @log.factory("steering Director: #{compact_text(question, 120)}")
+      end
+      safely_send(
+        id: "factory-steer-#{Time.now.to_i}-#{rand(1_000_000)}",
+        type: "steer",
+        message: question
+      )
+    end
+  rescue IOError, Errno::EBADF
+    nil
+  end
+
+  def run_active?
+    @mutex.synchronize do
+      !@stopping && !@exited && !(@idle_marker_seen && @settled_after_marker)
     end
   end
 
@@ -348,7 +508,8 @@ class DirectorRun
   def wait_for_completion
     @mutex.synchronize do
       until (@idle_marker_seen && @settled_after_marker) || @exited
-        @condition.wait(@mutex)
+        @condition.wait(@mutex, @progress_interval)
+        report_progress_if_quiet unless (@idle_marker_seen && @settled_after_marker) || @exited
       end
     end
 
@@ -356,6 +517,23 @@ class DirectorRun
 
     status = @exit_status ? "exit #{@exit_status.exitstatus}" : "an unknown error"
     raise "Director exited before #{IDLE_MARKER} (#{status})"
+  end
+
+  def report_progress_if_quiet
+    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    return if now - @last_activity_at < @progress_interval
+
+    elapsed = (now - @run_started_at).round
+    detail = if @tool_activity.any?
+               "currently #{@tool_activity.values.join("; ")}"
+             elsif @active_workers.any?
+               workers = @active_workers.map { |id, label| "#{label} [#{id[0, 8]}]" }.join(", ")
+               "waiting for #{workers}"
+             else
+               "waiting for the Director's next response"
+             end
+    @log.factory("Director still working after #{elapsed}s: #{detail}")
+    @last_activity_at = now
   end
 
   def orderly_shutdown
@@ -398,12 +576,14 @@ session_id = ENV.fetch("ARC_FACTORY_SESSION_ID", "arc-factory-director")
 minimum_sleep = Integer(ENV.fetch("ARC_FACTORY_MIN_SLEEP", "60"), 10)
 maximum_sleep = Integer(ENV.fetch("ARC_FACTORY_MAX_SLEEP", "1800"), 10)
 reconcile_interval = Integer(ENV.fetch("ARC_FACTORY_RECONCILE_INTERVAL", "300"), 10)
+progress_interval = Float(ENV.fetch("ARC_FACTORY_PROGRESS_INTERVAL", "15"))
 pi_args = Shellwords.split(ENV.fetch("ARC_FACTORY_PI_ARGS", ""))
 rex_enabled = ENV.fetch("REX", "") == "1"
 rex_layout_environment = ArcFactory::RexLayoutEnvironment.new(root: root, enabled: rex_enabled)
 raise "ARC_FACTORY_MIN_SLEEP must be positive" unless minimum_sleep.positive?
 raise "ARC_FACTORY_MAX_SLEEP must be at least ARC_FACTORY_MIN_SLEEP" if maximum_sleep < minimum_sleep
 raise "ARC_FACTORY_RECONCILE_INTERVAL must be positive" unless reconcile_interval.positive?
+raise "ARC_FACTORY_PROGRESS_INTERVAL must be positive" unless progress_interval.positive?
 
 log = FactoryLog.new
 fingerprint = ArcFingerprint.new(root: root, project: project)
@@ -431,10 +611,10 @@ delay = minimum_sleep
 last_director_cycle_at = nil
 force_run = true
 exit_status = 0
-interactive_polling = $stdin.tty?
+interactive_polling = $stdin.tty? || ENV.fetch("ARC_FACTORY_FORCE_INTERACTIVE", "") == "1"
 
 worker_display = rex_enabled ? "; workers tile beside the Director in Rex" : ""
-log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter polls while sleeping; type a question for the Director; Ctrl-C stops the Director and spawned agents")
+log.factory("monitoring Arc project #{project.inspect}#{worker_display}; Enter polls while sleeping or requests progress while running; type a question for the Director anytime; Ctrl-C stops the Director and spawned agents")
 
 begin
   loop do
@@ -459,6 +639,7 @@ begin
                    "starting initial Director cycle"
                  end
         log.factory(reason)
+        log.factory("Arc queue: #{status.triage.queue_summary}")
         status.running
         active_run = DirectorRun.new(
           root: root,
@@ -466,7 +647,9 @@ begin
           pi_args: pi_args,
           log: log,
           rex_enabled: rex_enabled,
-          pi_env: rex_layout_environment.overrides
+          pi_env: rex_layout_environment.overrides,
+          interactive: interactive_polling,
+          progress_interval: progress_interval
         )
         success = active_run.run
         verdict = active_run.verdict
@@ -542,7 +725,9 @@ begin
                 pi_args: pi_args,
                 log: log,
                 rex_enabled: rex_enabled,
-                pi_env: rex_layout_environment.overrides
+                pi_env: rex_layout_environment.overrides,
+                interactive: interactive_polling,
+                progress_interval: progress_interval
               )
               answered = active_run.run(question: question)
               active_run = nil

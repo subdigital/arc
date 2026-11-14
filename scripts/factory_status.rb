@@ -89,6 +89,17 @@ module ArcFactory
       parts.join(" · ")
     end
 
+    def queue_summary
+      parts = []
+      parts << "active #{in_progress.join(", ")}" unless in_progress.empty?
+      parts << "review #{in_review.join(", ")}" unless in_review.empty?
+      parts << "ready #{todo.join(", ")}" unless todo.empty?
+      parts << "waiting on you #{waiting.join(", ")}" unless waiting.empty?
+      parts << "blocked #{blocked.join(", ")}" unless blocked.empty?
+      parts << "backlog #{backlog.join(", ")}" unless backlog.empty?
+      parts.empty? ? "no open tickets" : parts.join("; ")
+    end
+
     private
 
     def identifiers(tickets, status = nil)

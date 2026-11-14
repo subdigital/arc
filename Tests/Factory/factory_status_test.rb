@@ -83,7 +83,10 @@ class TicketTriageTest < Minitest::Test
     assert_equal "2 waiting on you, 1 in progress, 1 in review (not marked as waiting on you), 1 todo, 1 backlog, 1 blocked",
                  triage.summary
     assert_equal "2 for you · 1 active · 1 in review · 1 todo", triage.compact
+    assert_equal "active ARC-1; review ARC-9; ready ARC-3; waiting on you ARC-2, ARC-4; blocked ARC-5; backlog ARC-6",
+                 triage.queue_summary
     assert_equal "no open tickets", ArcFactory::TicketTriage.new([]).summary
+    assert_equal "no open tickets", ArcFactory::TicketTriage.new([]).queue_summary
   end
 end
 
