@@ -12,7 +12,10 @@ public enum ArcMCPServer {
 
         Hierarchy: a project contains tickets, and any ticket may have a parent ticket (to any depth, even in \
         another project), so a ticket with children plays the role of an epic or a task with subtasks. \
-        Every ticket has a permanent identifier like ARC-12; tickets imported from elsewhere keep their own key (FIC-123). \
+        Tickets use case-insensitive references: ARC-12 (or 12), imported keys like FIC-123, and local TEMP-n aliases. \
+        A sync-enrolled database issues TEMP-n; the alias stays usable locally after promotion to ARC-n. \
+        If a TEMP-n key is ambiguous, use local:TEMP-n or linear:TEMP-n. \
+        Results report the current identifier, not the alias used in the request. \
         Tickets can have labels (created on first use), a milestone of their project, links and files, and relations to other \
         tickets (blocks / blocked by / related / duplicate), which add_relation and remove_relation manage.
 

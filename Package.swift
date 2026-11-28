@@ -18,7 +18,10 @@ let package = Package(
     targets: [
         .target(
             name: "ArcCore",
-            dependencies: [.product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: [
+                .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "Markdown", package: "swift-markdown"),
+            ]
         ),
         .target(
             name: "ArcAgentKit",

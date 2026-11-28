@@ -3,11 +3,37 @@ import Foundation
 
 /// Downloads Linear-hosted uploads into a folder, remembering each by URL so a re-run reuses what is already there.
 enum FileDownloader {
-    struct Result {
+    struct Result: Sendable {
+        struct StagedFile: Sendable {
+            let file: URL
+            let destination: URL
+            let prefetched: Bool
+        }
+
+        var staged: [String: StagedFile] = [:]
         var files: [String: URL] = [:]
         var downloaded = 0
         var cached = 0
         var failed: [String] = []
+
+        /// Publish only after the import transaction has checked enrollment under the writer lock.
+        mutating func publish() {
+            let manager = FileManager.default
+            for (url, item) in staged {
+                do {
+                    if manager.fileExists(atPath: item.destination.path) {
+                        cached += 1
+                    } else {
+                        try manager.createDirectory(at: item.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try manager.moveItem(at: item.file, to: item.destination)
+                        if item.prefetched { cached += 1 } else { downloaded += 1 }
+                    }
+                    files[url] = item.destination
+                } catch {
+                    failed.append(url)
+                }
+            }
+        }
     }
 
     /// The cache key for a hosted upload: its URL without the query (signed links carry a changing token).
@@ -16,32 +42,38 @@ enum FileDownloader {
         return SHA256.hash(data: Data(stable.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16).description
     }
 
-    /// `prefetched` is an optional folder laid out like `directory` (`<key>/<filename>`), holding files that were
-    /// saved while a signed link was still valid (see scripts/fetch-linear-upload.sh).
-    static func download(urls: [String], names: [String: String] = [:], into directory: URL, prefetched: URL? = nil) async -> Result {
+    /// `prefetched` may contain files laid out like `cache` (`<key>/<filename>`) that were saved while a signed link was still valid.
+    static func download(urls: [String], names: [String: String], into staging: URL, cache: URL, prefetched: URL) async -> Result {
         var result = Result()
         let fm = FileManager.default
-        var pending: [(url: String, destination: URL)] = []
+        var pending: [(url: String, item: Result.StagedFile)] = []
         for urlString in urls {
             guard let url = URL(string: urlString) else { result.failed.append(urlString); continue }
             let digest = key(for: urlString)
             let urlName = ArcStore.safeFilename(url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent)
             // Prefer the file's real name (from the embed that mentions it) so it keeps its extension.
             let name = names[urlString].map(ArcStore.safeFilename) ?? urlName
-            let destination = directory.appendingPathComponent(digest).appendingPathComponent(name)
-            if !fm.fileExists(atPath: destination.path), let prefetched {
-                let saved = prefetched.appendingPathComponent(digest).appendingPathComponent(urlName)
-                if fm.fileExists(atPath: saved.path) {
-                    try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? fm.copyItem(at: saved, to: destination)
-                }
-            }
+            let destination = cache.appendingPathComponent(digest).appendingPathComponent(name)
             if fm.fileExists(atPath: destination.path) {
                 result.files[urlString] = destination
                 result.cached += 1
-            } else {
-                pending.append((urlString, destination))
+                continue
             }
+            let file = staging.appendingPathComponent(digest).appendingPathComponent(name)
+            let saved = prefetched.appendingPathComponent(digest).appendingPathComponent(urlName)
+            if fm.fileExists(atPath: saved.path) {
+                do {
+                    if !fm.fileExists(atPath: file.path) {
+                        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try fm.copyItem(at: saved, to: file)
+                    }
+                    result.staged[urlString] = .init(file: file, destination: destination, prefetched: true)
+                    continue
+                } catch {
+                    // Try the hosted upload if its prefetched copy is unreadable.
+                }
+            }
+            pending.append((urlString, .init(file: file, destination: destination, prefetched: false)))
         }
         // A few at a time keeps the server happy.
         let batchSize = 4
@@ -49,14 +81,13 @@ enum FileDownloader {
         while index < pending.count {
             let batch = Array(pending[index..<min(index + batchSize, pending.count)])
             index += batchSize
-            await withTaskGroup(of: (String, URL?).self) { group in
-                for item in batch {
-                    group.addTask { (item.url, await fetch(item.url, to: item.destination)) }
+            await withTaskGroup(of: (String, Result.StagedFile?).self) { group in
+                for (url, item) in batch {
+                    group.addTask { (url, await fetch(url, to: item.file) == nil ? nil : item) }
                 }
-                for await (url, file) in group {
-                    if let file {
-                        result.files[url] = file
-                        result.downloaded += 1
+                for await (url, item) in group {
+                    if let item {
+                        result.staged[url] = item
                     } else {
                         result.failed.append(url)
                     }

@@ -1,5 +1,6 @@
 import AppKit
-import ArcCore
+import ArcMarkdown
+@testable import ArcCore
 import Foundation
 import Testing
 @testable import ArcApp
@@ -218,6 +219,143 @@ import Testing
         let urgent = TicketPriority.menuOrder.firstIndex(of: .urgent)!
         await app.applyPick(urgent, for: PickerRequest(ticketIDs: [one.id], kind: .priority))
         #expect(try await app.store.ticket(id: one.id).priority == .urgent)
+    }
+
+    @Test func explicitNavigationAcceptsLegacyAndLocalTempReferences() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "A")
+        let arc = try await app.store.createTicket(NewTicket(title: "Legacy ARC", projectId: project.id))
+        let imported = try await app.store.createTicket(NewTicket(title: "Imported", projectId: project.id))
+        let importedTemp = try await app.store.createTicket(NewTicket(title: "Imported TEMP", projectId: project.id))
+        try await app.store.write { db in
+            try db.execute(sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:fic' WHERE id = ?", arguments: [imported.id])
+            try db.execute(sql: "UPDATE ticket SET prefix = 'TEMP', number = 7, external_id = 'test:temp' WHERE id = ?", arguments: [importedTemp.id])
+        }
+        try await enroll(app.store)
+        let temporary = try await app.store.createTicket(NewTicket(title: "Offline", projectId: project.id))
+
+        for (reference, id) in [("1", arc.id), ("fic-7", imported.id), ("temp-7", importedTemp.id), ("temp-1", temporary.id)] {
+            await app.open(ticketIdentifier: reference)
+            #expect(app.path.last == .ticket(id))
+        }
+        try await app.store.promoteTicket(id: temporary.id, toArcNumber: 42)
+        app.goBack()
+        await app.open(ticketIdentifier: "temp-1")
+        #expect(app.path.last == .ticket(temporary.id))
+        #expect(app.error == nil)
+    }
+
+    @Test func qualifiedTempNavigationFailsClosedAndUUIDLinksStillOpenBothTickets() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "A")
+        try await enroll(app.store)
+        let local = try await app.store.createTicket(NewTicket(title: "Local", projectId: project.id))
+        let imported = UUID().uuidString
+        try await app.store.write { db in
+            try db.execute(sql: """
+                INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
+                VALUES (?, 'TEMP', 1, ?, 'Imported', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
+                """, arguments: [imported, project.id])
+        }
+        await app.reload()
+        for id in [local.id, imported] {
+            let markdown = try #require(MarkdownLinker.ticketMarkdownLink(id: id))
+            let blocks = MarkdownLinker.link(MarkdownParser.parse(markdown), tickets: app.markdownTickets)
+            guard case .paragraph(let text) = try #require(blocks.first) else {
+                Issue.record("Expected a paragraph with the UUID link")
+                return
+            }
+            #expect(String(text.characters) == "TEMP-1")
+            let url = try #require(text.link)
+            let destination = try #require(MarkdownLinker.ticketDestination(from: url))
+            await app.open(ticketLink: destination)
+            #expect(app.path.last == .ticket(id))
+        }
+        await app.open(ticketIdentifier: "lOcAl:TeMp-1")
+        #expect(app.path.last == .ticket(local.id))
+        await app.open(ticketIdentifier: "LiNeAr:tEmP-1")
+        #expect(app.path.last == .ticket(imported))
+        let before = app.path
+        await app.open(ticketIdentifier: "temp-1")
+        #expect(app.path == before)
+        #expect(app.error?.message.contains("local:TEMP-1 or linear:TEMP-1") == true)
+        try await app.store.deleteTicket(id: local.id)
+        app.error = nil
+        await app.open(ticketIdentifier: "TEMP-1")
+        #expect(app.path == before)
+        #expect(app.error?.message.contains("local:TEMP-1 or linear:TEMP-1") == true)
+        await app.open(ticketIdentifier: "local:temp-1")
+        #expect(app.error?.message == "Ticket local:TEMP-1 not found.")
+    }
+
+    @Test func copiedMarkdownLinkSurvivesPromotionAndNeverRoutesToAnotherDevicesAlias() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "A")
+        let source = try await app.store.createTicket(NewTicket(title: "Source", projectId: project.id))
+        try await enroll(app.store)
+        let target = try await app.store.createTicket(NewTicket(title: "Offline", projectId: project.id))
+        app.open(ticket: target.id)
+        let pasteboard = NSPasteboard.withUniqueName()
+        await app.copyTicketMarkdownLink(to: pasteboard)
+        let markdown = try #require(pasteboard.string(forType: .string))
+        #expect(!markdown.contains("TEMP-1"))
+        try await app.store.updateTicket(id: source.id, TicketPatch(description: markdown))
+
+        var originalURL: URL?
+        for identifier in ["TEMP-1", "ARC-42"] {
+            if identifier == "ARC-42" { try await app.store.promoteTicket(id: target.id, toArcNumber: 42) }
+            await app.reload()
+            let stored = try await app.store.ticket(id: source.id)
+            #expect(stored.description == markdown)
+            let blocks = MarkdownLinker.link(MarkdownParser.parse(stored.description), tickets: app.markdownTickets)
+            guard case .paragraph(let text) = try #require(blocks.first) else {
+                Issue.record("Expected a paragraph with the copied link")
+                return
+            }
+            #expect(String(text.characters) == identifier)
+            let url = try #require(text.link)
+            if let originalURL { #expect(url == originalURL) } else { originalURL = url }
+            let destination = try #require(MarkdownLinker.ticketDestination(from: url))
+            #expect(destination == .id(target.id))
+            app.open(ticket: source.id)
+            await app.open(ticketLink: destination)
+            #expect(app.path.last == .ticket(target.id))
+        }
+
+        let otherApp = try model()
+        let otherProject = try await otherApp.store.createProject(name: "B")
+        try await enroll(otherApp.store)
+        let otherTarget = try await otherApp.store.createTicket(NewTicket(title: "Unrelated", projectId: otherProject.id))
+        #expect(otherTarget.identifier == "TEMP-1")
+        let url = try #require(originalURL)
+        let destination = try #require(MarkdownLinker.ticketDestination(from: url))
+        await otherApp.open(ticketLink: destination)
+        #expect(otherApp.path.isEmpty)
+        #expect(otherApp.error != nil)
+    }
+
+    @Test func markdownImageResolverUsesAttachmentIdentityAndBlocksUnmatchedLocalFilesWhenEnrolled() async throws {
+        let app = try model()
+        let project = try await app.store.createProject(name: "Images")
+        let ticket = try await app.store.createTicket(NewTicket(title: "Paste", projectId: project.id))
+        let bytes = Data([0x89, 0x50, 0x4E, 0x47])
+        let attachment = try await app.store.addFile(ticketId: ticket.id, data: bytes, filename: "pasted.png")
+        let stable = try #require(attachment.referenceURL?.absoluteString)
+        let local = try #require(app.store.fileURL(for: attachment)).absoluteString
+        let resolve = app.markdownAttachmentResolver
+        #expect(await resolve(local) == nil, "Unenrolled Markdown keeps its existing local loader")
+        try await enroll(app.store)
+        #expect(await resolve(stable) == .loaded(bytes))
+        #expect(await resolve(local) == .unavailable)
+        #expect(await resolve("https://example.invalid/external.png") == nil)
+        try await app.store.removeAttachment(id: attachment.id)
+        #expect(await resolve(stable) == .unavailable)
+    }
+
+    private func enroll(_ store: ArcStore) async throws {
+        try await store.write { db in
+            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+        }
     }
 
     @Test func copiesTheOpenTicketIdentifierInsteadOfTheListCursor() async throws {

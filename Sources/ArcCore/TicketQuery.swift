@@ -189,16 +189,27 @@ extension ArcStore {
             arguments += [waitingOn.rawValue]
         }
         if let text = query.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-            let escaped = text
-                .replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "%", with: "\\%")
-                .replacingOccurrences(of: "_", with: "\\_")
-            let pattern = "%\(escaped)%"
-            clauses.append("""
-                (ticket.title LIKE ? ESCAPE '\\' OR ticket.description LIKE ? ESCAPE '\\' \
-                OR (ticket.prefix || '-' || ticket.number) LIKE ? ESCAPE '\\')
-                """)
-            arguments += [pattern, pattern, pattern]
+            if let lookup = try? Reference.ticketLookup(text), lookup.key.prefix == TicketTempAlias.prefix {
+                // An exact TEMP search is a local lookup, not a match against ticket text or a conflicting live key.
+                do {
+                    guard let ticket = try ticket(db, lookup: lookup) else { return [] }
+                    clauses.append("ticket.id = ?")
+                    arguments += [ticket.id]
+                } catch let error as ArcError where error.code == .conflict {
+                    return []
+                }
+            } else {
+                let escaped = text
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "%", with: "\\%")
+                    .replacingOccurrences(of: "_", with: "\\_")
+                let pattern = "%\(escaped)%"
+                clauses.append("""
+                    (ticket.title LIKE ? ESCAPE '\\' OR ticket.description LIKE ? ESCAPE '\\' \
+                    OR (ticket.prefix || '-' || ticket.number) LIKE ? ESCAPE '\\')
+                    """)
+                arguments += [pattern, pattern, pattern]
+            }
         }
 
         var sql = summarySQL
@@ -230,9 +241,34 @@ extension ArcStore {
         }
     }
 
-    /// Every existing identifier, e.g. `ARC-12` (used to decide which references in text are real).
+    /// The current display keys of all live tickets (not retained local aliases).
     public func ticketIdentifiers() async throws -> Set<String> {
-        try await read { db in Set(try String.fetchAll(db, sql: "SELECT prefix || '-' || number FROM ticket")) }
+        Set(try await ticketIDsByIdentifier().keys)
+    }
+
+    /// Maps unambiguous live display keys to stable IDs. Retained TEMP claims can make a key ambiguous.
+    public func ticketIDsByIdentifier() async throws -> [String: String] {
+        try await ticketReferenceIndex().idsByIdentifier
+    }
+
+    /// UUID links still show the current identifier when a display key is ambiguous.
+    package func ticketReferenceIndex() async throws -> (idsByIdentifier: [String: String], identifiersByID: [String: String]) {
+        try await read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT prefix || '-' || number AS identifier, id, prefix = 'TEMP' AND (
+                    EXISTS (SELECT 1 FROM ticket_temp_alias alias WHERE alias.number = ticket.number AND alias.ticket_id <> ticket.id)
+                    OR (external_id IS NULL AND EXISTS (
+                        SELECT 1 FROM ticket imported WHERE imported.prefix = ticket.prefix AND imported.number = ticket.number
+                        AND imported.external_id IS NOT NULL
+                    ))
+                ) AS ambiguous FROM ticket
+                """)
+            let idsByIdentifier = Dictionary(uniqueKeysWithValues: rows.compactMap { row -> (String, String)? in
+                (row["ambiguous"] as Bool) ? nil : (row["identifier"], row["id"])
+            })
+            let identifiersByID = Dictionary(uniqueKeysWithValues: rows.map { ($0["id"] as String, $0["identifier"] as String) })
+            return (idsByIdentifier, identifiersByID)
+        }
     }
 
     public func ticketSummary(id: String) async throws -> TicketSummary {
@@ -248,10 +284,10 @@ extension ArcStore {
         try await read { db in try Self.detail(db, ticket: Self.requireTicket(db, id: id)) }
     }
 
-    /// Looks up a ticket by `ARC-12`, `arc-12`, `FIC-7` or `12` and loads everything the detail page needs.
+    /// Loads ticket detail by current key, bare ARC number, or retained local TEMP alias.
     public func ticketDetail(reference: String) async throws -> TicketDetail {
-        let key = try Reference.ticketKey(reference)
-        return try await read { db in try Self.detail(db, ticket: Self.requireTicket(db, key: key)) }
+        let lookup = try Reference.ticketLookup(reference)
+        return try await read { db in try Self.detail(db, ticket: Self.requireTicket(db, lookup: lookup)) }
     }
 
     static func detail(_ db: Database, ticket: Ticket) throws -> TicketDetail {

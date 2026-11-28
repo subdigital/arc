@@ -1,6 +1,6 @@
 ---
 name: arc
-description: Work with the Arc issue tracker. Use when the user mentions Arc tickets (ARC-12), asks what to work on next, or wants progress, plans or follow-up work recorded in their local Arc projects.
+description: Work with the Arc issue tracker. Use when the user mentions Arc tickets (ARC-12 or a local TEMP-1), asks what to work on next, or wants progress, plans or follow-up work recorded in their local Arc projects.
 ---
 
 # Arc
@@ -11,7 +11,7 @@ Arc is a local issue tracker that the user and their coding agents share. The us
 
 - A **project** contains **tickets**.
 - Any ticket may have a **parent** ticket, to any depth and even in another project. A ticket with children plays the role of an epic or a task with subtasks; there are no separate kinds.
-- Every ticket has a permanent identifier such as `ARC-12`. New tickets get `ARC-n` from one counter shared by all projects; the numbers are never reused. Tickets imported from another tracker keep their own key (for example `FIC-123`). Identifiers are case-insensitive, and a bare number (`12`) means `ARC-12`.
+- With sync off, new tickets get sequential `ARC-n` keys across all projects. Permanent Arc numbers are never reused. Imported tickets keep their own key (for example `FIC-123`). In a sync-enrolled database Arc issues a local `TEMP-n` key until promotion to `ARC-n`. The issuing Mac still accepts the alias afterward. References are case-insensitive, and a bare number (`12`) means `ARC-12`. CLI and MCP results always use the current `identifier`, not the alias used in a request.
 - Tickets can have **labels** (any name; a label is created the first time it is used), a **milestone** of their project, **links and files** (stored next to the database), and **relations** to other tickets: `blocks` / `blocked_by`, `related`, `duplicate_of` / `duplicated_by`. A ticket with an open blocker is shown as blocked.
 - Comments can be replies, imported comments keep their author's name, and agent comments may identify the specific agent that posted them.
 - Deleting a ticket keeps its children (they become top-level), and moving a ticket to another project does not move its children.
@@ -19,7 +19,7 @@ Arc is a local issue tracker that the user and their coding agents share. The us
 - Priorities: `urgent`, `high`, `medium`, `low`, `none`.
 - **`waiting_on`** says who a ticket is waiting on: `user` (shown to the user as a person badge in the app) or none. It is separate from status: a `todo`, `in_progress` or `in_review` ticket can all be waiting on the user. It clears by itself when the user comments on the ticket or the ticket is closed.
 
-Descriptions and comments are GitHub Flavored Markdown: headings, lists, task lists (`- [ ] step`), tables, fenced code blocks with a language tag, and ticket references like `ARC-12` (rendered as links when the ticket exists).
+Descriptions and comments are GitHub Flavored Markdown: headings, lists, task lists (`- [ ] step`), tables, fenced code blocks with a language tag, and ticket references like `ARC-12` (rendered as links when the ticket exists). `TEMP-n` text is not a portable link. Use the app’s **Copy Markdown Link** action for a stable link that displays the current reference after promotion.
 
 ## Workflow
 

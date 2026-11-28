@@ -1,36 +1,92 @@
 import Foundation
 
-/// Turns `ARC-12` ticket references and bare URLs into links, skipping code and existing links.
+/// The live ticket identities and display keys available to the Markdown renderer.
+public struct MarkdownTicketIndex: Sendable {
+    let idsByIdentifier: [String: String]
+    let identifiersByID: [String: String]
+
+    public init(idsByIdentifier: [String: String] = [:], identifiersByID: [String: String]? = nil) {
+        self.idsByIdentifier = idsByIdentifier
+        self.identifiersByID = identifiersByID ?? Dictionary(uniqueKeysWithValues: idsByIdentifier.map { ($0.value, $0.key) })
+    }
+}
+
+/// Resolves internal Markdown destinations and autolinks portable ticket references and bare URLs.
 public enum MarkdownLinker {
-    public static let ticketScheme = "arc"
-    public static let ticketHost = "ticket"
-
-    /// `identifier` is a ticket key such as `ARC-12` or `FIC-7`.
-    public static func ticketURL(identifier: String) -> URL {
-        URL(string: "\(ticketScheme)://\(ticketHost)/\(identifier.uppercased())")!
+    public enum TicketDestination: Equatable, Sendable {
+        case id(String)
+        case reference(String)
     }
 
-    /// The identifier in an `arc://ticket/<identifier>` URL (a bare number from older links means `ARC-n`).
-    public static func ticketIdentifier(from url: URL) -> String? {
-        guard url.scheme == ticketScheme, url.host == ticketHost else { return nil }
-        let last = url.lastPathComponent.uppercased()
-        if Int(last) != nil { return "ARC-\(last)" }
-        return last.contains("-") ? last : nil
-    }
-
-    private static let ticketPattern = try! NSRegularExpression(pattern: #"\b([A-Za-z][A-Za-z0-9]{1,9})-(\d+)\b"#)
+    private static let ticketScheme = "arc"
+    private static let ticketHost = "ticket"
+    private static let ticketPattern = try! NSRegularExpression(pattern: #"\b[A-Za-z][A-Za-z0-9]*-[0-9]+\b"#)
     private static let urlPattern = try! NSRegularExpression(pattern: #"https?://[^\s<>]+"#, options: [.caseInsensitive])
 
-    /// Links identifiers such as `ARC-n` that are in `knownTickets` (uppercased; others stay plain) and, when `detectURLs`, bare http(s) URLs.
-    public static func link(_ blocks: [MarkdownBlock], knownTickets: Set<String>, detectURLs: Bool = true) -> [MarkdownBlock] {
-        blocks.map { link($0, knownTickets, detectURLs) }
+    public static func isTicketURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == ticketScheme && url.host?.lowercased() == ticketHost
     }
 
-    public static func link(_ text: AttributedString, knownTickets: Set<String>, detectURLs: Bool = true) -> AttributedString {
+    /// Older key-based and numeric links still open, except TEMP keys whose origin cannot be known.
+    public static func ticketDestination(from url: URL) -> TicketDestination? {
+        guard isTicketURL(url) else { return nil }
+        let components = url.pathComponents
+        if components.count == 3, components[1] == "id", UUID(uuidString: components[2]) != nil {
+            return .id(components[2])
+        }
+        guard components.count == 2 else { return nil }
+        let identifier = components[1].uppercased()
+        if let number = Int(identifier), number > 0 { return .reference("ARC-\(number)") }
+        guard !isTemporary(identifier),
+              ticketPattern.firstMatch(in: identifier, range: NSRange(identifier.startIndex..., in: identifier))?.range.length == identifier.utf16.count
+        else { return nil }
+        return .reference(identifier)
+    }
+
+    /// A neutral fallback label keeps device-local TEMP aliases out of the copied Markdown.
+    public static func ticketMarkdownLink(id: String) -> String? {
+        ticketURL(id: id).map { "[Ticket](\($0.absoluteString))" }
+    }
+
+    private static func ticketURL(id: String) -> URL? {
+        guard UUID(uuidString: id) != nil else { return nil }
+        return URL(string: "\(ticketScheme)://\(ticketHost)/id/\(id)")
+    }
+
+    private static func isTemporary(_ identifier: String) -> Bool { identifier.hasPrefix("TEMP-") }
+
+    public static func link(_ blocks: [MarkdownBlock], tickets: MarkdownTicketIndex, detectURLs: Bool = true) -> [MarkdownBlock] {
+        blocks.map { link($0, tickets, detectURLs) }
+    }
+
+    private static func link(_ text: AttributedString, tickets: MarkdownTicketIndex, detectURLs: Bool) -> AttributedString {
+        var result = AttributedString()
+        for (url, range) in text.runs[\.link] {
+            var piece = AttributedString(text[range])
+            if let url, isTicketURL(url) {
+                switch ticketDestination(from: url) {
+                case .id(let id):
+                    if let identifier = tickets.identifiersByID[id] {
+                        piece = AttributedString(identifier)
+                        piece.link = url
+                    }
+                case .reference:
+                    break
+                case nil:
+                    piece.link = nil
+                }
+            } else if url == nil {
+                piece = autoLink(piece, tickets: tickets, detectURLs: detectURLs)
+            }
+            result.append(piece)
+        }
+        return result
+    }
+
+    private static func autoLink(_ text: AttributedString, tickets: MarkdownTicketIndex, detectURLs: Bool) -> AttributedString {
         var result = text
-        // Runs are collected first because mutating while iterating would invalidate them.
-        for run in Array(text.runs) {
-            guard run.link == nil, !(run.inlinePresentationIntent ?? []).contains(.code) else { continue }
+        for run in text.runs {
+            guard !(run.inlinePresentationIntent ?? []).contains(.code) else { continue }
             let plain = String(text[run.range].characters)
             var matches: [(range: NSRange, url: URL)] = []
 
@@ -42,10 +98,13 @@ public enum MarkdownLinker {
             }
             for match in ticketPattern.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
                 let identifier = (plain as NSString).substring(with: match.range).uppercased()
-                guard knownTickets.contains(identifier),
+                guard !isTemporary(identifier), let id = tickets.idsByIdentifier[identifier],
                       !matches.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 })
                 else { continue }
-                matches.append((match.range, ticketURL(identifier: identifier)))
+                // Preserve render-time links for old records without a UUID.
+                if let url = ticketURL(id: id) ?? URL(string: "\(ticketScheme)://\(ticketHost)/\(identifier)") {
+                    matches.append((match.range, url))
+                }
             }
 
             for (nsRange, url) in matches {
@@ -78,25 +137,25 @@ public enum MarkdownLinker {
         return NSRange(location: range.location, length: length)
     }
 
-    private static func link(_ block: MarkdownBlock, _ known: Set<String>, _ detectURLs: Bool) -> MarkdownBlock {
+    private static func link(_ block: MarkdownBlock, _ tickets: MarkdownTicketIndex, _ detectURLs: Bool) -> MarkdownBlock {
         switch block {
         case .heading(let level, let text):
-            return .heading(level: level, text: link(text, knownTickets: known, detectURLs: detectURLs))
+            return .heading(level: level, text: link(text, tickets: tickets, detectURLs: detectURLs))
         case .paragraph(let text):
-            return .paragraph(link(text, knownTickets: known, detectURLs: detectURLs))
+            return .paragraph(link(text, tickets: tickets, detectURLs: detectURLs))
         case .list(var list):
             list.items = list.items.map { item in
                 var item = item
-                item.blocks = link(item.blocks, knownTickets: known, detectURLs: detectURLs)
+                item.blocks = link(item.blocks, tickets: tickets, detectURLs: detectURLs)
                 return item
             }
             return .list(list)
         case .table(var table):
-            table.header = table.header.map { link($0, knownTickets: known, detectURLs: detectURLs) }
-            table.rows = table.rows.map { $0.map { link($0, knownTickets: known, detectURLs: detectURLs) } }
+            table.header = table.header.map { link($0, tickets: tickets, detectURLs: detectURLs) }
+            table.rows = table.rows.map { $0.map { link($0, tickets: tickets, detectURLs: detectURLs) } }
             return .table(table)
         case .quote(let blocks):
-            return .quote(link(blocks, knownTickets: known, detectURLs: detectURLs))
+            return .quote(link(blocks, tickets: tickets, detectURLs: detectURLs))
         case .code, .rule, .image, .html:
             return block
         }

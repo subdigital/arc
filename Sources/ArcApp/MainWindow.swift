@@ -1,5 +1,6 @@
 import AppKit
 import ArcCore
+import ArcMarkdown
 import SwiftUI
 
 struct MainWindow: View {
@@ -44,11 +45,19 @@ struct MainWindow: View {
             Text("Deleting a ticket also deletes its comments; its sub-tickets are kept. This cannot be undone.")
         }
         .environment(\.openURL, OpenURLAction { url in
-            if let identifier = MarkdownLinks.ticketIdentifier(from: url) {
-                Task { await app.open(ticketIdentifier: identifier) }
+            if url.scheme?.lowercased() == "arc", url.host?.lowercased() == "attachment" {
+                guard let id = Attachment.referenceID(from: url) else { return .discarded }
+                Task { await app.openAttachment(id) }
                 return .handled
             }
-            return .systemAction
+            if url.isFileURL || (url.scheme == nil && url.path.hasPrefix("/")) {
+                Task { await app.openLocalMarkdownLink(url) }
+                return .handled
+            }
+            guard MarkdownLinker.isTicketURL(url) else { return .systemAction }
+            guard let destination = MarkdownLinker.ticketDestination(from: url) else { return .discarded }
+            Task { await app.open(ticketLink: destination) }
+            return .handled
         })
         .overlay {
             if app.showingShortcuts {

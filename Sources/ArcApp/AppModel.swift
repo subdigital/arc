@@ -1,5 +1,6 @@
 import AppKit
 import ArcCore
+import ArcMarkdown
 import Foundation
 import Observation
 
@@ -44,6 +45,7 @@ struct NavigationState: Equatable {
 final class AppModel {
     let store: ArcStore
     let feed: ChangeFeed
+    let trackerSync: TrackerSyncSession?
     let settingsStore: ViewSettingsStore
     let ticketDraftStore: TicketDraftStore
 
@@ -134,8 +136,7 @@ final class AppModel {
 
     private(set) var projects: [Project] = []
     private(set) var archivedProjects: [Project] = []
-    /// Identifiers of every existing ticket (uppercased): only references to these become links.
-    private(set) var knownTicketIdentifiers: Set<String> = []
+    private(set) var markdownTickets = MarkdownTicketIndex()
     private(set) var hasLoaded = false
     /// Tickets the "Set Parent" picker is choosing a parent for.
     var parentPicking: [String]?
@@ -178,16 +179,19 @@ final class AppModel {
 
     init(
         store: ArcStore,
+        trackerSync: TrackerSyncSession? = nil,
         settingsStore: ViewSettingsStore = ViewSettingsStore(),
         ticketDraftStore: TicketDraftStore = TicketDraftStore()
     ) {
         self.store = store
+        self.trackerSync = trackerSync
         self.settingsStore = settingsStore
         self.ticketDraftStore = ticketDraftStore
         self.feed = ChangeFeed(store: store)
     }
 
     func start() {
+        trackerSync?.start()
         feed.start()
         installKeyMonitor()
     }
@@ -285,7 +289,8 @@ final class AppModel {
             let allProjects = try await store.projects(includeArchived: true)
             projects = allProjects.filter { !$0.isArchived }
             archivedProjects = allProjects.filter(\.isArchived)
-            knownTicketIdentifiers = try await store.ticketIdentifiers()
+            let references = try await store.ticketReferenceIndex()
+            markdownTickets = MarkdownTicketIndex(idsByIdentifier: references.idsByIdentifier, identifiersByID: references.identifiersByID)
             hasLoaded = true
 
             // A selected project that was deleted or archived elsewhere falls back to All Tasks.
@@ -313,6 +318,15 @@ final class AppModel {
             open(ticket: ticket.id)
         } catch {
             present(error)
+        }
+    }
+
+    func open(ticketLink destination: MarkdownLinker.TicketDestination) async {
+        switch destination {
+        case .id(let id):
+            if let ticket = await perform({ try await store.ticket(id: id) }) { open(ticket: ticket.id) }
+        case .reference(let identifier):
+            await open(ticketIdentifier: identifier)
         }
     }
 
@@ -454,6 +468,17 @@ final class AppModel {
         guard let ticket = await perform({ try await store.ticket(id: id) }) else { return }
         copyToPasteboard(ticket.identifier, pasteboard: pasteboard)
         showToast("Copied \(ticket.identifier)")
+    }
+
+    func copyTicketMarkdownLink(to pasteboard: NSPasteboard = .general) async {
+        guard let id = ticketIDForCopy,
+              let ticket = await perform({ try await store.ticket(id: id) }) else { return }
+        guard let link = MarkdownLinker.ticketMarkdownLink(id: ticket.id) else {
+            present(ArcError.invalidArgument("Ticket \(ticket.identifier) does not have a UUID for a Markdown link."))
+            return
+        }
+        copyToPasteboard(link, pasteboard: pasteboard)
+        showToast("Copied Markdown link for \(ticket.identifier)")
     }
 
     func copyToPasteboard(_ text: String, pasteboard: NSPasteboard = .general) {

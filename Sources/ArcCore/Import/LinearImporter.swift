@@ -74,7 +74,7 @@ public struct LinearImportReport: Sendable {
 
 private struct DryRunRollback: Error {}
 
-/// Imports a Linear export (see `LinearSource`) into Arc. It can be run any number of times:
+/// Imports a Linear export (see `LinearSource`) into Arc. It can be rerun before sync enrollment:
 ///
 /// - Everything it creates carries an external id (`linear:issue:<uuid>`, …) and a content hash in `import_record`.
 /// - A re-run creates what is new, updates what changed in the export, and skips what did not change.
@@ -85,31 +85,41 @@ private struct DryRunRollback: Error {}
 /// - `reset` removes everything an import created, so a mistaken run can be started over.
 public enum LinearImporter {
     public static func run(store: ArcStore, options: LinearImportOptions) async throws -> LinearImportReport {
+        try await store.read { try requireUnenrolled($0) }
         let source = try LinearSource.load(directory: options.directory)
         var report = LinearImportReport()
         report.dryRun = options.dryRun
         report.warnings = source.warnings
 
-        // Downloads happen before the transaction (they can take a while), and are cached on disk by URL.
-        var downloaded: [String: URL] = [:]
+        // Don't hold the write lock over network I/O or change the tracker cache before the final enrollment check.
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("arc-linear-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let downloads: FileDownloader.Result
         if options.downloadFiles && !options.dryRun {
-            let result = await FileDownloader.download(urls: source.uploadURLs, names: source.embedNames, into: store.attachmentsDirectory.appendingPathComponent("linear"), prefetched: options.directory.appendingPathComponent("files"))
-            downloaded = result.files
-            report.filesDownloaded = result.downloaded
-            report.filesAlreadyPresent = result.cached
-            report.filesFailed = result.failed.count
-            report.warnings += result.failed.map { "Could not download \($0.split(separator: "?").first.map(String.init) ?? $0); the link stays remote." }
-        } else if !source.uploadURLs.isEmpty {
-            report.warnings.append("\(source.uploadURLs.count) hosted upload(s) were not downloaded (\(options.dryRun ? "dry run" : "downloads disabled")).")
+            downloads = await FileDownloader.download(
+                urls: source.uploadURLs, names: source.embedNames, into: staging,
+                cache: store.attachmentsDirectory.appendingPathComponent("linear"), prefetched: options.directory.appendingPathComponent("files")
+            )
+        } else {
+            downloads = .init()
+            if !source.uploadURLs.isEmpty {
+                report.warnings.append("\(source.uploadURLs.count) hosted upload(s) were not downloaded (\(options.dryRun ? "dry run" : "downloads disabled")).")
+            }
         }
 
-        let timestamp = store.now()
-        let context = Context(source: source, options: options, downloaded: downloaded, importedAt: timestamp, attachmentsDirectory: store.attachmentsDirectory)
+        let context = Context(source: source, options: options, importedAt: store.now(), attachmentsDirectory: store.attachmentsDirectory)
         let initial = report
         do {
             report = try await store.pool.write { db in
+                try requireUnenrolled(db)
                 var report = initial
-                try context.apply(db, &report)
+                var downloads = downloads
+                downloads.publish()
+                report.filesDownloaded = downloads.downloaded
+                report.filesAlreadyPresent = downloads.cached
+                report.filesFailed = downloads.failed.count
+                report.warnings += downloads.failed.map { "Could not download \($0.split(separator: "?").first.map(String.init) ?? $0); the link stays remote." }
+                try context.apply(db, downloaded: downloads.files, &report)
                 try context.verify(db, &report)
                 if options.dryRun { throw RolledBack(report: report) }
                 return report
@@ -133,6 +143,7 @@ public enum LinearImporter {
         let initial = report
         do {
             report = try await store.pool.write { db in
+                try requireUnenrolled(db)
                 var report = initial
                 let ticketIDs = try String.fetchAll(db, sql: "SELECT id FROM ticket WHERE external_id LIKE 'linear:%'")
                 report.tickets.removed = ticketIDs.count
@@ -193,6 +204,12 @@ public enum LinearImporter {
         }
         return report
     }
+
+    private static func requireUnenrolled(_ db: Database) throws {
+        guard try ArcDatabase.syncTrackerID(db) == nil else {
+            throw ArcError.invalidArgument("Linear import and reset are only available before sync enrollment.")
+        }
+    }
 }
 
 // MARK: - The import itself
@@ -200,14 +217,13 @@ public enum LinearImporter {
 private final class Context: @unchecked Sendable {
     let source: LinearSource
     let options: LinearImportOptions
-    let downloaded: [String: URL]
     let importedAt: Date
     let attachmentsDirectory: URL
+    private var downloaded: [String: URL] = [:]
 
-    init(source: LinearSource, options: LinearImportOptions, downloaded: [String: URL], importedAt: Date, attachmentsDirectory: URL) {
+    init(source: LinearSource, options: LinearImportOptions, importedAt: Date, attachmentsDirectory: URL) {
         self.source = source
         self.options = options
-        self.downloaded = downloaded
         self.importedAt = importedAt
         self.attachmentsDirectory = attachmentsDirectory
     }
@@ -215,6 +231,7 @@ private final class Context: @unchecked Sendable {
     /// Per-run state shared between the passes.
     private struct State {
         var projectIDs: [String: String] = [:]          // source project id (or "none") → local id
+        var movedMilestones: Set<String> = []
         var milestoneIDs: [String: String] = [:]        // "<project>/<milestone name>" → local id
         var ticketIDs: [String: String] = [:]           // identifier → local id
         var processed: Set<String> = []                 // identifiers whose content this run owns (created or updated)
@@ -226,7 +243,8 @@ private final class Context: @unchecked Sendable {
 
     // MARK: Apply
 
-    func apply(_ db: Database, _ report: inout LinearImportReport) throws {
+    func apply(_ db: Database, downloaded: [String: URL], _ report: inout LinearImportReport) throws {
+        self.downloaded = downloaded
         var state = State()
         let now = importedAt
         let unassigned = options.unassignedProjectName ?? source.teamName ?? "Unassigned"
@@ -285,7 +303,17 @@ private final class Context: @unchecked Sendable {
             try syncLabels(db, issue, ticketID: ticketID, report: &report, now: now)
             try syncAttachments(db, issue, ticketID: ticketID, report: &report, now: now)
             try syncComments(db, issue, ticketID: ticketID, report: &report, now: now)
+            try AttachmentMarkdownMigration.rewriteLinearUploads(db, ticketID: ticketID)
             collectRelations(issue, state: &state, report: &report)
+        }
+        for id in state.movedMilestones {
+            if let name = try String.fetchOne(db, sql: """
+                SELECT name FROM milestone WHERE id = ? AND EXISTS (
+                    SELECT 1 FROM ticket WHERE milestone_id = milestone.id AND project_id <> milestone.project_id
+                )
+                """, arguments: [id]) {
+                throw ArcError.conflict("Cannot move imported milestone '\(name)' without moving or unassigning all its assigned tickets.")
+            }
         }
         try syncRelations(db, state: state, report: &report, now: now)
         self.finalState = state
@@ -370,11 +398,13 @@ private final class Context: @unchecked Sendable {
         let hash = LinearSource.hash(["name": milestone.name, "description": milestone.description, "sort": milestone.sortOrder ?? Double(order),
                                       "target": milestone.targetDate?.timeIntervalSince1970 ?? 0, "project": projectID])
         state.milestoneIDs["\(projectSourceID)/\(milestone.name)"] = nil
-        if let id = try String.fetchOne(db, sql: "SELECT id FROM milestone WHERE external_id = ?", arguments: [external]) {
+        if let existing = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE external_id = ?", arguments: [external]) {
+            let id = existing.id
             state.milestoneIDs["\(projectSourceID)/\(milestone.name)"] = id
             if try String.fetchOne(db, sql: "SELECT source_hash FROM import_record WHERE external_id = ?", arguments: [external]) == hash {
                 report.milestones.unchanged += 1
             } else {
+                if existing.projectId != projectID { state.movedMilestones.insert(id) }
                 try db.execute(sql: "UPDATE milestone SET project_id = ?, name = ?, description = ?, target_date = ?, sort_order = ?, updated_at = ? WHERE id = ?",
                                arguments: [projectID, milestone.name, milestone.description, milestone.targetDate, milestone.sortOrder ?? Double(order), now, id])
                 try saveRecord(db, external, "milestone", id, hash)
@@ -428,7 +458,7 @@ private final class Context: @unchecked Sendable {
         if issue.milestone != nil && milestoneID == nil {
             report.warnings.append("\(issue.identifier): milestone '\(issue.milestone ?? "")' is not in the project's milestones; left unset.")
         }
-        let description = rewrite(issue.description)
+        let description = Self.convertEmbeds(issue.description)
         // The fingerprint covers everything this import writes for the ticket, so any change in the export shows up.
         let hash = LinearSource.hash([
             "t": issue.title, "d": description, "s": status!.rawValue, "p": priority.rawValue, "proj": projectID, "m": milestoneID ?? "",
@@ -436,7 +466,7 @@ private final class Context: @unchecked Sendable {
             "dates": [issue.createdAt, issue.updatedAt, issue.startedAt, issue.completedAt, issue.canceledAt, issue.archivedAt].map { $0?.timeIntervalSince1970 ?? 0 },
             "links": issue.links.map { [$0.id, $0.title, $0.url] }, "url": issue.url ?? "",
             "rel": [issue.blocks.sorted(), issue.blockedBy.sorted(), issue.related.sorted(), issue.duplicateOf.sorted()],
-            "comments": issue.comments.map { [$0.id, $0.parentId ?? "", rewrite($0.body), $0.author ?? "", $0.updatedAt?.timeIntervalSince1970 ?? 0] },
+            "comments": issue.comments.map { [$0.id, $0.parentId ?? "", Self.convertEmbeds($0.body), $0.author ?? "", $0.updatedAt?.timeIntervalSince1970 ?? 0] },
             "files": downloadedFiles(for: issue).map { $0.path.path },
         ] as [String: Any])
 
@@ -470,8 +500,11 @@ private final class Context: @unchecked Sendable {
             return
         }
 
-        // Not seen before. Refuse to take over a key that something else already uses.
-        if let clash = try Row.fetchOne(db, sql: "SELECT id, external_id FROM ticket WHERE prefix = ? AND number = ?", arguments: [key.prefix, key.number]) {
+        // Imported TEMP keys occupy their own namespace; never adopt a native local alias.
+        if let clash = try Row.fetchOne(db, sql: """
+            SELECT id, external_id FROM ticket WHERE prefix = ? AND number = ?
+            AND (prefix <> 'TEMP' OR external_id IS NOT NULL)
+            """, arguments: [key.prefix, key.number]) {
             state.ticketIDs[issue.identifier] = clash["id"]
             state.skipped.insert(issue.identifier)
             report.errors.append("\(issue.identifier) already exists in Arc and was not created by this import (\((clash["external_id"] as String?) ?? "no external id")); skipped.")
@@ -535,13 +568,14 @@ private final class Context: @unchecked Sendable {
         let existing = try Row.fetchAll(db, sql: "SELECT external_id FROM attachment WHERE ticket_id = ? AND external_id LIKE 'linear:%'", arguments: [ticketID])
             .compactMap { $0["external_id"] as String? }
         for (external, item) in wanted.sorted(by: { $0.key < $1.key }) {
+            let filename = item.path.map { ArcStore.safeFilename(($0 as NSString).lastPathComponent) }
             if existing.contains(external) {
-                try db.execute(sql: "UPDATE attachment SET title = ?, url = ?, path = ?, mime_type = ?, size = ? WHERE external_id = ?",
-                               arguments: [item.title, item.url, item.path, item.mime, item.size, external])
+                try db.execute(sql: "UPDATE attachment SET title = ?, url = ?, path = ?, mime_type = ?, size = ?, filename = ? WHERE external_id = ?",
+                               arguments: [item.title, item.url, item.path, item.mime, item.size, filename, external])
                 report.attachments.updated += 1
             } else {
                 try Attachment(id: UUID().uuidString, ticketId: ticketID, kind: item.kind, title: item.title, url: item.url, path: item.path,
-                               mimeType: item.mime, size: item.size, externalId: external, createdAt: issue.createdAt ?? now).insert(db)
+                               mimeType: item.mime, size: item.size, externalId: external, createdAt: issue.createdAt ?? now, filename: filename).insert(db)
                 report.attachments.created += 1
             }
         }
@@ -559,7 +593,7 @@ private final class Context: @unchecked Sendable {
             .map { ($0["external_id"] as String, $0["id"] as String) })
         for comment in issue.comments {
             let external = "linear:comment:\(comment.id)"
-            let body = rewrite(comment.body)
+            let body = Self.convertEmbeds(comment.body)
             if let id = existing[external] {
                 localIDs[comment.id] = id
                 try db.execute(sql: "UPDATE comment SET body = ?, author_name = ?, created_at = ?, updated_at = ? WHERE id = ?",
@@ -714,17 +748,6 @@ private final class Context: @unchecked Sendable {
         result += source.substring(from: cursor)
         return result
     }
-
-    /// Embeds become Markdown, then Linear-hosted uploads point at the local copies when they were downloaded.
-    private func rewrite(_ text: String) -> String {
-        var result = Self.convertEmbeds(text)
-        guard !downloaded.isEmpty, result.contains("uploads.linear.app") else { return result }
-        for (url, file) in downloaded where result.contains(url) {
-            result = result.replacingOccurrences(of: url, with: file.absoluteString)
-        }
-        return result
-    }
-
 
 }
 

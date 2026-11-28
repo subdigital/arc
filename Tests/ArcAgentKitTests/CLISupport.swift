@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import ArcCore
 
 struct CLIResult {
     var status: Int32
@@ -29,6 +30,34 @@ func temporaryDatabasePath() -> String {
         .appendingPathComponent("arc-cli-tests-\(UUID().uuidString)")
         .appendingPathComponent("arc.sqlite")
         .path
+}
+
+/// Prepare legacy keys before enrollment, then let the CLI or MCP create temporary tickets normally.
+func ticketReferenceFixture(path: String) async throws -> ArcStore {
+    let store = try ArcStore(path: path)
+    let project = try await store.createProject(name: "Website")
+    _ = try await store.createTicket(NewTicket(title: "Legacy ARC", projectId: project.id))
+    let imported = try await store.createTicket(NewTicket(title: "Imported", projectId: project.id))
+    try await store.write { db in
+        try db.execute(sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:import' WHERE id = ?", arguments: [imported.id])
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+    }
+    return store
+}
+
+/// Creates the two persisted namespaces; engine materialization itself is covered with the fake zone in ArcCoreTests.
+func collidingTempReferences(path: String) async throws -> (ArcStore, Ticket, String) {
+    let store = try await ticketReferenceFixture(path: path)
+    let project = try await store.resolveProject("Website")
+    let local = try await store.createTicket(NewTicket(title: "Local", projectId: project.id))
+    let importedID = UUID().uuidString
+    try await store.write { db in
+        try db.execute(sql: """
+            INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
+            VALUES (?, 'TEMP', 1, ?, 'Linear', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
+            """, arguments: [importedID, project.id])
+    }
+    return (store, local, importedID)
 }
 
 /// Runs the built `arc` binary against an isolated database.

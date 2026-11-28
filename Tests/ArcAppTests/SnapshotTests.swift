@@ -99,7 +99,7 @@ import Testing
         // Pre-warm the highlighter so the snapshot shows colors.
         _ = await HighlightSwiftHighlighter.shared.highlight("let x = 1", language: "swift")
         try render("markdown", width: 640) {
-            MarkdownView(source, knownTickets: ["ARC-12"], style: Theme.markdownStyle, onSourceChange: { _ in })
+            MarkdownView(source, tickets: MarkdownTicketIndex(idsByIdentifier: ["ARC-12": UUID().uuidString]), style: Theme.markdownStyle, onSourceChange: { _ in })
                 .padding(20)
         }
     }

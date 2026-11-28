@@ -3,6 +3,7 @@ import Foundation
 
 public enum ImageLoadResult: Sendable, Equatable {
     case loaded(Data)
+    case unavailable
     case failed
 }
 

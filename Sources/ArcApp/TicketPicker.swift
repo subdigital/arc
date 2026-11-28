@@ -10,8 +10,12 @@ struct TicketSearchList: View {
     let onPick: (String?) -> Void
 
     @State private var text = ""
-    @State private var results: [TicketSummary] = []
+    @State private var searchResults: (text: String, tickets: [TicketSummary])?
     @FocusState private var focused: Bool
+
+    private var results: [TicketSummary] {
+        searchResults?.text == text ? searchResults?.tickets ?? [] : []
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,14 +43,14 @@ struct TicketSearchList: View {
         .frame(width: 380, height: 300)
         .background(Theme.bgContent)
         .onAppear { focused = true }
-        .task(id: text) {
+        .task(id: text) { [text] in
             // Typing debounces; the first load (empty text) runs immediately.
             if !text.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled else { return }
             let query = TicketQuery(text: text, includeClosed: true, limit: 40)
-            if let found = try? await app.store.tickets(matching: query) {
-                results = found.filter { !excluding.contains($0.ticket.id) }
-            }
+            let found = try? await app.store.tickets(matching: query)
+            guard !Task.isCancelled, let found else { return }
+            searchResults = (text, found.filter { !excluding.contains($0.ticket.id) })
         }
     }
 

@@ -8,6 +8,8 @@ struct SettingsView: View {
         TabView {
             AgentsPane()
                 .tabItem { Label("Agents", systemImage: "terminal") }
+            TrackerSyncSettingsPane()
+                .tabItem { Label("Sync", systemImage: "arrow.trianglehead.clockwise.rotate.90") }
         }
         .frame(width: 560, height: 430)
     }

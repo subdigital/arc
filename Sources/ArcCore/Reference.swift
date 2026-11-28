@@ -15,7 +15,7 @@ public enum Reference {
 
     public static func identifier(for number: Int) -> String { "\(identifierPrefix)-\(number)" }
 
-    /// `ARC-12`, `fic-7`, `12` (a bare number means `ARC-12`); surrounding whitespace is ignored.
+    /// `ARC-12`, `fic-7`, `temp-1`, `12` (a bare number means `ARC-12`); surrounding whitespace is ignored.
     public static func ticketKey(_ reference: String) throws -> TicketKey {
         let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = trimmed.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
@@ -37,8 +37,32 @@ public enum Reference {
         return TicketKey(prefix: prefix, number: number)
     }
 
+    enum TempNamespace: String, Sendable {
+        case local, linear
+    }
+
+    struct TicketLookup: Sendable {
+        let key: TicketKey
+        let namespace: TempNamespace?
+
+        var identifier: String { namespace.map { "\($0.rawValue):\(key.identifier)" } ?? key.identifier }
+    }
+
+    static func ticketLookup(_ reference: String) throws -> TicketLookup {
+        let parts = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        if parts.count == 2 {
+            guard let namespace = TempNamespace(rawValue: parts[0].lowercased()),
+                  let key = try? ticketKey(String(parts[1])), key.prefix == TicketTempAlias.prefix else {
+                throw invalidReference(reference)
+            }
+            return TicketLookup(key: key, namespace: namespace)
+        }
+        return TicketLookup(key: try ticketKey(reference), namespace: nil)
+    }
+
     private static func invalidReference(_ reference: String) -> ArcError {
-        ArcError.invalidArgument("'\(reference)' is not a ticket reference. Use an identifier like ARC-12 (or FIC-7 for imported tickets), or a bare number for ARC tickets.")
+        ArcError.invalidArgument("'\(reference)' is not a ticket reference. Use an identifier like ARC-12, FIC-7, or TEMP-1 (local:TEMP-1 or linear:TEMP-1 to disambiguate), or a bare number for ARC tickets.")
     }
 
     /// `In Progress`, `in-progress`, `in_progress` → `.inProgress`.

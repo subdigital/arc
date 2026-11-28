@@ -267,7 +267,7 @@ struct CreateTicketSheet: View {
                     data: pending.image.data,
                     filename: pending.image.filename
                 )
-                guard let url = app.store.fileURL(for: attachment) else { continue }
+                guard let url = attachment.referenceURL else { continue }
                 resolved = resolved.replacingOccurrences(of: pending.source, with: url.absoluteString)
             } catch {
                 app.present(error)

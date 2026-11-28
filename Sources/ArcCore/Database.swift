@@ -18,6 +18,10 @@ public enum ArcDatabase {
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
         configuration.busyMode = .timeout(5)
+        configuration.prepareDatabase { db in
+            // SQLite only fires delete triggers for rows displaced by REPLACE with this enabled.
+            try db.execute(sql: "PRAGMA recursive_triggers = ON")
+        }
         return configuration
     }
 
@@ -33,7 +37,8 @@ public enum ArcDatabase {
         do {
             pool = try DatabasePool(path: path, configuration: configuration())
             let migrator = makeMigrator()
-            if try pool.read({ try migrator.hasBeenSuperseded($0) }) {
+            // Keep pool readers unopened until migration finishes so they see the current columns.
+            if try pool.writeWithoutTransaction({ try migrator.hasBeenSuperseded($0) }) {
                 throw ArcError.schemaTooNew()
             }
             try migrator.migrate(pool)
@@ -41,6 +46,26 @@ public enum ArcDatabase {
             throw ArcError.wrapping(error)
         }
         return pool
+    }
+
+    /// The persisted tracker identity, independent of whether sync is running or available.
+    static func syncTrackerID(_ db: Database) throws -> UUID? {
+        guard let value = try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'sync_tracker_id'") else {
+            return nil
+        }
+        guard let id = UUID(uuidString: value) else {
+            throw ArcError(.internal, "Invalid sync tracker ID.")
+        }
+        return id
+    }
+
+    /// The last permanent ARC number known locally, including numbers whose tickets were deleted.
+    static func arcTicketNumberHighWater(_ db: Database) throws -> Int {
+        let value = try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'arc_ticket_number_high_water'")
+        guard let value, let number = Int(value), number >= 0 else {
+            throw ArcError(.internal, "Invalid ARC ticket number high-water mark.")
+        }
+        return number
     }
 
     static func makeMigrator() -> DatabaseMigrator {
@@ -230,6 +255,126 @@ public enum ArcDatabase {
             try db.execute(sql: "CREATE INDEX ticket_waiting_on ON ticket(waiting_on) WHERE waiting_on IS NOT NULL")
         }
 
+        migrator.registerMigration("v5") { db in
+            try db.create(table: "sync_preview_receipt") { t in
+                t.primaryKey("ticket_id", .text)
+            }
+        }
+
+        migrator.registerMigration("v6") { db in
+            // This preliminary shortcode schema never issued references; v7 removes it.
+            try db.alter(table: "ticket") { t in
+                t.add(column: "reference_code", .text)
+            }
+            // Claims are append-only and deliberately have no FK to ticket: a deleted claimant
+            // must not make a previously ambiguous reference point at a different ticket.
+            try db.create(table: "ticket_reference_claim") { t in
+                t.column("reference", .text).notNull().collate(.nocase)
+                t.column("ticket_id", .text).notNull()
+                t.primaryKey(["reference", "ticket_id"])
+            }
+            try db.create(index: "ticket_reference_claim_ticket", on: "ticket_reference_claim", columns: ["ticket_id"])
+        }
+
+        migrator.registerMigration("v7", foreignKeyChecks: .immediate) { db in
+            try db.execute(sql: """
+                DROP TABLE ticket_reference_claim;
+                ALTER TABLE ticket DROP COLUMN reference_code;
+                INSERT INTO meta (key, value) VALUES ('next_temp_ticket_number', '1');
+                """)
+            try db.create(table: "ticket_temp_alias", options: .withoutRowID) { t in
+                t.primaryKey("number", .integer).check(sql: "typeof(number) = 'integer' AND number > 0")
+                // No foreign key: a device must remember the alias even after the ticket is deleted.
+                t.column("ticket_id", .text).notNull().unique()
+            }
+
+            // next_ticket_number is high-water + 1, saturating at Int64.max. At that bound,
+            // high-water distinguishes a still-available last number from exhaustion.
+            let largestIncrementableNumber = Int64.max - 1
+            try db.execute(sql: """
+                INSERT INTO meta (key, value)
+                SELECT 'arc_ticket_number_high_water', CAST(MAX(
+                    COALESCE((SELECT MAX(1, CAST(value AS INTEGER)) - 1 FROM meta WHERE key = 'next_ticket_number'), 0),
+                    COALESCE((SELECT MAX(number) FROM ticket WHERE prefix = 'ARC' AND typeof(number) = 'integer'), 0)
+                ) AS TEXT);
+                UPDATE meta SET value = CAST(MIN(
+                    (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'arc_ticket_number_high_water'),
+                    \(largestIncrementableNumber)
+                ) + 1 AS TEXT)
+                WHERE key = 'next_ticket_number';
+                """)
+
+            // Imports write directly to SQLite, bypassing the allocator. Both counters must
+            // remember those ARC numbers too, including after a raw update or delete.
+            try installArcNumberTriggers(db)
+        }
+
+        migrator.registerMigration("v8") { db in
+            try TrackerSyncStorage.installCapture(db)
+        }
+
+        migrator.registerMigration("v9") { db in
+            try TrackerSyncExchangeStorage.install(db)
+        }
+
+        migrator.registerMigration("v10") { db in
+            try TicketTempAlias.installReferenceNamespaces(db)
+            try installArcNumberTriggers(db)
+            try TrackerSyncStorage.installTicketCaptureTriggers(db)
+            try TrackerSyncMaterialization.install(db)
+        }
+
+        migrator.registerMigration("v11") { db in
+            try TrackerSyncStorage.installAdditionalCapture(db)
+        }
+
+        // Reserve the preliminary import-capture version without installing it on new databases.
+        migrator.registerMigration("v12") { _ in }
+
+        migrator.registerMigration("v13") { db in
+            try TrackerSyncStorage.retirePreliminaryImportCapture(db)
+        }
+
+        migrator.registerMigration("v14") { db in
+            try TrackerSyncStorage.installFileCapture(db)
+            for file in try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE kind = 'file'") {
+                try db.execute(sql: "UPDATE attachment SET filename = ? WHERE id = ?", arguments: [file.migratedFilename, file.id])
+            }
+            if let path = try String.fetchOne(db, sql: "SELECT file FROM pragma_database_list WHERE name = 'main'"), !path.isEmpty {
+                let directory = ArcStore.attachmentsDirectory(for: path)
+                for id in try String.fetchAll(db, sql: "SELECT DISTINCT ticket_id FROM attachment WHERE kind = 'file'") {
+                    try AttachmentMarkdownMigration.rewriteLegacyPaths(db, ticketID: id, directory: directory)
+                }
+            }
+        }
+
+        migrator.registerMigration("v15") { db in
+            try TrackerSyncEnrollmentStorage.install(db)
+        }
+
         return migrator
+    }
+
+    private static func installArcNumberTriggers(_ db: Database) throws {
+        let largestIncrementableNumber = Int64.max - 1
+        let advanceArcCounters = """
+            UPDATE meta SET value = CAST(NEW.number AS TEXT)
+            WHERE key = 'arc_ticket_number_high_water' AND CAST(value AS INTEGER) < NEW.number;
+            UPDATE meta SET value = CAST(MIN(NEW.number, \(largestIncrementableNumber)) + 1 AS TEXT)
+            WHERE key = 'next_ticket_number' AND CAST(value AS INTEGER) <= NEW.number;
+            """
+        try db.execute(sql: """
+            CREATE TRIGGER ticket_arc_number_insert AFTER INSERT ON ticket
+            WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
+            BEGIN
+                \(advanceArcCounters)
+            END;
+            CREATE TRIGGER ticket_arc_number_update AFTER UPDATE OF prefix, number ON ticket
+            WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
+                AND (NEW.prefix <> OLD.prefix OR NEW.number <> OLD.number)
+            BEGIN
+                \(advanceArcCounters)
+            END;
+            """)
     }
 }

@@ -13,8 +13,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)
+        guard !CommandLine.arguments.contains(TrackerSyncDevelopmentUI.flag),
+              ProcessInfo.processInfo.environment["ARC_SYNC_PREVIEW_SESSION"] != nil else { return }
         Task { @concurrent in
-            await CloudKitZoneBootstrap().bootstrap()
+            guard let container = try? TrackerSyncDevelopment.signedDevelopmentContainer() else { return }
+            if await CloudKitZoneBootstrap(containerIdentifier: container).bootstrap() == .ready {
+                await CloudKitTicketSyncPreview.startIfConfigured()
+            }
         }
     }
 
@@ -22,6 +27,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
+@MainActor
+private enum ArcAppEntryPoint {
+    static func main() async {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.contains(TrackerSyncDevelopment.flag) {
+            await TrackerSyncDevelopment.run(arguments: arguments)
+            return
+        }
+        ArcApp.main()
+    }
+}
+
 struct ArcApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: AppModel?
@@ -29,7 +46,14 @@ struct ArcApp: App {
 
     init() {
         do {
-            let model = AppModel(store: try ArcStore())
+            let arguments = Array(CommandLine.arguments.dropFirst())
+            let model: AppModel
+            if arguments.contains(TrackerSyncDevelopmentUI.flag) {
+                let (store, session) = try TrackerSyncDevelopmentUI.open(arguments: arguments)
+                model = AppModel(store: store, trackerSync: session)
+            } else {
+                model = AppModel(store: try ArcStore())
+            }
             model.persistNavigation()
             model.start()
             _model = State(initialValue: model)
@@ -81,6 +105,11 @@ struct ArcApp: App {
                     Task { await model?.copyTicketIdentifier() }
                 }
                 .keyboardShortcut(".", modifiers: .command)
+                .disabled(model?.ticketIDForCopy == nil)
+
+                Button("Copy Markdown Link") {
+                    Task { await model?.copyTicketMarkdownLink() }
+                }
                 .disabled(model?.ticketIDForCopy == nil)
             }
         }

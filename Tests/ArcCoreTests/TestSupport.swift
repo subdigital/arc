@@ -26,6 +26,12 @@ final class TestClock: @unchecked Sendable {
 }
 
 extension ArcStore {
+    func setSyncTrackerIDForTesting(_ id: UUID = UUID()) async throws {
+        try await pool.write { db in
+            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [id.uuidString])
+        }
+    }
+
     @discardableResult
     func task(_ title: String, in project: Project, status: TicketStatus = .todo, parent: Ticket? = nil) async throws -> Ticket {
         try await createTicket(NewTicket(title: title, projectId: project.id, parentId: parent?.id, status: status))

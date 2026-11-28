@@ -58,4 +58,23 @@ import Testing
             #expect(error.code == .notFound)
         }
     }
+
+    @Test(arguments: [false, true])
+    func tempLookupsFailClosedWhenLiveKeyAndAliasDisagree(deletePromotedTicket: Bool) async throws {
+        let store = try makeStore()
+        let project = try await store.createProject(name: "A")
+        try await store.setSyncTrackerIDForTesting()
+        let local = try await store.task("Local", in: project)
+        try await store.promoteTicket(id: local.id, toArcNumber: 42)
+        if deletePromotedTicket { try await store.deleteTicket(id: local.id) }
+        let other = try await store.task("Unrelated", in: project)
+        try await store.write { db in
+            try db.execute(sql: "UPDATE ticket SET number = 1, external_id = 'linear:issue:fixture' WHERE id = ?", arguments: [other.id])
+        }
+        let conflict = ArcError.conflict("Ticket reference TEMP-1 matches both a local alias and an imported key. Use local:TEMP-1 or linear:TEMP-1.")
+        await #expect(throws: conflict) { try await store.resolveTicket("temp-1") }
+        await #expect(throws: conflict) { try await store.ticketDetail(reference: "temp-1") }
+        #expect(try await store.tickets(matching: TicketQuery(text: "temp-1")).isEmpty)
+    }
+
 }

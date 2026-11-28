@@ -12,41 +12,49 @@ extension ImageLoader {
 /// Renders GitHub Flavored Markdown with the dark Arc look.
 ///
 /// Links are ordinary `Text` links, so the host decides what they do through the `openURL`
-/// environment (the app routes `arc://ticket/<n>` to the ticket and everything else to the browser).
+/// environment (the app routes `arc://ticket/...` to the ticket and everything else to the browser).
 public struct MarkdownView: View {
     private let source: String
-    private let knownTickets: Set<String>
+    private let tickets: MarkdownTicketIndex
     private let style: MarkdownStyle
     private let highlighter: any CodeHighlighter
     private let imageLoader: ImageLoader
+    private let resolveImage: (@Sendable (String) async -> ImageLoadResult?)?
+    private let imageRevision: Int
     private let onSourceChange: ((String) -> Void)?
 
     /// - Parameters:
-    ///   - knownTickets: Identifiers (uppercased, e.g. `ARC-12`) of existing tickets; only references to these become links.
+    ///   - tickets: Live identities and display keys for internal links.
     ///   - onSourceChange: Called with the updated source when a task-list checkbox is clicked.
     ///     When nil, checkboxes are read-only.
     public init(
         _ source: String,
-        knownTickets: Set<String> = [],
+        tickets: MarkdownTicketIndex = .init(),
         style: MarkdownStyle = MarkdownStyle(),
         highlighter: any CodeHighlighter = HighlightSwiftHighlighter.shared,
         imageLoader: ImageLoader = .shared,
+        resolveImage: (@Sendable (String) async -> ImageLoadResult?)? = nil,
+        imageRevision: Int = 0,
         onSourceChange: ((String) -> Void)? = nil
     ) {
         self.source = source
-        self.knownTickets = knownTickets
+        self.tickets = tickets
         self.style = style
         self.highlighter = highlighter
         self.imageLoader = imageLoader
+        self.resolveImage = resolveImage
+        self.imageRevision = imageRevision
         self.onSourceChange = onSourceChange
     }
 
     public var body: some View {
-        let blocks = MarkdownLinker.link(MarkdownParser.parse(source), knownTickets: knownTickets)
+        let blocks = MarkdownLinker.link(MarkdownParser.parse(source), tickets: tickets)
         let context = RenderContext(
             style: style,
             highlighter: highlighter,
             imageLoader: imageLoader,
+            resolveImage: resolveImage,
+            imageRevision: imageRevision,
             toggle: onSourceChange.map { change in
                 { task in
                     if let updated = MarkdownSource.toggleTask(task, in: source) { change(updated) }
@@ -63,6 +71,8 @@ struct RenderContext {
     var style: MarkdownStyle
     let highlighter: any CodeHighlighter
     let imageLoader: ImageLoader
+    let resolveImage: (@Sendable (String) async -> ImageLoadResult?)?
+    let imageRevision: Int
     let toggle: ((MarkdownTask) -> Void)?
 
     /// Applies link and inline-code styling that `Text` does not do on its own.
@@ -335,10 +345,12 @@ private struct MarkdownImageView: View {
     private enum Phase {
         case loading
         case loaded(NSImage)
+        case unavailable
         case failed
     }
 
     @State private var phase: Phase = .loading
+    @State private var retry = 0
 
     var body: some View {
         Group {
@@ -351,26 +363,46 @@ private struct MarkdownImageView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .accessibilityLabel(alt)
             case .loading, .failed:
-                HStack(spacing: 6) {
-                    Image(systemName: "photo")
-                    Text(alt.isEmpty ? "image" : alt)
-                }
-                .font(.system(size: context.style.bodySize - 1))
-                .foregroundStyle(context.style.secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(context.style.codeBackground, in: RoundedRectangle(cornerRadius: 6))
-                .accessibilityLabel(alt.isEmpty ? "Image" : alt)
+                placeholder(unavailable: false)
+            case .unavailable:
+                placeholder(unavailable: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: source) {
-            switch await context.imageLoader.load(source) {
-            case .loaded(let data):
-                phase = NSImage(data: data).map(Phase.loaded) ?? .failed
-            case .failed:
-                phase = .failed
+        .task(id: "\(context.imageRevision):\(retry):\(source)") { await load() }
+    }
+
+    private func placeholder(unavailable: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "photo")
+            Text(alt.isEmpty ? "Image" : alt)
+            if unavailable {
+                Text("Unavailable")
+                Button("Retry") { retry += 1 }
+                    .buttonStyle(.link)
+                    .accessibilityLabel("Retry loading \(alt.isEmpty ? "image" : alt)")
             }
+        }
+        .font(.system(size: context.style.bodySize - 1))
+        .foregroundStyle(context.style.secondaryText)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(context.style.codeBackground, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func load() async {
+        phase = .loading
+        let result: ImageLoadResult
+        if let resolved = await context.resolveImage?(source) {
+            result = resolved
+        } else {
+            result = await context.imageLoader.load(source)
+        }
+        guard !Task.isCancelled else { return }
+        switch result {
+        case .loaded(let data): phase = NSImage(data: data).map(Phase.loaded) ?? .failed
+        case .unavailable: phase = .unavailable
+        case .failed: phase = .failed
         }
     }
 }

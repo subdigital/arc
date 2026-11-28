@@ -10,9 +10,9 @@ struct RelateCommand: AsyncParsableCommand {
         discussion: "Examples: arc relate ARC-3 blocks ARC-4, arc relate ARC-3 blocked_by FIC-9, arc relate ARC-3 related ARC-8, arc relate ARC-3 duplicate_of ARC-2."
     )
     @OptionGroup var global: GlobalOptions
-    @Argument(help: "The ticket.") var ticket: String
+    @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
     @Argument(help: "blocks, blocked_by, related, duplicate_of or duplicated_by.") var relation: String
-    @Argument(help: "The other ticket.") var other: String
+    @Argument(help: "The other ticket. \(CLI.ticketReferenceHelp)") var other: String
 
     func run() async throws {
         let request = RelationRequest(ticket: ticket, relation: relation, other: other)
@@ -23,9 +23,9 @@ struct RelateCommand: AsyncParsableCommand {
 struct UnrelateCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "unrelate", abstract: "Remove a relation between two tickets.")
     @OptionGroup var global: GlobalOptions
-    @Argument(help: "The ticket.") var ticket: String
+    @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
     @Argument(help: "blocks, blocked_by, related, duplicate_of or duplicated_by.") var relation: String
-    @Argument(help: "The other ticket.") var other: String
+    @Argument(help: "The other ticket. \(CLI.ticketReferenceHelp)") var other: String
 
     func run() async throws {
         let request = RelationRequest(ticket: ticket, relation: relation, other: other)
@@ -40,7 +40,7 @@ struct AttachCommand: AsyncParsableCommand {
         discussion: "Files are copied into the attachments folder next to the database."
     )
     @OptionGroup var global: GlobalOptions
-    @Argument(help: "The ticket.") var ticket: String
+    @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
     @Option(help: "A URL to attach as a link.") var url: String?
     @Option(help: "A title for the link.") var title: String?
     @Option(help: "A file to copy in.") var file: String?

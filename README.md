@@ -3,7 +3,7 @@
 A lightweight native macOS issue tracker for one person and their coding agents.
 
 - **Projects** contain **tickets**; any ticket can have a **parent** (to any depth), so there are no separate epics, tasks or subtasks.
-- Every ticket gets a permanent identifier (`ARC-1`, `ARC-2`, …) from one global counter. Tickets imported from another tracker keep their own key (`FIC-123`).
+- With sync off, new tickets get sequential identifiers (`ARC-1`, `ARC-2`, …) across all projects. Imported tickets keep their own key (`FIC-123`).
 - One local SQLite database is shared by the app and the `arc` command-line tool, so what an agent does shows up in the app within a couple of seconds.
 - Agents work through the `arc` CLI, an MCP server (`arc mcp`) or an installable skill.
 
@@ -53,7 +53,7 @@ The bundle, dev, and release scripts source this file from the repository root. 
 
 Set `ARC_DEVELOPMENT_SIGNING=cloudkit`, then run `scripts/bundle.sh` or `scripts/dev.sh`. The scripts discover a matching installed profile unless `ARC_DEVELOPMENT_PROVISIONING_PROFILE` is set. An invalid explicit profile fails instead of falling back. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` if the default `Apple Development` does not select the intended certificate.
 
-The scripts validate the profile's team, app ID, CloudKit container, environment, expiration, and authorization for this Mac. They generate entitlements and set the bundle's CloudKit container from the same configuration. The signed app uses the configured CloudKit container for zone setup. CloudKit failures do not prevent local use.
+The scripts validate the profile's team, app ID, CloudKit container, environment, expiration, and authorization for this Mac. They generate entitlements and set the bundle's CloudKit container from the same configuration. Normal Arc launches are local; signed Development verification is opt-in. CloudKit failures do not prevent local use.
 
 ### Developer ID release and notarization
 
@@ -61,6 +61,50 @@ The scripts validate the profile's team, app ID, CloudKit container, environment
 2. Run `mise run signing-prepare`. It validates the local profile cache (default: `.local/signing/ArcDeveloperID.provisionprofile`), or copies a matching installed profile. To allow download via your locally authenticated ASC CLI, also set `ARC_RELEASE_PROFILE_NAME` to the name of your active Developer ID profile. The profile must authorize the configured app and container for Production CloudKit.
 3. Run `mise run notary-setup` to store credentials in the login keychain. It uses your configured team ID and prompts for an Apple Account email (unless `ARC_NOTARY_APPLE_ID` is set) and app-specific password. Alternatively, store credentials directly with `xcrun notarytool store-credentials` using a local App Store Connect API key. The keychain profile defaults to `ARC_NOTARY`; override it via `ARC_NOTARY_KEYCHAIN_PROFILE`.
 4. Run `mise run release`. It builds with the hardened runtime and Production CloudKit entitlements, signs the helper without CloudKit, then notarizes, staples, and verifies the app.
+
+### Two-Mac CloudKit smoke test (experimental)
+
+Use a CloudKit-enabled **Development** build on two Macs signed into the same iCloud account. Use the same UUID (generate it once with `uuidgen`) and a **new, disposable SQLite file on each Mac**. Arc uses a separate private CloudKit zone for that UUID. Don’t use your normal database or real ticket data.
+
+On each Mac, from the directory containing the signed build:
+
+```sh
+SESSION='00000000-0000-0000-0000-000000000000'  # replace with your shared UUID
+DB="$HOME/arc-smoke-$SESSION/arc.sqlite"
+APP="$PWD/build/Arc.app"
+open -n -a "$APP" --env "ARC_SYNC_PREVIEW_SESSION=$SESSION" --env "ARC_DB_PATH=$DB"
+```
+
+Wait for `Ticket sync preview is ready` in Console (Info level, category `CloudKit`). On the first Mac only, quit the preview app and create a project and ticket:
+
+```sh
+ARC_DB_PATH="$DB" "$APP/Contents/Helpers/arc" project create 'CloudKit Smoke Test'
+ARC_DB_PATH="$DB" "$APP/Contents/Helpers/arc" create --project 'CloudKit Smoke Test' --title 'Created on Mac A'
+```
+
+Relaunch both preview apps with the same environment. The ticket should show up on the second Mac after a polling pass. Restarting the app should not duplicate it. You can also verify with `ARC_DB_PATH="$DB" "$APP/Contents/Helpers/arc" show ARC-1`.
+
+The preview copies new top-level tickets along with their project. It does **not** sync edits, deletes, or related data. Create tickets on only one Mac during a test: independent writes can allocate the same `ARC-n` key. For a fresh test, use a new UUID and new databases.
+
+### Full tracker sync in signed Development (disposable data only)
+
+**Do not use this with a real tracker, import, or backup.** A normal or ad hoc launch stays local. Production and real-data enrollment remain disabled pending release verification. The Development UI needs a signed Development bundle, a fresh UUID, and a new private directory under `$TMPDIR` on each Mac. Share the UUID with the second Mac, not a copy of the database. Neither preview nor headless verification databases can be reused.
+
+```sh
+# Generate once on the source Mac. On the other Mac, set SESSION to that exact UUID.
+SESSION="$(uuidgen)"
+APP="$PWD/build/Arc.app" # use the actual signed Development bundle path
+SCRATCH="${TMPDIR%/}/arc-tracker-development-$SESSION"
+mkdir -m 700 "$SCRATCH" # first launch only; must succeed with a fresh directory
+unset ARC_SYNC_PREVIEW_SESSION
+ARC_DB_PATH="$SCRATCH/tracker.sqlite" "$APP/Contents/MacOS/ArcApp" --tracker-sync-development-ui "$SESSION"
+```
+
+Open **Arc → Settings → Sync**. On the source Mac, enter only synthetic data and choose **Seed Disposable Tracker**. Wait for the seed to finish exchanging. From an empty disposable store on the other Mac, choose **Join Disposable Tracker** using the same iCloud account, signed container, and UUID. If the seed isn't ready, retry Join after the source finishes. To reopen, repeat the launch with the same signed build, UUID and path without running `mkdir` again. Normal launches and the CLI do not start the tracker worker.
+
+**Pause Sync** is local to the database on this Mac and persists across restarts. Pausing or quitting stops exchange without clearing pending edits, local files, or cloud data. Local edits still work; enrolled databases continue using `TEMP-n` while offline. Choose **Resume Sync** to continue. Arc retries temporary connection failures and pauses when iCloud is signed out. Returning to the original account restores exchange unless you paused it manually. A different account puts the tracker in **Needs Attention**; it never takes ownership of the existing database. To work with another account, use a separate database and tracker UUID. Local or cached file bytes remain available while paused; retry opening uncached files after sync resumes.
+
+If sync needs attention, read the Settings message, correct the cause, and use **Retry** if offered. For an interrupted seed or join, resume the same database and cloud scope. For missing staged bytes, restore them at their original path. Use `arc sync conflicts` for recoverable local drafts. Don't delete zones, reset the sync binding, or use the old preview to clear an error. Preserve a backup and any newer local work before attempting recovery. Signed Development tests verified two-Mac sync and on-demand file and image display. Live iCloud sign-out and original-account recovery remain unverified; see the [verification record](openspec/changes/cloudkit-sync/development-verification.md).
 
 ## Data location
 
@@ -74,7 +118,11 @@ export ARC_DB_PATH=/tmp/arc-demo/arc.sqlite
 
 Install it from the app (Settings → Agents → Install Command Line Tool), or put `.build/debug/arc` / `Arc.app/Contents/Helpers/arc` on your `PATH`.
 
-Tickets are referred to as `ARC-12`, `arc-12` or just `12` (imported tickets keep their own key, e.g. `FIC-123`); projects by name (any case). Statuses are `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` (`"In Progress"` and `in-progress` work too); priorities are `none`, `urgent`, `high`, `medium`, `low`.
+Ticket references are case-insensitive: `arc-12`, `fic-123`, or just `12` for `ARC-12`. A sync-enrolled database issues new tickets a local `TEMP-n` reference; `temp-1` works in ticket lookups, including after promotion to `ARC-n`, on the Mac that issued it. If an imported key collides with a local alias, use `local:TEMP-1` or `linear:TEMP-1`. The bare key stays ambiguous even after the local ticket is deleted. CLI and MCP results report the current `identifier`, even when the request used a retained alias. Full tracker enrollment and sync are not enabled for real data yet.
+
+In the app, use **Copy Markdown Link** next to **Copy Ticket ID** in the menu, and paste the link into a description or comment. It uses the ticket’s stable UUID and displays its current reference, including after promotion. Raw `TEMP-n` text and old key-based `TEMP-n` Markdown URLs are not clickable: Arc cannot tell which Mac issued the alias. Existing numeric and imported non-TEMP links still work.
+
+Projects are referred to by name (any case). Statuses are `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` (`"In Progress"` and `in-progress` work too); priorities are `none`, `urgent`, `high`, `medium`, `low`.
 
 ```sh
 arc project create Website --description "Marketing site"
@@ -112,6 +160,20 @@ echo "Multi-line note" | arc comment ARC-1 --agent QA -
 ```
 
 Add `--json` to any data command for machine-readable output. Errors then look like `{"error": {"code": "not_found", "message": "..."}}` on stdout. Exit status is 0 on success, 1 on errors and 64 on usage errors. Run `arc --help` or `arc <command> --help` for every option.
+
+### Recovering sync conflicts
+
+Run `arc sync conflicts` on the Mac that lost the edit, using the same database. It lists saved conflicts, newest first. Run `arc sync conflicts show 1` (substitute the conflict ID from the list) to inspect the displaced local fields. Both commands read only the local database and work offline without iCloud credentials. They do not apply or dismiss conflicts.
+
+If the ticket still exists, verify its current reference with `arc show` before copying back the fields you want with `arc update`. The reference in the conflict is the one recorded when the conflict happened. For example, if the saved fields include a description:
+
+```sh
+arc sync conflicts show 1 --json | jq -r '.localFields.description' > recovered-description.md
+# Review recovered-description.md before applying it to the live ticket.
+arc update ARC-1 --description - < recovered-description.md
+```
+
+Use `arc project update` for editable fields on a surviving project. If a ticket was deleted, the saved draft is still available by conflict ID; copy the text you need. Inspecting the draft does not restore the ticket.
 
 ## MCP server
 
@@ -167,7 +229,7 @@ Bounded manual Rex check:
 
 `arc import linear <folder>` reads an export folder (`projects.json`, `teams.json` and `issues-*.json`, as written by the export step described in `openspec`/the project notes) and creates projects, milestones, labels, tickets with their original keys (`FIC-123`), parents, relations, comments with their threads, link attachments and downloaded uploads.
 
-It is safe to run again:
+Finish and verify the import on the primary Mac **before enrolling the database in sync**. You can rerun or reset the import while the database is still unenrolled:
 
 ```sh
 arc import linear import/linear --dry-run   # report only; nothing is written
@@ -176,7 +238,26 @@ arc import linear import/linear --force     # also overwrite tickets you edited 
 arc import linear --reset --yes             # remove everything an import created, then start over
 ```
 
-Every imported item carries an external id and a content fingerprint. A re-run leaves tickets you edited in Arc alone (and says so), never removes comments, labels or relations you added yourself, and ends with a verification pass that compares the database with the export; the exit status is 1 if anything does not match. Uploads hosted by Linear are saved under `attachments/linear` next to the database.
+A re-run uses local import bookkeeping to leave tickets you edited in Arc alone (and says so). It never removes comments, labels or relations you added yourself and ends with a verification pass that compares the database with the export; the exit status is 1 if anything does not match. Uploads hosted by Linear are saved under `attachments/linear` next to the database.
+
+When full tracker enrollment is available, seed from that verified database and join from a fresh database on the other Mac; do not import the export again there. Imported keys, relationships, links and downloaded uploads sync with the tracker; export files and importer bookkeeping stay local. Imported file metadata retains its source identity, but signed Linear URL parameters are not sent. Once enrolled, Arc rejects Linear import and reset, including dry runs and while sync is paused or joining. Use ordinary Arc edits and deletes instead. Real-data enrollment is not enabled yet.
+
+### Full-tracker backup and enrollment (planned)
+
+Full-tracker enrollment for real data is not available in the app or CLI. The Development UI, create-only preview, and signed verification harness must not be pointed at a real tracker. Once real-data enrollment is released:
+
+1. Choose one source Mac. Finish any Linear import or reset there and verify the tracker, including attachments and embedded images.
+2. Quit Arc and stop CLI, MCP, and other writers. Take a SQLite backup of the chosen source database (for example, with SQLite's `.backup` command) and copy its sibling `attachments` directory while writes are stopped. Keep them together outside the live directory and verify the backup before enrolling. Don't copy just the live `.sqlite` file: committed transactions can still be in its WAL. Window layout and unsubmitted drafts are local app preferences, not part of the database or the sync backup.
+3. Seed a new tracker from that one source. The seed takes a consistent snapshot; later edits queue separately. If the seed is interrupted, resume the same database and cloud scope instead of starting over. Restore missing attachment bytes to their original path, then resume. Keep the backup and don't delete cloud data or reset enrollment to clear a failure.
+4. Wait for confirmed seed completion. On a second Mac signed into the same iCloud account, join from a fresh database, not a preview database, an independently populated tracker, or another Linear import. Keep each Mac's local layout and unsubmitted drafts; verify the synced records and open files online to check availability.
+
+If a rollout must be rolled back, first preserve work made since the backup. Restore a copy of the pre-enrollment backup rather than opening the newer database with an older Arc build.
+
+### Synced files and offline use
+
+Arc saves new files locally before syncing them. You can open them while offline, and staged files survive a restart. File names, sizes and embedded-image references can appear on another Mac before the bytes are available. Opening a file or viewing an embedded image downloads and verifies the bytes when online. A previously downloaded copy may still work offline; if there is no usable copy, Arc shows the name and that it is unavailable. Retry after reconnecting. If the source file is missing before upload, restore it in the original store's `attachments` folder so sync can retry. Arc does not download from the recorded Linear provenance URL.
+
+Managed attachment references use the same ID on both Macs. Arc upgrades legacy Markdown destinations it can safely match to an attachment on that ticket. Unmatched local-file links and images are unavailable in enrolled trackers. Removing an attachment removes its synced record, not its bytes immediately: CloudKit retains unreferenced immutable assets. Shared import files, local cache copies, and files retained to finish an in-progress seed may also remain on disk. The signed two-Mac test verified opening a synced file and rendering a synced Markdown image.
 
 ## License
 

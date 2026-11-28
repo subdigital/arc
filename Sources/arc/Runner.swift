@@ -9,6 +9,8 @@ struct GlobalOptions: ParsableArguments {
 }
 
 enum CLI {
+    static let ticketReferenceHelp = "Case-insensitive reference: ARC-12, FIC-7, TEMP-1 (also after promotion), or 12 (ARC-12). Disambiguate TEMP with local:TEMP-1 or linear:TEMP-1."
+
     /// Opens the store, runs `body`, prints the result, and maps failures to exit status 1.
     static func execute<T: Encodable & Sendable>(
         _ options: GlobalOptions,

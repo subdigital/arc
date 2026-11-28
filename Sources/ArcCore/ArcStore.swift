@@ -111,10 +111,13 @@ public final class ArcStore: Sendable {
 
     /// Deletes the project, its tickets and their comments.
     public func deleteProject(id: String) async throws {
-        try await write { db in
+        let attachments = try await write { db in
             _ = try Self.requireProject(db, id: id)
+            let attachments = try Attachment.fetchAll(db, sql: "SELECT attachment.* FROM attachment JOIN ticket ON ticket.id = attachment.ticket_id WHERE project_id = ?", arguments: [id])
             try db.execute(sql: "DELETE FROM project WHERE id = ?", arguments: [id])
+            return attachments
         }
+        try await removeLocalAttachmentFiles(attachments)
     }
 
     static func requireProject(_ db: Database, id: String) throws -> Project {

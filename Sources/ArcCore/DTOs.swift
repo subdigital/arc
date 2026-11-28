@@ -48,6 +48,7 @@ public struct ProjectRefDTO: Codable, Sendable, Equatable {
 }
 
 public struct TicketRefDTO: Codable, Sendable, Equatable {
+    /// Current display key; TEMP-n becomes ARC-n on promotion. Never echoes a retained alias.
     public var identifier: String
     public var title: String
     public var status: String
@@ -154,6 +155,7 @@ public struct ChildProgressDTO: Codable, Sendable, Equatable {
 /// `comments`, `relations` and `attachments`
 /// entirely; `show` and writes include them.
 public struct TicketDTO: Codable, Sendable, Equatable {
+    /// Current display key; TEMP-n becomes ARC-n on promotion. Never echoes a retained alias.
     public var identifier: String
     public var title: String
     public var description: String?
@@ -267,6 +269,7 @@ public struct TicketDTO: Codable, Sendable, Equatable {
 }
 
 public struct ParentProgressDTO: Codable, Sendable, Equatable {
+    /// Current display key; TEMP-n becomes ARC-n on promotion. Never echoes a retained alias.
     public var identifier: String
     public var title: String
     public var status: String

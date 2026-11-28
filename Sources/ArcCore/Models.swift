@@ -108,7 +108,7 @@ public struct Ticket: Codable, FetchableRecord, PersistableRecord, Sendable, Has
     public static let databaseDateEncodingStrategy = DatabaseDateEncodingStrategy.timeIntervalSince1970
 
     public var id: String
-    /// Key prefix: `ARC` for tickets created here, the source's key (e.g. `FIC`) for imported ones.
+    /// Key prefix: `ARC` for numbered Arc tickets, `TEMP` before promotion, or an imported source prefix.
     public var prefix: String
     public var number: Int
     public var projectId: String
@@ -230,5 +230,21 @@ public struct Attachment: Codable, FetchableRecord, PersistableRecord, Sendable,
     public var externalId: String?
     public var createdAt: Date
 
+    package var filename: String? = nil
+    package var assetDigest: String? = nil
+
     public var isImage: Bool { (mimeType ?? "").hasPrefix("image/") }
+
+    public var referenceURL: URL? {
+        guard kind == .file, UUID(uuidString: id) != nil else { return nil }
+        return URL(string: "arc://attachment/\(id)")
+    }
+
+    public static func referenceID(from url: URL) -> String? {
+        guard url.scheme == "arc", url.host == "attachment", url.user == nil, url.password == nil,
+              url.port == nil, url.query == nil, url.fragment == nil else { return nil }
+        let id = String(url.path.dropFirst())
+        guard UUID(uuidString: id) != nil, url.path == "/\(id)" else { return nil }
+        return id
+    }
 }

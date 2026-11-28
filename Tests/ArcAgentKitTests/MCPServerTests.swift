@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import ArcCore
 
 /// Drives `arc mcp` over real pipes, one JSON-RPC message per line.
 final class MCPSession: @unchecked Sendable {
@@ -133,6 +134,63 @@ final class MCPSession: @unchecked Sendable {
         #expect(shownTicket["title"] as? String == "Add OAuth")
         let comments = try #require(shownTicket["comments"] as? [[String: Any]])
         #expect(comments.map { $0["authorName"] as? String } == ["Engineer", nil])
+    }
+
+    @Test func localTempReferencesAreAcceptedBeforeAndAfterPromotion() async throws {
+        let db = temporaryDatabasePath()
+        let store = try await ticketReferenceFixture(path: db)
+        let session = try MCPSession(db: db)
+        defer { session.close() }
+        _ = try session.initialize()
+
+        func ticket(_ tool: String, _ arguments: [String: String]) throws -> TicketDTO {
+            let response = try session.callTool(tool, arguments)
+            #expect(!response.isError)
+            return try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(response.text.utf8))
+        }
+
+        #expect(try ticket("get_ticket", ["ticket": "1"]).identifier == "ARC-1")
+        #expect(try ticket("get_ticket", ["ticket": "fic-7"]).identifier == "FIC-7")
+        #expect(try ticket("create_ticket", ["title": "Offline", "project": "Website"]).identifier == "TEMP-1")
+        #expect(try ticket("create_ticket", ["title": "Child", "parent": "temp-1"]).parent?.identifier == "TEMP-1")
+        #expect(try ticket("get_ticket", ["ticket": "temp-1"]).identifier == "TEMP-1")
+
+        let temporary = try await store.resolveTicket("temp-1")
+        try await store.promoteTicket(id: temporary.id, toArcNumber: 42)
+        #expect(try ticket("get_ticket", ["ticket": "temp-1"]).identifier == "ARC-42")
+        let updated = try ticket("update_ticket", ["ticket": "temp-2", "parent": "temp-1", "title": "Edited child"])
+        #expect(updated.title == "Edited child")
+        #expect(updated.parent?.identifier == "ARC-42")
+        let listed = try session.callTool("list_tickets", ["parent": "temp-1"])
+        #expect(!listed.isError)
+        let children = try ArcJSON.makeDecoder().decode([TicketDTO].self, from: Data(listed.text.utf8))
+        #expect(children.map(\.identifier) == ["TEMP-2"])
+        #expect(children.first?.parent?.identifier == "ARC-42")
+    }
+
+    @Test func qualifiedTempToolsDoNotRetargetAmbiguousOrDeletedLocalAliases() async throws {
+        let db = temporaryDatabasePath()
+        let (store, local, imported) = try await collidingTempReferences(path: db)
+        let session = try MCPSession(db: db)
+        defer { session.close() }
+        _ = try session.initialize()
+        func get(_ reference: String) throws -> TicketDTO {
+            let response = try session.callTool("get_ticket", ["ticket": reference])
+            #expect(!response.isError)
+            return try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(response.text.utf8))
+        }
+        #expect(try get("lOcAl:tEmP-1").title == "Local")
+        #expect(try get("LiNeAr:tEmP-1").title == "Linear")
+        let refused = try session.callTool("update_ticket", ["ticket": "temp-1", "title": "Must not write"])
+        #expect(refused.isError && refused.text.contains("local:TEMP-1 or linear:TEMP-1"))
+        #expect(try await store.ticket(id: local.id).title == "Local")
+        #expect(try await store.ticket(id: imported).title == "Linear")
+        let qualified = try session.callTool("update_ticket", ["ticket": "linear:temp-1", "title": "Only imported"])
+        #expect(!qualified.isError)
+        try await store.deleteTicket(id: local.id)
+        #expect(try session.callTool("get_ticket", ["ticket": "temp-1"]).isError)
+        #expect(try session.callTool("get_ticket", ["ticket": "local:temp-1"]).isError)
+        #expect(try get("linear:temp-1").title == "Only imported")
     }
 
     @Test func toolErrorsAreMarkedAsErrors() throws {

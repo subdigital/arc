@@ -83,10 +83,10 @@ extension ArcStore {
         try await read { db in try Self.requireTicket(db, id: id) }
     }
 
-    /// Resolves `ARC-12`, `arc-12`, `FIC-7` or `12` (meaning `ARC-12`).
+    /// Resolves a case-insensitive ticket key or a bare ARC number, including retained local TEMP aliases.
     public func resolveTicket(_ reference: String) async throws -> Ticket {
-        let key = try Reference.ticketKey(reference)
-        return try await read { db in try Self.requireTicket(db, key: key) }
+        let lookup = try Reference.ticketLookup(reference)
+        return try await read { db in try Self.requireTicket(db, lookup: lookup) }
     }
 
     static func requireTicket(_ db: Database, id: String) throws -> Ticket {
@@ -96,13 +96,33 @@ extension ArcStore {
         return ticket
     }
 
-    static func requireTicket(_ db: Database, key: TicketKey) throws -> Ticket {
-        guard let ticket = try Ticket.fetchOne(
-            db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?", arguments: [key.prefix, key.number]
-        ) else {
-            throw ArcError.notFound("Ticket \(key.identifier) not found.")
+    static func requireTicket(_ db: Database, lookup: Reference.TicketLookup) throws -> Ticket {
+        guard let ticket = try ticket(db, lookup: lookup) else {
+            throw ArcError.notFound("Ticket \(lookup.identifier) not found.")
         }
         return ticket
+    }
+
+    static func ticket(_ db: Database, lookup: Reference.TicketLookup) throws -> Ticket? {
+        let key = lookup.key
+        guard key.prefix == TicketTempAlias.prefix else {
+            return try Ticket.fetchOne(db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?",
+                                       arguments: [key.prefix, key.number])
+        }
+        let aliasID = try TicketTempAlias.ticketID(db, number: key.number)
+        if lookup.namespace == .local {
+            return try aliasID.flatMap { try Ticket.fetchOne(db, key: $0) }
+        }
+        let imported = try Ticket.fetchOne(db, sql: """
+            SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ? AND external_id IS NOT NULL
+            """, arguments: [key.number])
+        if lookup.namespace == .linear { return imported }
+        if let aliasID, let imported, aliasID != imported.id {
+            throw ArcError.conflict("Ticket reference \(key.identifier) matches both a local alias and an imported key. Use local:\(key.identifier) or linear:\(key.identifier).")
+        }
+        if let aliasID { return try Ticket.fetchOne(db, key: aliasID) }
+        return try imported ?? Ticket.fetchOne(db, sql: "SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ?",
+                                               arguments: [key.number])
     }
 
     // MARK: - Create
@@ -122,11 +142,17 @@ extension ArcStore {
             guard let projectId else { throw ArcError.invalidArgument("A project is required (or a parent ticket to take it from).") }
             _ = try Self.requireProject(db, id: projectId)
 
-            let number = try Self.allocateNumber(db)
+            let ticketID = UUID().uuidString
+            let key: TicketKey
+            if try ArcDatabase.syncTrackerID(db) != nil {
+                key = try TicketTempAlias.allocate(db, ticketID: ticketID)
+            } else {
+                key = TicketKey(prefix: Reference.identifierPrefix, number: try Self.allocateNumber(db))
+            }
             var ticket = Ticket(
-                id: UUID().uuidString,
-                prefix: Reference.identifierPrefix,
-                number: number,
+                id: ticketID,
+                prefix: key.prefix,
+                number: key.number,
                 projectId: projectId,
                 parentId: new.parentId,
                 title: title,
@@ -158,6 +184,13 @@ extension ArcStore {
 
     private static func allocateNumber(_ db: Database) throws -> Int {
         let current = try Int.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'next_ticket_number'") ?? 1
+        if current == Int.max {
+            guard try ArcDatabase.arcTicketNumberHighWater(db) < current else {
+                throw ArcError.conflict("No ARC ticket numbers remain.")
+            }
+            // Inserting the last ARC ticket in this transaction marks the number as used.
+            return current
+        }
         try db.execute(
             sql: "UPDATE meta SET value = ? WHERE key = 'next_ticket_number'",
             arguments: [String(current + 1)]
@@ -248,11 +281,13 @@ extension ArcStore {
 
     /// Deletes a ticket and its comments. Its children are kept and become top-level tickets.
     public func deleteTicket(id: String) async throws {
-        try await write { db in
+        let attachments = try await write { db in
             _ = try Self.requireTicket(db, id: id)
+            let attachments = try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE ticket_id = ?", arguments: [id])
             try db.execute(sql: "DELETE FROM ticket WHERE id = ?", arguments: [id])
+            return attachments
         }
-        removeAttachmentFiles(ticketId: id)
+        try await removeLocalAttachmentFiles(attachments)
     }
 
     // MARK: - Hierarchy rules

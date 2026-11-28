@@ -396,23 +396,33 @@ private struct ImageThumb: View {
 
     var body: some View {
         let url = app.store.fileURL(for: attachment)
-        Group {
-            if let url, let image = NSImage(contentsOf: url) {
-                Image(nsImage: image).resizable().scaledToFill()
-            } else {
-                Image(systemName: "photo").foregroundStyle(Theme.textTertiary)
+        Button {
+            Task { await app.openAttachment(attachment.id) }
+        } label: {
+            Group {
+                if let url, let image = NSImage(contentsOf: url) {
+                    Image(nsImage: image).resizable().scaledToFill()
+                } else {
+                    VStack(spacing: 4) {
+                        Image(systemName: "photo")
+                        Text(attachment.title).lineLimit(1)
+                        Text(attachment.assetDigest == nil ? "Unavailable" : "Open to download")
+                    }
+                    .font(Theme.metaFont)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(6)
+                }
             }
+            .frame(width: 140, height: 100)
+            .background(Theme.bgSidebar)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .frame(width: 140, height: 100)
-        .background(Theme.bgSidebar)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border, lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { if let url { NSWorkspace.shared.open(url) } }
+        .buttonStyle(.plain)
         .contextMenu { AttachmentMenu(attachment: attachment) }
         .help(attachment.title)
         .accessibilityLabel("Image attachment \(attachment.title)")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -429,31 +439,35 @@ private struct AttachmentRow: View {
 
     private var subtitle: String {
         if attachment.kind == .link { return URL(string: attachment.url ?? "")?.host ?? attachment.url ?? "" }
+        if app.store.fileURL(for: attachment) == nil {
+            return attachment.assetDigest == nil ? "Unavailable" : "Open to download"
+        }
         return attachment.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? ""
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Theme.textSecondary).frame(width: 16)
-            Text(attachment.title).font(Theme.rowFont).foregroundStyle(Theme.textPrimary).lineLimit(1)
-            Text(subtitle).font(Theme.metaFont).foregroundStyle(Theme.textTertiary).lineLimit(1)
-            Spacer()
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Theme.textSecondary).frame(width: 16)
+                Text(attachment.title).font(Theme.rowFont).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(subtitle).font(Theme.metaFont).foregroundStyle(Theme.textTertiary).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: Theme.rowHeight)
+            .background(hovering ? Theme.bgHover : .clear)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .frame(height: Theme.rowHeight)
-        .background(hovering ? Theme.bgHover : .clear)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .onTapGesture { open() }
         .contextMenu { AttachmentMenu(attachment: attachment) }
-        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(attachment.kind == .link ? "Link" : "File") \(attachment.title)")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(subtitle)
     }
 
     private func open() {
-        if let file = app.store.fileURL(for: attachment) {
-            NSWorkspace.shared.open(file)
+        if attachment.kind == .file {
+            Task { await app.openAttachment(attachment.id) }
         } else if let string = attachment.url, let url = URL(string: string) {
             NSWorkspace.shared.open(url)
         }
@@ -465,9 +479,11 @@ private struct AttachmentMenu: View {
     let attachment: Attachment
 
     var body: some View {
-        if let file = app.store.fileURL(for: attachment) {
-            Button("Open") { NSWorkspace.shared.open(file) }
-            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        if attachment.kind == .file {
+            Button("Open") { Task { await app.openAttachment(attachment.id) } }
+            if let file = app.store.fileURL(for: attachment) {
+                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
         } else if let string = attachment.url, let url = URL(string: string) {
             Button("Open Link") { NSWorkspace.shared.open(url) }
             Button("Copy Link") { app.copyToPasteboard(string) }

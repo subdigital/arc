@@ -117,7 +117,7 @@ public enum ArcTools {
     private static let priorityNames = TicketPriority.allCases.map(\.name)
     private static let waitingOnNames = WaitingOn.allCases.map(\.rawValue)
     private static let waitingOnHelp = "Who the ticket is waiting on. Set it to user when you need the human (a question only they can answer, a review, a blocker only they can clear) and nothing else on the ticket is actionable. It clears by itself when the user comments or the ticket is closed."
-    private static let ticketHelp = "ticket identifier such as ARC-12 or FIC-123 (case-insensitive; a bare number like 12 means ARC-12)"
+    private static let ticketHelp = "ticket reference such as ARC-12, FIC-123, or local TEMP-1 (case-insensitive; TEMP aliases still work here after promotion; 12 means ARC-12)"
 
     // MARK: - Tools
 
@@ -162,7 +162,7 @@ public enum ArcTools {
             "label": stringOrList("Only tickets with any of these labels (names, case-insensitive).", values: nil),
             "milestone": string("Only tickets in this milestone (name); needs project."),
             "waiting_on": string("Only tickets waiting on the user.", enum: waitingOnNames),
-            "query": string("Case-insensitive text matched against title, description and identifier."),
+            "query": string("Case-insensitive search of title, description and identifier; an exact TEMP reference looks up the local ticket."),
             "include_closed": .object(["type": "boolean", "description": "Include done and canceled tickets. Default false."]),
             "limit": .object(["type": "integer", "minimum": 0, "description": "Return at most this many tickets."]),
         ]),
@@ -183,7 +183,7 @@ public enum ArcTools {
     static let createTicket = ArcTool(
         name: "create_ticket",
         description: """
-            Create a ticket and return it (including its new ARC-n identifier). \
+            Create a ticket and return its current identifier (ARC-n, or local TEMP-n in a sync-enrolled database). \
             Any ticket may have a parent ticket (to any depth, in any project). A project is required unless parent is given, \
             in which case the new ticket defaults to the parent's project. Descriptions are GitHub Flavored Markdown.
             """,

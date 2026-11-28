@@ -5,12 +5,20 @@ import UniformTypeIdentifiers
 extension ArcStore {
     /// Attached files live in a folder next to the database, one subfolder per ticket.
     public var attachmentsDirectory: URL {
-        URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("attachments", isDirectory: true)
+        Self.attachmentsDirectory(for: path)
+    }
+
+    static func attachmentsDirectory(for path: String) -> URL {
+        URL(fileURLWithPath: path).deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent("attachments", isDirectory: true)
     }
 
     public func fileURL(for attachment: Attachment) -> URL? {
-        guard let path = attachment.path else { return nil }
-        return attachmentsDirectory.appendingPathComponent(path)
+        guard attachment.kind == .file else { return nil }
+        for path in [attachment.path, attachment.cachedPath].compactMap({ $0 }) {
+            if let url = AttachmentFiles.regularFile(path, in: attachmentsDirectory) { return url }
+        }
+        return nil
     }
 
     public func attachments(ticketId: String) async throws -> [Attachment] {
@@ -49,25 +57,31 @@ extension ArcStore {
 
     @discardableResult
     public func addFile(ticketId: String, data: Data, filename: String, title: String? = nil, sourceURL: String? = nil) async throws -> Attachment {
-        _ = try await ticket(id: ticketId)
         let safeName = Self.safeFilename(filename)
         let id = UUID().uuidString
-        let relative = "\(ticketId)/\(id.prefix(8))-\(safeName)"
-        let destination = attachmentsDirectory.appendingPathComponent(relative)
-        do {
-            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: destination, options: .atomic)
-        } catch {
-            throw ArcError.invalidArgument("Could not store the file: \(error.localizedDescription)")
-        }
+        let relative = "\(ticketId)/\(id)-\(safeName)"
         let mime = UTType(filenameExtension: (safeName as NSString).pathExtension)?.preferredMIMEType
         let timestamp = now()
+        let directory = attachmentsDirectory
         let attachment = Attachment(
             id: id, ticketId: ticketId, kind: .file, title: title ?? filename, url: sourceURL,
-            path: relative, mimeType: mime, size: data.count, externalId: nil, createdAt: timestamp
+            path: relative, mimeType: mime, size: data.count, externalId: nil, createdAt: timestamp, filename: safeName
         )
-        try await write { db in try attachment.insert(db) }
-        return attachment
+        do {
+            return try await write { db in
+                _ = try Self.requireTicket(db, id: ticketId)
+                do {
+                    try AttachmentFiles.store(data, at: relative, in: directory)
+                } catch {
+                    throw ArcError.invalidArgument("Could not store the file: \(error.localizedDescription)")
+                }
+                try attachment.insert(db)
+                return attachment
+            }
+        } catch {
+            if let file = AttachmentFiles.regularFile(relative, in: directory) { try? FileManager.default.removeItem(at: file) }
+            throw error
+        }
     }
 
     public func removeAttachment(id: String) async throws {
@@ -76,17 +90,32 @@ extension ArcStore {
             try db.execute(sql: "DELETE FROM attachment WHERE id = ?", arguments: [id])
             return found
         }
-        if let removed, let url = fileURL(for: removed) { try? FileManager.default.removeItem(at: url) }
+        if let removed { try await removeLocalAttachmentFiles([removed]) }
     }
 
-    func removeAttachmentFiles(ticketId: String) {
-        try? FileManager.default.removeItem(at: attachmentsDirectory.appendingPathComponent(ticketId, isDirectory: true))
+    func removeLocalAttachmentFiles(_ attachments: [Attachment]) async throws {
+        guard !attachments.isEmpty else { return }
+        let directory = attachmentsDirectory
+        try await write { db in
+            for attachment in attachments where attachment.kind == .file {
+                let paths = [attachment.ownedPath, attachment.cachedPath].compactMap { $0 }
+                for path in paths {
+                    // An attachment removed after the snapshot still needs its bytes for the seed.
+                    guard try Bool.fetchOne(db, sql: """
+                        SELECT EXISTS (SELECT 1 FROM attachment WHERE path = ? OR id = ?)
+                            OR EXISTS (SELECT 1 FROM tracker_sync_seed_snapshot WHERE source_path = ?)
+                        """, arguments: [path, attachment.id, path]) == false,
+                          let file = AttachmentFiles.regularFile(path, in: directory) else { continue }
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
+        }
     }
 
     static func safeFilename(_ name: String) -> String {
         let base = (name as NSString).lastPathComponent
         let cleaned = base.map { $0.isLetter || $0.isNumber || ".-_ ()".contains($0) ? $0 : "_" }
         let result = String(cleaned).trimmingCharacters(in: .whitespaces)
-        return result.isEmpty ? "file" : result
+        return ["", ".", ".."].contains(result) ? "file" : result
     }
 }

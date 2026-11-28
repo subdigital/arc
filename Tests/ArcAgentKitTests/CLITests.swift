@@ -1,4 +1,4 @@
-import ArcCore
+@testable import ArcCore
 import Foundation
 import Testing
 
@@ -207,6 +207,50 @@ import Testing
         let missing = try runArc(["show", "fic-7", "--json"], db: db)
         #expect(missing.status == 1)
         #expect((try missing.json()["error"] as? [String: Any])?["message"] as? String == "Ticket FIC-7 not found.")
+    }
+
+    @Test func localTempReferencesAreAcceptedBeforeAndAfterPromotion() async throws {
+        let db = temporaryDatabasePath()
+        let store = try await ticketReferenceFixture(path: db)
+        #expect(try runArc(["show", "--help"], db: db).stdout.contains("TEMP-1"))
+        #expect(try runArc(["show", "1", "--json"], db: db).json()["identifier"] as? String == "ARC-1")
+        #expect(try runArc(["show", "fic-7", "--json"], db: db).json()["identifier"] as? String == "FIC-7")
+
+        let created = try runArc(["create", "--title", "Offline", "--project", "Website", "--json"], db: db).json()
+        #expect(created["identifier"] as? String == "TEMP-1")
+        #expect(created["id"] == nil)
+        let child = try runArc(["create", "--title", "Child", "--parent", "temp-1", "--json"], db: db).json()
+        #expect((child["parent"] as? [String: Any])?["identifier"] as? String == "TEMP-1")
+        #expect(try runArc(["show", "temp-1", "--json"], db: db).json()["identifier"] as? String == "TEMP-1")
+
+        let temporary = try await store.resolveTicket("temp-1")
+        try await store.promoteTicket(id: temporary.id, toArcNumber: 42)
+        let updated = try runArc(["update", "temp-1", "--status", "in_progress", "--json"], db: db).json()
+        #expect(updated["identifier"] as? String == "ARC-42")
+        #expect(updated["status"] as? String == "in_progress")
+        #expect(try runArc(["list", "--query", "temp-1", "--json"], db: db).jsonArray().map { $0["identifier"] as? String } == ["ARC-42"])
+        let children = try runArc(["list", "--parent", "temp-1", "--json"], db: db).jsonArray()
+        #expect(children.map { $0["identifier"] as? String } == ["TEMP-2"])
+        #expect((children.first?["parent"] as? [String: Any])?["identifier"] as? String == "ARC-42")
+    }
+
+    @Test func qualifiedTempLookupsAndMutationsCannotRetargetAnAmbiguousAlias() async throws {
+        let db = temporaryDatabasePath()
+        let (store, local, imported) = try await collidingTempReferences(path: db)
+        #expect(try runArc(["show", "lOcAl:tEmP-1", "--json"], db: db).json()["title"] as? String == "Local")
+        #expect(try runArc(["show", "LiNeAr:tEmP-1", "--json"], db: db).json()["title"] as? String == "Linear")
+        let refused = try runArc(["update", "temp-1", "--title", "Must not write", "--json"], db: db)
+        #expect(refused.status == 1)
+        let error = try #require(refused.json()["error"] as? [String: Any])
+        #expect(error["code"] as? String == "conflict")
+        #expect((error["message"] as? String)?.contains("local:TEMP-1 or linear:TEMP-1") == true)
+        #expect(try await store.ticket(id: local.id).title == "Local")
+        #expect(try await store.ticket(id: imported).title == "Linear")
+        #expect(try runArc(["update", "linear:temp-1", "--title", "Only imported", "--json"], db: db).status == 0)
+        try await store.deleteTicket(id: local.id)
+        #expect(try runArc(["show", "temp-1", "--json"], db: db).status == 1)
+        #expect(try runArc(["show", "local:temp-1", "--json"], db: db).status == 1)
+        #expect(try runArc(["show", "linear:temp-1", "--json"], db: db).json()["title"] as? String == "Only imported")
     }
 
     @Test func descriptionFromStdin() throws {

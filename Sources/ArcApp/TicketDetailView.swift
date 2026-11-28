@@ -179,9 +179,11 @@ struct TicketDetailView: View {
         } else {
             MarkdownView(
                 detail.ticket.description,
-                knownTickets: app.knownTicketIdentifiers,
+                tickets: app.markdownTickets,
                 style: Theme.markdownStyle,
                 highlighter: HighlightSwiftHighlighter.shared,
+                resolveImage: app.markdownAttachmentResolver,
+                imageRevision: detail.attachments.hashValue,
                 onSourceChange: { updated in
                     Task { await app.perform { try await app.store.updateTicket(id: ticketID, TicketPatch(description: updated)) } }
                 }
@@ -199,7 +201,7 @@ struct TicketDetailView: View {
 
     private func pasteImagesInline(_ images: [PastedImage]) async -> [String] {
         await attachPastedImages(images).compactMap { attachment in
-            guard let url = app.store.fileURL(for: attachment) else { return nil }
+            guard let url = attachment.referenceURL else { return nil }
             return "![\(markdownAltText(attachment.title))](\(url.absoluteString))"
         }
     }
@@ -303,15 +305,16 @@ struct TicketDetailView: View {
     // MARK: Comments
 
     private func commentsSection(_ detail: TicketDetail) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let imageRevision = detail.attachments.hashValue
+        return VStack(alignment: .leading, spacing: 12) {
             Text("Comments").font(Theme.headerFont).foregroundStyle(Theme.textPrimary)
             ForEach(threads(detail.comments), id: \.root.id) { thread in
                 VStack(alignment: .leading, spacing: 8) {
-                    CommentView(comment: thread.root) { replyingTo = thread.root.id; replyDraft = "" }
+                    CommentView(comment: thread.root, imageRevision: imageRevision) { replyingTo = thread.root.id; replyDraft = "" }
                     if !thread.replies.isEmpty || replyingTo == thread.root.id {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(thread.replies) { reply in
-                                CommentView(comment: reply) { replyingTo = thread.root.id; replyDraft = "" }
+                                CommentView(comment: reply, imageRevision: imageRevision) { replyingTo = thread.root.id; replyDraft = "" }
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 if replyingTo == thread.root.id {
@@ -439,6 +442,7 @@ private struct SubtaskRow: View {
 private struct CommentView: View {
     @Environment(AppModel.self) private var app
     let comment: Comment
+    let imageRevision: Int
     var onReply: () -> Void
 
     var body: some View {
@@ -466,9 +470,11 @@ private struct CommentView: View {
             }
             MarkdownView(
                 comment.body,
-                knownTickets: app.knownTicketIdentifiers,
+                tickets: app.markdownTickets,
                 style: Theme.markdownStyle,
                 highlighter: HighlightSwiftHighlighter.shared,
+                resolveImage: app.markdownAttachmentResolver,
+                imageRevision: imageRevision,
                 onSourceChange: { updated in
                     Task { await app.perform { try await app.store.updateComment(id: comment.id, body: updated) } }
                 }
