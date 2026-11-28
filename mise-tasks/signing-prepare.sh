@@ -5,8 +5,9 @@ set -euo pipefail
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/signing.sh
 
+arc_require_cloudkit_config
 profile="$ARC_RELEASE_PROVISIONING_PROFILE"
-profile_name="${ARC_RELEASE_PROFILE_NAME:-Arc Developer ID}"
+profile_name="${ARC_RELEASE_PROFILE_NAME:-}"
 mkdir -p "$(dirname "$profile")"
 
 if [[ -f "$profile" ]] && arc_validate_profile "$profile" Production release >/dev/null 2>&1; then
@@ -32,7 +33,7 @@ tmp_list="$(mktemp -t arc-profiles)"
 tmp_profile="$(mktemp -t arc-profile).provisionprofile"
 trap 'rm -f "$tmp_list" "$tmp_profile"' EXIT
 
-if command -v asc >/dev/null 2>&1 && \
+if [[ -n "$profile_name" ]] && command -v asc >/dev/null 2>&1 && \
     asc profiles list --profile-type MAC_APP_DIRECT --profile-state ACTIVE --paginate --output json > "$tmp_list"; then
     while IFS= read -r profile_id; do
         [[ -n "$profile_id" ]] || continue
@@ -48,10 +49,10 @@ fi
 cat >&2 <<EOF
 No valid Developer ID provisioning profile was found.
 
-Expected an installed matching profile or an active ASC MAC_APP_DIRECT profile named:
-  $profile_name
+Install a matching profile, place it at $profile, or set ARC_RELEASE_PROFILE_NAME
+for automatic download of a matching active ASC MAC_APP_DIRECT profile.
 
-The profile must belong to team C2K3864N2N, use com.ficklebits.arc, include
-iCloud.com.ficklebits.arc, and permit the Production CloudKit environment.
+The profile must belong to team $ARC_TEAM_ID, use $ARC_BUNDLE_ID, include
+$ARC_CONTAINER_ID, and permit the Production CloudKit environment.
 EOF
 exit 1

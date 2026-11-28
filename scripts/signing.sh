@@ -1,8 +1,12 @@
 #!/bin/sh
 
-ARC_TEAM_ID="C2K3864N2N"
-ARC_BUNDLE_ID="com.ficklebits.arc"
-ARC_CONTAINER_ID="iCloud.com.ficklebits.arc"
+# Entry points source this after changing to the repository root.
+if [ -f .local/signing.env ]; then
+    . ./.local/signing.env
+fi
+
+ARC_NOTARY_KEYCHAIN_PROFILE="${ARC_NOTARY_KEYCHAIN_PROFILE:-ARC_NOTARY}"
+ARC_RELEASE_PROVISIONING_PROFILE="${ARC_RELEASE_PROVISIONING_PROFILE:-.local/signing/ArcDeveloperID.provisionprofile}"
 
 ARC_SECURITY_TOOL="${ARC_SECURITY_TOOL:-security}"
 ARC_PLISTBUDDY_TOOL="${ARC_PLISTBUDDY_TOOL:-/usr/libexec/PlistBuddy}"
@@ -131,6 +135,32 @@ arc_validate_profile() (
     fi
 )
 
+arc_require_cloudkit_config() {
+    : "${ARC_TEAM_ID:?Set ARC_TEAM_ID in .local/signing.env or the environment.}"
+    : "${ARC_BUNDLE_ID:?Set ARC_BUNDLE_ID in .local/signing.env or the environment.}"
+    : "${ARC_CONTAINER_ID:?Set ARC_CONTAINER_ID in .local/signing.env or the environment.}"
+}
+
+arc_configure_development_signing() {
+    case "${ARC_DEVELOPMENT_SIGNING:-adhoc}" in
+        adhoc)
+            ARC_DEV_SIGN_MODE=adhoc
+            ARC_DEV_IDENTITY=-
+            ARC_DEV_PROFILE=
+            ;;
+        cloudkit)
+            ARC_DEV_SIGN_MODE=development
+            ARC_DEV_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
+            arc_require_cloudkit_config
+            ARC_DEV_PROFILE="$(arc_resolve_development_profile)" || return 1
+            ;;
+        *)
+            echo 'ARC_DEVELOPMENT_SIGNING must be adhoc or cloudkit.' >&2
+            return 1
+            ;;
+    esac
+}
+
 arc_resolve_development_profile() {
     if [ -n "${ARC_DEVELOPMENT_PROVISIONING_PROFILE:-}" ]; then
         if arc_validate_profile "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" Development development >/dev/null 2>&1; then
@@ -172,40 +202,70 @@ EOF
     return 1
 }
 
-arc_assemble_app() {
+arc_assemble_app() (
     bin="$1"
     app="$2"
 
-    rm -rf "$app"
-    mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
-    cp "$bin/ArcApp" "$app/Contents/MacOS/ArcApp"
-    cp "$bin/arc" "$app/Contents/Helpers/arc"
-    cp Resources/Info.plist "$app/Contents/Info.plist"
-    cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+    rm -rf "$app" || return 1
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" || return 1
+    cp "$bin/ArcApp" "$app/Contents/MacOS/ArcApp" || return 1
+    cp "$bin/arc" "$app/Contents/Helpers/arc" || return 1
+    cp Resources/Info.plist "$app/Contents/Info.plist" || return 1
+    cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns" || return 1
     for bundle in "$bin"/*.bundle; do
-        [ -e "$bundle" ] && cp -R "$bundle" "$app/Contents/Resources/"
+        if [ -e "$bundle" ]; then
+            cp -R "$bundle" "$app/Contents/Resources/" || return 1
+        fi
     done
-}
+)
 
-arc_sign_app() {
+arc_write_cloudkit_entitlements() (
+    entitlements="$1"
+    environment="$2"
+    "$ARC_PLUTIL_TOOL" -create xml1 "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.application-identifier' -string "$ARC_TEAM_ID.$ARC_BUNDLE_ID" "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.team-identifier' -string "$ARC_TEAM_ID" "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-environment' -string "$environment" "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-identifiers' -array "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-identifiers.0' -string "$ARC_CONTAINER_ID" "$entitlements" &&
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-services' -json '["CloudKit"]' "$entitlements" || return 1
+    if [ "$environment" = Development ]; then
+        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.security\.get-task-allow' -bool true "$entitlements" || return 1
+    fi
+)
+
+arc_sign_app() (
     app="$1"
     identity="$2"
     profile="$3"
-    entitlements="$4"
-    mode="$5"
+    mode="$4"
 
-    arc_require_file "$profile"
-    arc_require_file "$entitlements"
-    cp "$profile" "$app/Contents/embedded.provisionprofile"
+    case "$mode" in
+        adhoc) set -- --timestamp=none ;;
+        development) environment=Development; set -- --timestamp=none ;;
+        release) environment=Production; set -- --options runtime --timestamp ;;
+        *) echo "Unknown signing mode: $mode" >&2; return 1 ;;
+    esac
 
-    if [ "$mode" = "release" ]; then
-        codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/Helpers/arc"
-        codesign --force --options runtime --timestamp --sign "$identity" --entitlements "$entitlements" "$app"
-    else
-        codesign --force --timestamp=none --sign "$identity" "$app/Contents/Helpers/arc"
-        codesign --force --timestamp=none --sign "$identity" --entitlements "$entitlements" "$app"
+    if [ -n "${ARC_BUNDLE_ID:-}" ]; then
+        "$ARC_PLUTIL_TOOL" -replace CFBundleIdentifier -string "$ARC_BUNDLE_ID" "$app/Contents/Info.plist" || return 1
+    fi
+    app_entitlements=
+    if [ "$mode" != adhoc ]; then
+        arc_require_cloudkit_config
+        arc_require_file "$profile" || return 1
+        cp "$profile" "$app/Contents/embedded.provisionprofile" || return 1
+        "$ARC_PLUTIL_TOOL" -insert ArcCloudKitContainerIdentifier -string "$ARC_CONTAINER_ID" "$app/Contents/Info.plist" || return 1
+        app_entitlements="$(mktemp -t arc-entitlements)" || return 1
+        trap 'rm -f "$app_entitlements"' EXIT
+        arc_write_cloudkit_entitlements "$app_entitlements" "$environment" || return 1
     fi
 
-    codesign --verify --strict --verbose=2 "$app/Contents/Helpers/arc"
+    codesign --force "$@" --sign "$identity" "$app/Contents/Helpers/arc" || return 1
+    if [ -n "$app_entitlements" ]; then
+        set -- "$@" --entitlements "$app_entitlements"
+    fi
+    codesign --force "$@" --sign "$identity" "$app" || return 1
+    codesign --verify --strict --verbose=2 "$app/Contents/Helpers/arc" || return 1
     codesign --verify --deep --strict --verbose=2 "$app"
-}
+)

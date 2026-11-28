@@ -6,9 +6,8 @@ set -euo pipefail
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/signing.sh
 
-: "${ARC_RELEASE_PROVISIONING_PROFILE:?Set ARC_RELEASE_PROVISIONING_PROFILE to the CloudKit-enabled Developer ID profile.}"
-: "${ARC_NOTARY_KEYCHAIN_PROFILE:?Set ARC_NOTARY_KEYCHAIN_PROFILE to a notarytool keychain profile.}"
-ARC_RELEASE_SIGNING_IDENTITY="${ARC_RELEASE_SIGNING_IDENTITY:-Developer ID Application: Fickle Bits, LLC (C2K3864N2N)}"
+arc_require_cloudkit_config
+: "${ARC_RELEASE_SIGNING_IDENTITY:?Set ARC_RELEASE_SIGNING_IDENTITY to your Developer ID Application certificate.}"
 
 arc_validate_profile "$ARC_RELEASE_PROVISIONING_PROFILE" Production release
 swift build -c release
@@ -20,7 +19,6 @@ arc_sign_app \
     "$APP" \
     "$ARC_RELEASE_SIGNING_IDENTITY" \
     "$ARC_RELEASE_PROVISIONING_PROFILE" \
-    Resources/ArcApp.Release.entitlements \
     release
 
 if ! codesign -dv --verbose=4 "$APP" 2>&1 | grep -F '(runtime)' >/dev/null; then

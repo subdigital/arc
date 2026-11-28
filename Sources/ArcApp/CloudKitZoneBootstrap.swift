@@ -5,7 +5,7 @@ import Security
 
 /// Creates the private CloudKit zone required by Arc sync without making app startup depend on iCloud.
 struct CloudKitZoneBootstrap: Sendable {
-    static let containerIdentifier = "iCloud.com.ficklebits.arc"
+    static let disabledDiagnostic = "CloudKit is disabled because this build has no configured container"
     static let zoneName = "ArcSyncZone"
 
     private let canUseContainer: @Sendable () -> Bool
@@ -15,7 +15,7 @@ struct CloudKitZoneBootstrap: Sendable {
 
     init(
         canUseContainer: @escaping @Sendable () -> Bool = { true },
-        missingEntitlementDiagnostic: String = "CloudKit is disabled because this build is not signed for \(containerIdentifier)",
+        missingEntitlementDiagnostic: String = disabledDiagnostic,
         saveZone: @escaping @Sendable (String) async throws -> Void,
         recordFailure: @escaping @Sendable (String) async -> Void
     ) {
@@ -25,8 +25,17 @@ struct CloudKitZoneBootstrap: Sendable {
         self.recordFailure = recordFailure
     }
 
-    init(containerIdentifier: String = containerIdentifier) {
+    init(containerIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier") as? String) {
         let logger = Logger(subsystem: "com.ficklebits.arc", category: "CloudKit")
+        guard let containerIdentifier, !containerIdentifier.isEmpty else {
+            self.init(
+                canUseContainer: { false },
+                saveZone: { _ in },
+                recordFailure: { message in logger.debug("\(message, privacy: .public)") }
+            )
+            return
+        }
+
         self.init(
             canUseContainer: {
                 Self.hasCloudKitEntitlement(for: containerIdentifier)

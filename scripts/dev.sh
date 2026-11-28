@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuilds, Apple Development-signs, and relaunches build/Arc-dev.app when source files change.
+# Rebuilds, signs, and relaunches build/Arc-dev.app when source files change.
 # /Applications/Arc.app can point at this bundle, so Dock/Finder launches use the latest debug build.
 #
 #   scripts/dev.sh        watch, rebuild, relaunch
@@ -8,14 +8,9 @@ set -u
 cd "$(dirname "$0")/.."
 . scripts/signing.sh
 
-ARC_DEVELOPMENT_SIGNING_IDENTITY="${ARC_DEVELOPMENT_SIGNING_IDENTITY:-Apple Development}"
-if ARC_DEVELOPMENT_PROVISIONING_PROFILE="$(arc_resolve_development_profile)"; then
-    :
-else
-    exit 1
-fi
+arc_configure_development_signing || exit 1
 
-echo "[dev] using provisioning profile: $ARC_DEVELOPMENT_PROVISIONING_PROFILE"
+echo "[dev] using $ARC_DEV_SIGN_MODE signing"
 
 STAMP="$(mktemp -t arc-dev)"
 APP="build/Arc-dev.app"
@@ -35,13 +30,8 @@ trap cleanup INT TERM
 assemble_app() {
     bin="$1"
     temp="$APP.tmp"
-    arc_assemble_app "$bin" "$temp"
-    if ! arc_sign_app \
-        "$temp" \
-        "$ARC_DEVELOPMENT_SIGNING_IDENTITY" \
-        "$ARC_DEVELOPMENT_PROVISIONING_PROFILE" \
-        Resources/ArcApp.Development.entitlements \
-        development >/dev/null 2>&1
+    if ! arc_assemble_app "$bin" "$temp" ||
+        ! arc_sign_app "$temp" "$ARC_DEV_IDENTITY" "$ARC_DEV_PROFILE" "$ARC_DEV_SIGN_MODE" >/dev/null
     then
         rm -rf "$temp"
         return 1

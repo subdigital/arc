@@ -21,7 +21,7 @@ swift build            # build everything
 swift test             # run the test suite
 ```
 
-Assembling an app bundle requires the Apple Development signing setup described below. Once configured, the build scripts automatically discover a matching profile installed by Xcode:
+The bundle scripts sign ad hoc by default. No Apple Developer account, certificate, or provisioning profile is needed. These builds use the local database without CloudKit:
 
 ```sh
 scripts/bundle.sh      # assemble and sign build/Arc.app
@@ -39,52 +39,28 @@ The app remembers the screen you were on, so a change is a short blink. If a bui
 
 ## CloudKit and signing setup
 
-Arc uses Apple Developer team `C2K3864N2N`, bundle identifier `com.ficklebits.arc`, and CloudKit container `iCloud.com.ficklebits.arc`. The same bundle and container identifiers are used in development and production. Arc creates or reuses the `ArcSyncZone` custom zone in the container's private database on launch. CloudKit startup runs independently of the local database; failures are logged in Console under subsystem `com.ficklebits.arc`, category `CloudKit`, and do not prevent local use.
-
-No certificate, provisioning profile, App Store Connect key, Apple ID password, or notary credential belongs in this repository. Each developer or release machine must configure these locally.
-
-### Local Apple Development build
-
-1. Sign into the `Fickle Bits, LLC` account in Xcode and install an `Apple Development` certificate whose organizational unit is `C2K3864N2N`.
-2. In Certificates, Identifiers & Profiles, download a macOS development provisioning profile for `com.ficklebits.arc` that includes `iCloud.com.ficklebits.arc` and CloudKit. Xcode automatic signing can create and download this profile when the App ID's iCloud capability is enabled.
-3. Run `scripts/bundle.sh` or `scripts/dev.sh`. The scripts search Xcode's standard profile directories and deterministically select the first valid matching profile by path. Set `ARC_DEVELOPMENT_PROVISIONING_PROFILE` only to require a specific profile; an invalid explicit override fails instead of falling back to another installed profile. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` if `Apple Development` does not select the intended identity.
-
-The scripts validate the profile's team, application identifier, exact container and CloudKit values, expiration, Development environment, and that its authorized-device list contains the current Mac's Provisioning UDID before signing. They sign `Contents/Helpers/arc` first without CloudKit entitlements, then sign the containing app with `Resources/ArcApp.Development.entitlements`.
-
-Inspect a local build with:
+CloudKit is optional for development. To enable it, register your own macOS App ID and iCloud container, enable CloudKit, and install an Apple Development certificate and matching development provisioning profile. Then create an ignored local shell config:
 
 ```sh
-codesign --verify --deep --strict --verbose=2 build/Arc.app
-codesign -d --entitlements - --xml build/Arc.app
-codesign -d --entitlements - --xml build/Arc.app/Contents/Helpers/arc
+mkdir -p .local
+cp scripts/signing.env.example .local/signing.env
+# Edit .local/signing.env with your team, app, and container IDs.
 ```
 
-The app entitlements must name the Arc container and Development environment. The helper must not have CloudKit entitlements.
+The bundle, dev, and release scripts source this file from the repository root. You can also supply the same variables in the environment. Keep certificates, profiles, API keys, and notary credentials out of Git.
+
+### Apple Development build with CloudKit
+
+Set `ARC_DEVELOPMENT_SIGNING=cloudkit`, then run `scripts/bundle.sh` or `scripts/dev.sh`. The scripts discover a matching installed profile unless `ARC_DEVELOPMENT_PROVISIONING_PROFILE` is set. An invalid explicit profile fails instead of falling back. Set `ARC_DEVELOPMENT_SIGNING_IDENTITY` if the default `Apple Development` does not select the intended certificate.
+
+The scripts validate the profile's team, app ID, CloudKit container, environment, expiration, and authorization for this Mac. They generate entitlements and set the bundle's CloudKit container from the same configuration. The signed app uses the configured CloudKit container for zone setup. CloudKit failures do not prevent local use.
 
 ### Developer ID release and notarization
 
-1. Install `Developer ID Application: Fickle Bits, LLC (C2K3864N2N)`.
-2. Prepare the Developer ID provisioning profile:
-
-   ```sh
-   mise run signing-prepare
-   ```
-
-   The task validates the ignored `.local/signing/ArcDeveloperID.provisionprofile` cache. If needed, it copies a matching profile from Xcode's local profile directories or downloads an active ASC `MAC_APP_DIRECT` profile named `Arc Developer ID`. The profile must use `com.ficklebits.arc`, include `iCloud.com.ficklebits.arc`, and permit Production CloudKit. A profile exported by Xcode is also available inside the exported app at `Contents/embedded.provisionprofile`.
-3. Store notarization credentials in the login keychain. The task asks for the Apple Account email and then securely prompts for its app-specific password:
-
-   ```sh
-   mise run notary-setup
-   ```
-
-   To avoid the email prompt, set `ARC_NOTARY_APPLE_ID` for that invocation. Alternatively, use `notarytool store-credentials` directly with `--key`, `--key-id`, and `--issuer` for a local App Store Connect team API key. Keep the `.p8` file and all identifiers outside the repository.
-4. Build, sign with the hardened runtime, submit, staple, and validate:
-
-   ```sh
-   mise run release
-   ```
-
-`mise.toml` supplies the `ARC_NOTARY` keychain profile name and stable ignored profile-cache path. `mise-tasks/release.sh` depends on profile preparation, signs the helper first without CloudKit entitlements, signs the app with the Production CloudKit environment and hardened runtime, submits `build/Arc-release.zip` with `notarytool`, staples the accepted ticket, and verifies the result with `stapler`, `codesign`, and `spctl`. It exits on any failed signing, notarization, or validation step.
+1. Install your Developer ID Application certificate and set `ARC_RELEASE_SIGNING_IDENTITY` to its name or fingerprint.
+2. Run `mise run signing-prepare`. It validates the local profile cache (default: `.local/signing/ArcDeveloperID.provisionprofile`), or copies a matching installed profile. To allow download via your locally authenticated ASC CLI, also set `ARC_RELEASE_PROFILE_NAME` to the name of your active Developer ID profile. The profile must authorize the configured app and container for Production CloudKit.
+3. Run `mise run notary-setup` to store credentials in the login keychain. It uses your configured team ID and prompts for an Apple Account email (unless `ARC_NOTARY_APPLE_ID` is set) and app-specific password. Alternatively, store credentials directly with `xcrun notarytool store-credentials` using a local App Store Connect API key. The keychain profile defaults to `ARC_NOTARY`; override it via `ARC_NOTARY_KEYCHAIN_PROFILE`.
+4. Run `mise run release`. It builds with the hardened runtime and Production CloudKit entitlements, signs the helper without CloudKit, then notarizes, staples, and verifies the app.
 
 ## Data location
 

@@ -20,6 +20,11 @@ import Testing
         #expect(await recorder.failures.isEmpty)
     }
 
+    @Test func buildWithoutConfiguredContainerDoesNotUseCloudKit() async {
+        let bootstrap = CloudKitZoneBootstrap(containerIdentifier: nil)
+        #expect(await bootstrap.bootstrap() == .unavailable(CloudKitZoneBootstrap.disabledDiagnostic))
+    }
+
     @Test func missingEntitlementSkipsCloudKitBeforeCreatingAContainer() async {
         let recorder = ZoneRecorder()
         let bootstrap = CloudKitZoneBootstrap(
@@ -33,7 +38,7 @@ import Testing
         )
 
         let result = await bootstrap.bootstrap()
-        let diagnostic = "CloudKit is disabled because this build is not signed for iCloud.com.ficklebits.arc"
+        let diagnostic = CloudKitZoneBootstrap.disabledDiagnostic
         #expect(result == .unavailable(diagnostic))
         #expect(await recorder.savedZoneNames.isEmpty)
         #expect(await recorder.failures == [diagnostic])
