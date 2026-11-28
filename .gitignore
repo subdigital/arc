@@ -4,5 +4,6 @@ build/
 .DS_Store
 *.xcodeproj
 xcuserdata/
-import/
+# Local export data, not importer source code.
+/import/
 .local/
