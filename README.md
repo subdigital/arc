@@ -88,7 +88,7 @@ The preview copies new top-level tickets along with their project. It does **not
 
 ### Full tracker sync in signed Development (disposable data only)
 
-**Do not use this with a real tracker, import, or backup.** A normal or ad hoc launch stays local. Production and real-data enrollment remain disabled pending release verification. The Development UI needs a signed Development bundle, a fresh UUID, and a new private directory under `$TMPDIR` on each Mac. Share the UUID with the second Mac, not a copy of the database. Neither preview nor headless verification databases can be reused.
+**Do not use this with a real tracker, import, or backup.** A normal launch never starts a Development worker, and an ad hoc build stays local. [Production enrollment](#production-tracker-backup-and-enrollment) is a separate signed workflow. The Development UI needs a signed Development bundle, a fresh UUID, and a new private directory under `$TMPDIR` on each Mac. Share the UUID with the second Mac, not a copy of the database. Neither preview nor headless verification databases can be reused.
 
 ```sh
 # Generate once on the source Mac. On the other Mac, set SESSION to that exact UUID.
@@ -100,7 +100,7 @@ unset ARC_SYNC_PREVIEW_SESSION
 ARC_DB_PATH="$SCRATCH/tracker.sqlite" "$APP/Contents/MacOS/ArcApp" --tracker-sync-development-ui "$SESSION"
 ```
 
-Open **Arc → Settings → Sync**. On the source Mac, enter only synthetic data and choose **Seed Disposable Tracker**. Wait for the seed to finish exchanging. From an empty disposable store on the other Mac, choose **Join Disposable Tracker** using the same iCloud account, signed container, and UUID. If the seed isn't ready, retry Join after the source finishes. To reopen, repeat the launch with the same signed build, UUID and path without running `mkdir` again. Normal launches and the CLI do not start the tracker worker.
+Open **Arc → Settings → Sync**. On the source Mac, enter only synthetic data and choose **Seed Disposable Tracker**. Wait for the seed to finish exchanging. From an empty disposable store on the other Mac, choose **Join Disposable Tracker** using the same iCloud account, signed container, and UUID. If the seed isn't ready, retry Join after the source finishes. To reopen, repeat the launch with the same signed build, UUID and path without running `mkdir` again. Normal launches and the CLI do not start the Development worker.
 
 **Pause Sync** is local to the database on this Mac and persists across restarts. Pausing or quitting stops exchange without clearing pending edits, local files, or cloud data. Local edits still work; enrolled databases continue using `TEMP-n` while offline. Choose **Resume Sync** to continue. Arc retries temporary connection failures and pauses when iCloud is signed out. Returning to the original account restores exchange unless you paused it manually. A different account puts the tracker in **Needs Attention**; it never takes ownership of the existing database. To work with another account, use a separate database and tracker UUID. Local or cached file bytes remain available while paused; retry opening uncached files after sync resumes.
 
@@ -108,7 +108,7 @@ If sync needs attention, read the Settings message, correct the cause, and use *
 
 ## Data location
 
-All data lives in one SQLite file: `~/Library/Application Support/Arc/arc.sqlite`. Set `ARC_DB_PATH` to use a different file (both the app and the CLI honor it), which is handy for trying things out:
+The default SQLite database is `~/Library/Application Support/Arc/arc.sqlite`. Uploaded file bytes live in the sibling `attachments` directory. Set `ARC_DB_PATH` to use a different file (both the app and the CLI honor it), which is handy for trying things out:
 
 ```sh
 export ARC_DB_PATH=/tmp/arc-demo/arc.sqlite
@@ -118,7 +118,7 @@ export ARC_DB_PATH=/tmp/arc-demo/arc.sqlite
 
 Install it from the app (Settings → Agents → Install Command Line Tool), or put `.build/debug/arc` / `Arc.app/Contents/Helpers/arc` on your `PATH`.
 
-Ticket references are case-insensitive: `arc-12`, `fic-123`, or just `12` for `ARC-12`. A sync-enrolled database issues new tickets a local `TEMP-n` reference; `temp-1` works in ticket lookups, including after promotion to `ARC-n`, on the Mac that issued it. If an imported key collides with a local alias, use `local:TEMP-1` or `linear:TEMP-1`. The bare key stays ambiguous even after the local ticket is deleted. CLI and MCP results report the current `identifier`, even when the request used a retained alias. Full tracker enrollment and sync are not enabled for real data yet.
+Ticket references are case-insensitive: `arc-12`, `fic-123`, or just `12` for `ARC-12`. A sync-enrolled database issues new tickets a local `TEMP-n` reference; `temp-1` works in ticket lookups, including after promotion to `ARC-n`, on the Mac that issued it. If an imported key collides with a local alias, use `local:TEMP-1` or `linear:TEMP-1`. The bare key stays ambiguous even after the local ticket is deleted. CLI and MCP results report the current `identifier`, even when the request used a retained alias.
 
 In the app, use **Copy Markdown Link** next to **Copy Ticket ID** in the menu, and paste the link into a description or comment. It uses the ticket’s stable UUID and displays its current reference, including after promotion. Raw `TEMP-n` text and old key-based `TEMP-n` Markdown URLs are not clickable: Arc cannot tell which Mac issued the alias. Existing numeric and imported non-TEMP links still work.
 
@@ -240,18 +240,19 @@ arc import linear --reset --yes             # remove everything an import create
 
 A re-run uses local import bookkeeping to leave tickets you edited in Arc alone (and says so). It never removes comments, labels or relations you added yourself and ends with a verification pass that compares the database with the export; the exit status is 1 if anything does not match. Uploads hosted by Linear are saved under `attachments/linear` next to the database.
 
-When full tracker enrollment is available, seed from that verified database and join from a fresh database on the other Mac; do not import the export again there. Imported keys, relationships, links and downloaded uploads sync with the tracker; export files and importer bookkeeping stay local. Imported file metadata retains its source identity, but signed Linear URL parameters are not sent. Once enrolled, Arc rejects Linear import and reset, including dry runs and while sync is paused or joining. Use ordinary Arc edits and deletes instead. Real-data enrollment is not enabled yet.
+To sync it, seed from that verified database and join from a freshly prepared peer database on the other Mac; do not import the export again there. Imported keys, relationships, links and downloaded uploads sync with the tracker; export files and importer bookkeeping stay local. Imported file metadata retains its source identity, but signed Linear URL parameters are not sent. Once enrolled, Arc rejects Linear import and reset, including dry runs and while sync is paused or joining. Use ordinary Arc edits and deletes instead.
 
-### Full-tracker backup and enrollment (planned)
+### Production tracker backup and enrollment
 
-Full-tracker enrollment for real data is not available in the app or CLI. The Development UI, create-only preview, and signed verification harness must not be pointed at a real tracker. Once real-data enrollment is released:
+Production sync is **off by default**. Open a supported signed Arc release normally and use the same iCloud account on both Macs. Development, ticket preview, and scratch smoke tests use separate workflows and must not use real tracker data.
 
-1. Choose one source Mac. Finish any Linear import or reset there and verify the tracker, including attachments and embedded images.
-2. Quit Arc and stop CLI, MCP, and other writers. Take a SQLite backup of the chosen source database (for example, with SQLite's `.backup` command) and copy its sibling `attachments` directory while writes are stopped. Keep them together outside the live directory and verify the backup before enrolling. Don't copy just the live `.sqlite` file: committed transactions can still be in its WAL. Window layout and unsubmitted drafts are local app preferences, not part of the database or the sync backup.
-3. Seed a new tracker from that one source. The seed takes a consistent snapshot; later edits queue separately. If the seed is interrupted, resume the same database and cloud scope instead of starting over. Restore missing attachment bytes to their original path, then resume. Keep the backup and don't delete cloud data or reset enrollment to clear a failure.
-4. Wait for confirmed seed completion. On a second Mac signed into the same iCloud account, join from a fresh database, not a preview database, an independently populated tracker, or another Linear import. Keep each Mac's local layout and unsubmitted drafts; verify the synced records and open files online to check availability.
+1. On the Mac with the data you want to sync, finish and check any Linear import first. In **Arc → Settings → Sync**, choose **Set Up iCloud Sync…** → **Sync this Mac’s Arc data**. If there’s no existing upload, choose **Make Backup**. Arc saves and checks a local recovery copy of the database and attached files; **Show Backup in Finder** lets you find it. Only **Confirm First Upload** allows Arc to start the upload. If the data or attachments changed after the backup, check again and make a fresh backup before confirming.
+2. When the first Mac finishes uploading, use **Set Up iCloud Sync…** → **Get my Arc data from iCloud** on the other Mac. Arc checks for finished data in that account and stops rather than guessing between copies or joining an unfinished upload. Choose **Download and Use iCloud Data on Reopen**, then quit and reopen Arc. Your iCloud data downloads into a separate copy. Arc doesn’t replace, combine, or upload the Arc data already on that Mac.
+3. **Settings → Sync → Arc Data** shows what’s open now and lets you choose which copy Arc opens next time. Switching copies keeps both on this Mac. If Arc can’t reopen the selected iCloud copy, it tells you and opens this Mac’s original Arc data without creating a replacement iCloud copy.
 
-If a rollout must be rolled back, first preserve work made since the backup. Restore a copy of the pre-enrollment backup rather than opening the newer database with an older Arc build.
+Arc resumes an already enrolled copy when you reopen it, including an interrupted upload or download. Settings shows the number of acknowledged records during the first upload (not bytes transferred), and a spinner during checks, downloads and regular sync. **Pause Sync** keeps changes and cloud data; **Resume Sync** uses the original iCloud account. Arc retries temporary outages, or you can choose **Retry Sync**. Sign back in to the original account to continue after an account change. For a first upload that was confirmed but not yet enrolled, repeat setup on the same source and account, with a fresh backup and confirmation. Don’t delete cloud data, reset the enrollment, or retry the first upload from a different source.
+
+The app’s copy selection doesn’t affect CLI or MCP. An explicit `ARC_DB_PATH` also takes precedence in the app without changing the saved selection. The CLI never starts the sync worker. If an attachment can’t upload, restore the original file before retrying. Before rollback, preserve work made since the backup and restore to a separate location rather than opening a newer database with an older Arc build.
 
 ### Synced files and offline use
 

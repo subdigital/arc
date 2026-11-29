@@ -13,6 +13,13 @@ Sync SHALL be off by default. One designated database SHALL seed a new tracker. 
 - **WHEN** a user attempts to join from a nonempty unrelated database
 - **THEN** Arc refuses without overwriting or uploading its data and explains how to back it up and join from an empty database
 
+### Requirement: Guided iCloud Sync setup
+Supported signed builds SHALL offer iCloud Sync setup in normal Settings without a command-line flag or a tracker UUID. Before the first upload, Arc SHALL verify a local database and attachment backup and request confirmation. Arc SHALL find existing Arc data in the same iCloud account and download it into a separate database without replacing the Mac’s existing data.
+
+#### Scenario: First and second Mac setup
+- **WHEN** a user sets up sync on the first Mac and later chooses to get their Arc data on another Mac
+- **THEN** Arc backs up the source before asking to upload and offers the completed iCloud data to the second Mac without requiring a shared identifier or overwriting local data
+
 ### Requirement: Account boundaries
 Sync SHALL pause on sign-out or account mismatch without disabling local work. Returning to the same account SHALL resume pending changes; a different account SHALL require a separate database.
 
@@ -68,7 +75,7 @@ Arc SHALL sync attachment metadata independently of downloading attachment bytes
 - **THEN** Arc fetches it on demand when online, or shows its name and that it is unavailable when offline
 
 ### Requirement: Visible sync state
-Arc SHALL expose whether sync is off, active, paused, or needs attention and SHALL keep unsent local work when temporarily unavailable.
+Arc SHALL expose whether sync is off, active, paused, or needs attention and SHALL keep unsent local work when temporarily unavailable. During active operations, Arc SHALL show a meaningful status label and a progress bar when a reliable total is available, or an indeterminate progress indicator otherwise.
 
 #### Scenario: Recover from loss of connectivity
 - **WHEN** the network drops while uploads are pending and later returns

@@ -40,9 +40,15 @@ enum TrackerSyncExchangeStorage {
     static func boundScope(_ db: Database) throws -> TrackerSyncScope? {
         guard let trackerID = try ArcDatabase.syncTrackerID(db),
               try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'ticket_sync_preview_scope')") == false,
-              let row = try Row.fetchOne(db, sql: "SELECT * FROM tracker_sync_exchange WHERE singleton = 1"),
-              row["tracker_id"] == trackerID.uuidString else { return nil }
-        return TrackerSyncScope(trackerID: trackerID, container: row["container"], environment: row["environment"], account: row["account"])
+              let row = try Row.fetchOne(db, sql: "SELECT * FROM tracker_sync_exchange WHERE singleton = 1") else { return nil }
+        guard case let .string(boundTrackerID) = try row.decode(DatabaseValue.self, forColumn: "tracker_id").storage,
+              case let .string(container) = try row.decode(DatabaseValue.self, forColumn: "container").storage,
+              case let .string(environment) = try row.decode(DatabaseValue.self, forColumn: "environment").storage,
+              case let .string(account) = try row.decode(DatabaseValue.self, forColumn: "account").storage else {
+            throw ArcError(.internal, "Invalid tracker sync scope.")
+        }
+        guard boundTrackerID == trackerID.uuidString else { return nil }
+        return TrackerSyncScope(trackerID: trackerID, container: container, environment: environment, account: account)
     }
 
     static func open(_ db: Database, scope: TrackerSyncScope) throws -> Data? {

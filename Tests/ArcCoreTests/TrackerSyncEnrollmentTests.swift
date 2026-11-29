@@ -132,6 +132,157 @@ import Testing
         #expect(try await seeded.project(id: local.id).name == local.name)
     }
 
+    @Test func seedUsesBoundedMetadataBatchesAndReportsDurableProgress() async throws {
+        let (source, cloud, keys) = try await seedFixture(ticketCount: 60)
+        let probe = SeedRunProbe()
+        let upload = runSeed(source, cloud, observing: probe)
+        await #expect(throws: CancellationError.self) { try await upload.value }
+
+        let calls = await cloud.seedLookupCalls
+        #expect(calls.map(\.count) == [25, 25, 11])
+        #expect(calls.flatMap { $0 } == keys)
+        #expect(await cloud.seedCreateCalls == calls.map(Set.init))
+        #expect(await cloud.pointReads == 0)
+        #expect(await cloud.pointSaves == 0)
+        #expect(try await source.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 61)
+        #expect(await cloud.storedSeed?.isComplete == true)
+        let expectedProgress = [0, 25, 50, 61].map { TrackerSyncWorker.Work.uploadingSeed(acknowledged: $0, total: 61) }
+        #expect(await probe.work == [.preparingUpload] + expectedProgress + [.finishingUpload])
+    }
+
+    @Test func seedCommitsKnownBatchReceiptsDespitePartialFailureAndHonorsLongestRetryAfter() async throws {
+        let (source, cloud, keys) = try await seedFixture()
+        await cloud.loseReplySaving(keys[1])
+        await cloud.failNextSeedCreateRequest(.retryable(retryAfter: 11))
+        for (index, delay) in [(2, 3.0), (3, 17.0), (4, Double.infinity)] {
+            await cloud.beforeSaving(keys[index]) { throw TrackerSyncTransportError.retryable(retryAfter: delay) }
+        }
+        let probe = SeedRunProbe()
+        let upload = runSeed(source, cloud, observing: probe)
+        await #expect(throws: CancellationError.self) { try await upload.value }
+        #expect(await probe.delays == [.seconds(17)])
+        #expect(await cloud.seedCreateCalls == [Set(keys)])
+        #expect(await Set(cloud.saved.map(\.key)) == Set(Array(keys.prefix(2)) + Array(keys.dropFirst(5))))
+        #expect(await cloud.storedSeed?.isComplete == false)
+        #expect(try await source.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 10)
+
+        let seedID = try #require(await cloud.storedSeed?.id)
+        try source.pool.close()
+        let reopened = try ArcStore(path: source.path)
+        let resumeProbe = SeedRunProbe()
+        let resume = runSeed(reopened, cloud, observing: resumeProbe)
+        await #expect(throws: CancellationError.self) { try await resume.value }
+        #expect(try await phase(reopened) == .seeded)
+        #expect(await cloud.storedSeed?.isComplete == true)
+        #expect(await cloud.seedLookupCalls == [keys, Array(keys[1...4])])
+        #expect(await cloud.seedCreateCalls == [Set(keys), Set(keys[2...4])])
+        #expect(await cloud.saved.count == keys.count)
+        #expect(await cloud.saved.allSatisfy { $0.body.operationID == seedID })
+        let expectedProgress = [10, 11, 14].map { TrackerSyncWorker.Work.uploadingSeed(acknowledged: $0, total: 14) }
+        #expect(await resumeProbe.work == [.preparingUpload] + expectedProgress + [.finishingUpload])
+    }
+
+    @Test func seedRefetchesAfterWholeLostReplyAndDoesNotCreateOnMissingOrFailedLookup() async throws {
+        let (source, cloud, keys) = try await seedFixture()
+        await cloud.beforeSaving(keys[3]) { throw TrackerSyncTransportError.retryable() }
+        await cloud.loseNextSeedCreateReply(.retryable())
+        await #expect(throws: TrackerSyncTransportError.retryable()) { try await sync(source, cloud) }
+        #expect(try await source.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 0)
+        #expect(await cloud.saved.count == keys.count - 1)
+        try source.pool.close()
+        let reopened = try ArcStore(path: source.path)
+        await cloud.omitSeedLookup(for: keys[1])
+        await cloud.failSeedLookup(for: keys[2], error: .retryable(retryAfter: 8))
+        await #expect(throws: TrackerSyncTransportError.retryable(retryAfter: 8)) { try await sync(reopened, cloud) }
+        #expect(try await reopened.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 11)
+        #expect(await cloud.seedCreateCalls == [Set(keys)])
+        #expect(await cloud.storedSeed?.isComplete == false)
+
+        try await sync(reopened, cloud)
+        #expect(await cloud.seedLookupCalls == [keys, keys, Array(keys[1...3])])
+        #expect(await cloud.seedCreateCalls == [Set(keys), [keys[3]]])
+        #expect(await cloud.saved.count == keys.count)
+        #expect(await cloud.storedSeed?.isComplete == true)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func seedRejectsLateBatchReceipts(afterCreate: Bool, invalidateFence: Bool) async throws {
+        let (source, cloud, keys) = try await seedFixture()
+        let fence = TrackerSyncFence()
+        let worker = TrackerSyncWorker(store: source, transport: cloud, lease: fence.lease())
+        let invalidate: @Sendable () async -> Void = {
+            if invalidateFence { fence.invalidate() } else { await cloud.setAccountMatches(false) }
+        }
+        if afterCreate { await cloud.afterNextSeedCreate(invalidate) } else { await cloud.afterNextSeedLookup(invalidate) }
+        if invalidateFence {
+            await #expect(throws: CancellationError.self) { try await worker.syncOnce() }
+        } else {
+            await #expect(throws: FakeTrackerSyncTransport.accountMismatch) { try await worker.syncOnce() }
+        }
+        #expect(await cloud.seedCreateCalls == (afterCreate ? [Set(keys)] : []))
+        #expect(await cloud.saved.count == (afterCreate ? keys.count : 0))
+        #expect(await cloud.storedSeed?.isComplete == false)
+        #expect(try await source.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 0)
+        await cloud.setAccountMatches(true)
+        try await sync(source, cloud)
+        #expect(await cloud.seedCreateCalls == [Set(keys)])
+        #expect(try await phase(source) == .seeded)
+    }
+
+    @Test func seedCancellationAfterBatchCommitLeavesLateReceiptsUnacknowledged() async throws {
+        let (source, cloud, keys) = try await seedFixture()
+        let gate = SeedSaveGate()
+        await cloud.afterNextSeedCreate { await gate.wait() }
+        let upload = Task { try await sync(source, cloud) }
+        defer { upload.cancel(); gate.release() }
+        try await waitForSeed { await cloud.saved.count == keys.count }
+        upload.cancel()
+        gate.release()
+        await #expect(throws: CancellationError.self) { try await upload.value }
+        #expect(try await source.read { try TrackerSyncEnrollmentStorage.seedRecordCounts($0).acknowledged } == 0)
+        #expect(await cloud.storedSeed?.isComplete == false)
+    }
+
+    @Test func seedReplenishesAtMostTwelveAssetConfirmationsBeforePublishingMetadata() async throws {
+        let source = try makeStore()
+        let cloud = makeCloud()
+        let project = try await source.createProject(name: "With attachments")
+        let ticket = try await source.task("Files", in: project)
+        var gates: [TrackerSyncAsset: SeedSaveGate] = [:]
+        for byte in 1...14 as ClosedRange<UInt8> {
+            let data = Data([byte])
+            _ = try await source.addFile(ticketId: ticket.id, data: data, filename: "fixture-\(byte).txt")
+            let asset = TrackerSyncAsset(data: data)
+            let gate = SeedSaveGate()
+            gates[asset] = gate
+            await cloud.beforeConfirming(asset) { await gate.wait() }
+        }
+        try await enrollment(source, cloud).beginSeed()
+        await cloud.afterNextSeedLookup {
+            let confirmed = try? await source.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tracker_sync_seed_snapshot WHERE asset_confirmed = 1")
+            }
+            #expect(confirmed == 14)
+        }
+
+        let upload = Task { try await sync(source, cloud) }
+        defer { upload.cancel(); gates.values.forEach { $0.release() } }
+        try await waitForSeed { await cloud.attemptedAssets.count >= 12 }
+        #expect(await cloud.attemptedAssets.count == 12)
+        #expect(await cloud.seedLookupCalls.isEmpty)
+        let first = try #require(await cloud.attemptedAssets.first)
+        let firstGate = try #require(gates[first])
+        firstGate.release()
+        try await waitForSeed { await cloud.attemptedAssets.count >= 13 }
+        #expect(await cloud.seedCreateCalls.isEmpty)
+        gates.values.forEach { $0.release() }
+        try await upload.value
+        #expect(await cloud.peakConcurrentAssetConfirmations == 12)
+        #expect(await cloud.assetCreates == 14)
+        #expect(await cloud.seedCreateCalls.map(\.count) == [16])
+        #expect(await cloud.storedSeed?.isComplete == true)
+    }
+
     @Test func deletedNumbersInitializeCounterEvenWhenSeedContainsNoTickets() async throws {
         let source = try makeStore()
         let receiver = try makeStore()
@@ -156,7 +307,10 @@ import Testing
         let cloud = makeCloud()
         let project = try await source.createProject(name: "Missing file")
         let ticket = try await source.task("Needs attachment", in: project)
-        let file = try await source.addFile(ticketId: ticket.id, data: Data([7]), filename: "required.txt")
+        let bytes = Data([7])
+        let asset = TrackerSyncAsset(data: bytes)
+        let file = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "required.txt")
+        let fileKey = TrackerSyncStorage.Key(kind: .attachment, id: file.id)
         let localFile = try #require(source.fileURL(for: file))
         try FileManager.default.removeItem(at: localFile)
         try await enrollment(source, cloud).beginSeed()
@@ -164,21 +318,36 @@ import Testing
             try await sync(source, cloud)
         }
         #expect(await cloud.storedSeed?.isComplete == false)
-        #expect(await cloud.storedRecord(for: .init(kind: .attachment, id: file.id)) == nil)
+        #expect(await !cloud.saveAttempts.contains(fileKey))
         await #expect(throws: ArcError.self) { try await enrollment(receiver, cloud).beginJoin() }
-        try Data([7]).write(to: localFile)
+        try bytes.write(to: localFile)
         await cloud.failNextAssetUpload(afterCommit: true)
         await #expect(throws: TrackerSyncTransportError.retryable()) { try await sync(source, cloud) }
         #expect(await cloud.storedSeed?.isComplete == false)
+        #expect(await !cloud.saveAttempts.contains(fileKey))
         try source.pool.close()
         let reopened = try ArcStore(path: source.path)
-        try await sync(reopened, cloud)
+        await cloud.beforeSaving(fileKey) {
+            let persisted = try await reopened.read { db in
+                try Bool.fetchOne(db, sql: "SELECT asset_confirmed FROM tracker_sync_seed_snapshot WHERE entity_id = ?",
+                                  arguments: [file.id])
+            }
+            #expect(persisted == true)
+            #expect(try await cloud.downloadAsset(asset) == bytes)
+        }
+        await cloud.loseReplySaving(fileKey)
+        await #expect(throws: TrackerSyncTransportError.retryable()) { try await sync(reopened, cloud) }
+        #expect(await cloud.storedSeed?.isComplete == false)
+        try reopened.pool.close()
+        let resumed = try ArcStore(path: source.path)
+        try await sync(resumed, cloud)
         #expect(await cloud.storedSeed?.isComplete == true)
         #expect(await cloud.assetCreates == 1)
         #expect(await cloud.assetConfirmations == 2)
+        #expect(await cloud.saveAttempts.filter { $0 == fileKey }.count == 1)
         try await enrollment(receiver, cloud).beginJoin()
         try await sync(receiver, cloud)
-        #expect(try await receiver.attachments(ticketId: ticket.id).first?.asset == TrackerSyncAsset(data: Data([7])))
+        #expect(try await receiver.attachments(ticketId: ticket.id).first?.asset == asset)
     }
 
     @Test func seedRejectsAnInvalidGraphAndCannotPublishAnUnacknowledgedRecord() async throws {
@@ -201,10 +370,12 @@ import Testing
         try await enrollment(source, cloud).beginSeed()
         let key = TrackerSyncStorage.Key(kind: .ticket, id: parent.id)
         await cloud.beforeSaving(key) { _ = await cloud.publish(key, fields: nil) }
-        await #expect(throws: TrackerSyncTransportError.conditionalConflict) { try await sync(source, cloud) }
+        await #expect(throws: TrackerSyncTransportError.retryable()) { try await sync(source, cloud) }
         await #expect(throws: ArcError.self) { try await sync(source, cloud) }
         #expect(await cloud.storedSeed?.isComplete == false)
         #expect(try await phase(source) == .seeding)
+        #expect(await cloud.storedRecord(for: key)?.body.fields == nil)
+        #expect(await cloud.seedCreateCalls.count == 1)
     }
 
     @Test func joinKeepsDeferredRecordsPendingAfterTheMarkerArrives() async throws {
@@ -271,6 +442,36 @@ import Testing
         #expect(try await phase(receiver) == nil)
     }
 
+    private func seedFixture(ticketCount: Int = 13) async throws -> (ArcStore, FakeTrackerSyncTransport, [TrackerSyncStorage.Key]) {
+        let source = try makeStore()
+        let cloud = makeCloud()
+        let project = try await source.createProject(name: "Seed dependencies")
+        for number in 1...ticketCount { try await source.task("Ticket \(number)", in: project) }
+        try await enrollment(source, cloud).beginSeed()
+        let keys = try await source.read { db in
+            try Row.fetchAll(db, sql: "SELECT * FROM tracker_sync_seed_snapshot ORDER BY ordinal")
+                .map(TrackerSyncEnrollmentStorage.Snapshot.init).map(\.key)
+        }
+        try #require(keys.count == ticketCount + 1 && keys.first?.kind == .project)
+        return (source, cloud, keys)
+    }
+
+    private func runSeed(_ store: ArcStore, _ cloud: FakeTrackerSyncTransport, observing probe: SeedRunProbe) -> Task<Void, any Error> {
+        Task {
+            try await TrackerSyncWorker(store: store, transport: cloud).run(
+                sleep: { try await probe.stop(after: $0) }, onStatus: { await probe.record($0) }
+            )
+        }
+    }
+
+    private func waitForSeed(_ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !(await condition()) {
+            try #require(ContinuousClock.now < deadline, "Timed out waiting for seed uploads")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     private func makeCloud(environment: String = "Development") -> FakeTrackerSyncTransport {
         .init(scope: .init(trackerID: UUID(), container: "test-container", environment: environment, account: "test-account"))
     }
@@ -285,5 +486,26 @@ import Testing
 
     private func phase(_ store: ArcStore) async throws -> TrackerSyncEnrollmentStorage.Phase? {
         try await store.read { try TrackerSyncEnrollmentStorage.state($0)?.phase }
+    }
+}
+
+private struct SeedSaveGate: Sendable {
+    private let events = AsyncStream<Void>.makeStream()
+
+    func wait() async { for await _ in events.stream {} }
+    func release() { events.continuation.finish() }
+}
+
+private actor SeedRunProbe {
+    private(set) var work: [TrackerSyncWorker.Work] = []
+    private(set) var delays: [Duration] = []
+
+    func record(_ status: TrackerSyncWorker.Status) {
+        if case .working(let phase) = status { work.append(phase) }
+    }
+
+    func stop(after delay: Duration) throws {
+        delays.append(delay)
+        throw CancellationError()
     }
 }

@@ -294,16 +294,47 @@ import Testing
         })
     }
 
-    private actor CounterTestTransport: TrackerSyncEnrollmentTransport {
+    actor CounterTestTransport: TrackerSyncProductionSmoke.Transport {
         nonisolated let scope: TrackerSyncScope
         private var currentCounter: TrackerSyncCounter?
         private var currentSeedID: UUID?
         private var seedComplete = false
         private var records: [TrackerSyncStorage.Key: TrackerSyncRecord] = [:]
+        private var assets: [TrackerSyncAsset: Data] = [:]
+        private let corruptDownloads: Bool
+        private(set) var zoneExists: Bool
+        private(set) var downloads = 0
+        private var accountMatches = true
 
-        init(scope: TrackerSyncScope) { self.scope = scope }
+        init(scope: TrackerSyncScope, zoneExists: Bool = false, corruptDownloads: Bool = false) {
+            self.scope = scope
+            self.zoneExists = zoneExists
+            self.corruptDownloads = corruptDownloads
+        }
 
-        func validateAccount() async throws {}
+        func validateAccount() throws {
+            guard accountMatches else { throw CloudKitTrackerSyncTransport.AccountError.mismatch }
+        }
+
+        func replaceAccount() { accountMatches = false }
+
+        func prepareZone(createIfMissing: Bool, requireFresh: Bool) throws {
+            try validateAccount()
+            guard !(zoneExists && requireFresh), zoneExists || createIfMissing else {
+                throw ArcError.conflict("The fake zone is not in the expected state.")
+            }
+            zoneExists = true
+        }
+
+        func confirmAsset(_ asset: TrackerSyncAsset, data: Data) throws {
+            guard asset.verifies(data) else { throw ArcError.conflict("Invalid fake asset.") }
+            assets[asset] = data
+        }
+
+        func downloadAsset(_ asset: TrackerSyncAsset) -> Data? {
+            downloads += 1
+            return corruptDownloads ? Data([0]) : assets[asset]
+        }
 
         func changes(since token: Data?) -> TrackerSyncPage {
             .init(records: seedComplete && token == nil ? Array(records.values) : [], token: Data(), moreComing: false,
@@ -311,6 +342,18 @@ import Testing
         }
 
         func record(for key: TrackerSyncStorage.Key) -> TrackerSyncRecord? { records[key] }
+        func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) -> TrackerSyncSeedBatch {
+            .init(outcomes: Dictionary(uniqueKeysWithValues: keys.map { key in
+                (key, .success(records[key].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent))
+            }))
+        }
+
+        func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) -> TrackerSyncSeedBatch {
+            .init(outcomes: Dictionary(uniqueKeysWithValues: bodies.map { key, body in
+                (key, Result { .record(try save(body, for: key, expectedRevision: nil, advancing: nil)) })
+            }))
+        }
+
         func counter() -> TrackerSyncCounter? { currentCounter }
 
         func seed() -> TrackerSyncRemoteSeed? {

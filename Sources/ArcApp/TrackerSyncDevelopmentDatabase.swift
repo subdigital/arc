@@ -19,9 +19,9 @@ struct TrackerSyncDevelopmentDatabase {
         let role: Role
     }
 
-    private let directory: URL
+    private let scratch: TrackerSyncScratchDirectory
     private let trackerID: UUID
-    let path: String
+    var path: String { scratch.path }
 
     init(trackerID: UUID, path: String?) throws {
         let directoryName = "arc-tracker-development-\(trackerID.uuidString)"
@@ -29,34 +29,24 @@ struct TrackerSyncDevelopmentDatabase {
             throw Self.pathError(directoryName)
         }
         let requestedDirectory = URL(filePath: path).deletingLastPathComponent()
-        let tempRoot = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL
+        let tempRoot = TrackerSyncScratchDirectory.root
         guard requestedDirectory.lastPathComponent == directoryName,
               requestedDirectory.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == tempRoot.path else {
             throw Self.pathError(directoryName)
         }
-        let directory = tempRoot.appendingPathComponent(directoryName, isDirectory: true)
-        var info = stat()
-        guard lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
-            throw ArcError.invalidArgument("Create a private, non-symlink disposable directory first: \(directory.path)")
-        }
-        self.directory = directory
+        scratch = try TrackerSyncScratchDirectory(directory: tempRoot.appendingPathComponent(directoryName, isDirectory: true))
         self.trackerID = trackerID
-        self.path = directory.appendingPathComponent("tracker.sqlite").path
     }
 
     func requireFreshDirectory() throws {
-        guard try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty else {
-            throw ArcError.invalidArgument("Tracker verification setup requires an empty disposable directory.")
-        }
+        try scratch.requireFreshDirectory()
     }
 
     func bindFreshStore(to scope: TrackerSyncScope, role: Role) async throws {
         guard scope.trackerID == trackerID, scope.environment == TrackerSyncDevelopment.environment else {
             throw ArcError.invalidArgument("Invalid Development tracker scope.")
         }
-        try requireFreshDirectory()
-        let store = try createFreshStore()
+        let store = try scratch.createFreshStore()
         let binding = Binding(container: scope.container, environment: scope.environment, account: scope.account, role: role)
         let encoded = try String(decoding: JSONEncoder().encode(binding), as: UTF8.self)
         try await store.pool.write { db in
@@ -84,8 +74,8 @@ struct TrackerSyncDevelopmentDatabase {
 
     func openUIStore(container: String) throws -> ArcStore {
         let marker = "\(TrackerSyncDevelopment.environment):\(trackerID.uuidString):\(container)"
-        if try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty {
-            let store = try createFreshStore()
+        if try FileManager.default.contentsOfDirectory(atPath: scratch.directory.path).isEmpty {
+            let store = try scratch.createFreshStore()
             try store.pool.write { db in
                 try db.execute(sql: "INSERT INTO meta (key, value) VALUES (?, ?)", arguments: [Self.uiKey, marker])
             }
@@ -117,23 +107,8 @@ struct TrackerSyncDevelopmentDatabase {
         }
     }
 
-    private func createFreshStore() throws -> ArcStore {
-        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw ArcError.invalidArgument("Could not create a fresh disposable database (errno \(errno)).") }
-        close(descriptor)
-        return try ArcStore(path: path)
-    }
-
     func lockUISession() throws -> FileHandle {
-        let descriptor = open(path + ".tracker-sync-ui.lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw ArcError.invalidArgument("Could not open the Development sync session lock.") }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_uid == geteuid(), info.st_nlink == 1, flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-            close(descriptor)
-            throw ArcError.invalidArgument("Close the other Development sync session for this database before reopening it.")
-        }
-        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try TrackerSyncSession.lockDatabaseSession(at: path)
     }
 
     private func existingStoreReader() throws -> DatabaseQueue {

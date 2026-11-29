@@ -387,4 +387,14 @@ Read the trace by matching request entry and return/throw on `request`, then the
 
 Task 4.3 passes under the amended criteria. The signed Artemis–Icarus results and the user-confirmed rendered image and attachment open establish live Development sync behavior without changing either Mac’s account. Automated coverage in `TrackerSyncSessionTests` and `TrackerSyncFenceTests` establishes account-change fencing for in-flight record and asset work, preservation of pending work, recovery on the original account, and rollback if invalidation precedes a SQLite commit.
 
-Live macOS sign-out, replacement-account I/O, and original-account recovery were **not run**. They are not Development acceptance evidence; live pause and recovery are a release follow-up under 4.4. Production and real-data enrollment remain disabled.
+Live macOS sign-out, replacement-account I/O, and original-account recovery were **not run**. They are not part of the amended Development or Production acceptance criteria. Production and real-data enrollment remained disabled during Development verification.
+
+## Task 4.4 Production smoke
+
+Passed on Artemis using the Developer ID Release bundle accepted by Apple’s notary service and verified with `stapler`, `codesign`, and Gatekeeper. A Production schema export confirmed ten additive `ArcTracker…V1` record types and the unused `ArcTicketPreviewV1` definition; the existing `Users` type was unchanged. CloudKit schema deployment did not copy Development records.
+
+With a fresh private `ArcTrackerProductionSmoke` zone and separate disposable SQLite stores, the release executable seeded one synthetic project, ticket, and file; joined from an independent empty store; and retrieved all 66 attachment bytes on demand with an exact match. Both SQLite integrity checks passed and foreign key checks were empty. This is a same-Mac Production smoke, not a second two-Mac matrix. No real tracker data was used.
+
+### Production closeout
+
+The notarized batched build passed the disposable Production smoke. It sends up to 25 metadata records per CloudKit lookup/save and retains individual durable acknowledgements. A verified private backup of the real Artemis database and attachments preceded enrollment; the original upload resumed on the batched build and Artemis reported `seeded` with an empty snapshot queue and outbox. The same notarized build was copied to Icarus and passed signature, staple, and Gatekeeper checks. At the operator’s request, the real-data join on Icarus is deferred and was not verified. No account switch or additional real-data migration was performed.

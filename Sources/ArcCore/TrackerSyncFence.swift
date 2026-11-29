@@ -159,7 +159,7 @@ package final class TrackerSyncFence: Sendable {
             }
         }
 
-        func withValidLease<T>(_ body: () throws -> T) throws -> T {
+        package func withValidLease<T>(_ body: () throws -> T) throws -> T {
             try fence.generation.withLock {
                 guard $0 == generation else { throw CancellationError() }
                 return try body()

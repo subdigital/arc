@@ -48,11 +48,17 @@ public enum ArcDatabase {
         return pool
     }
 
+    static func metaText(_ db: Database, key: String) throws -> String? {
+        guard let row = try Row.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key]) else { return nil }
+        guard case let .string(text) = try row.decode(DatabaseValue.self, forColumn: "value").storage else {
+            throw ArcError(.internal, "Invalid text metadata for \(key).")
+        }
+        return text
+    }
+
     /// The persisted tracker identity, independent of whether sync is running or available.
     static func syncTrackerID(_ db: Database) throws -> UUID? {
-        guard let value = try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'sync_tracker_id'") else {
-            return nil
-        }
+        guard let value = try metaText(db, key: "sync_tracker_id") else { return nil }
         guard let id = UUID(uuidString: value) else {
             throw ArcError(.internal, "Invalid sync tracker ID.")
         }

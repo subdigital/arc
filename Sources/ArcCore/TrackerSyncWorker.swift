@@ -9,6 +9,7 @@ package struct TrackerSyncWorker: Sendable {
     private let transport: any TrackerSyncTransport
     private let allowInitialCounterCreation: Bool
     private let lease: TrackerSyncFence.Lease
+    private let productionStore: TrackerSyncProductionStore?
 
     package init(
         store: ArcStore, transport: any TrackerSyncTransport, allowInitialCounterCreation: Bool = false,
@@ -18,10 +19,27 @@ package struct TrackerSyncWorker: Sendable {
         self.transport = transport
         self.allowInitialCounterCreation = allowInitialCounterCreation
         self.lease = lease ?? .independent()
+        productionStore = nil
+    }
+
+    package init(productionStore: TrackerSyncProductionStore, transport: any TrackerSyncTransport, lease: TrackerSyncFence.Lease) {
+        store = productionStore.store
+        self.productionStore = productionStore
+        self.transport = transport
+        self.lease = lease
+        allowInitialCounterCreation = false
+    }
+
+    package enum Work: Equatable, Sendable {
+        case preparingUpload
+        case uploadingSeed(acknowledged: Int, total: Int)
+        case finishingUpload
+        case downloading
+        case exchanging
     }
 
     package enum Status: Sendable {
-        case exchanging
+        case working(Work)
         case active
         case retrying
         case attention(String)
@@ -33,13 +51,14 @@ package struct TrackerSyncWorker: Sendable {
         sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         onStatus: @Sendable (Status) async -> Void = { _ in }
     ) async throws {
+        try await requireAllowedScope(productionSmokeStore: nil)
         let lock = try acquireDatabaseLock()
         defer { close(lock) }
         var backoff: Double = 1
         while true {
             let delay: Duration
             do {
-                let reason = try await exchange { await onStatus(.exchanging) }
+                let reason = try await exchange { await onStatus(.working($0)) }
                 await onStatus(reason.map(Status.attention) ?? .active)
                 backoff = 1
                 delay = pollInterval
@@ -54,10 +73,32 @@ package struct TrackerSyncWorker: Sendable {
     }
 
     package func syncOnce() async throws {
+        try await syncOnce(productionSmokeStore: nil)
+    }
+
+    package func syncProductionSmokeOnce(for scratch: TrackerSyncProductionSmokeStores.ScratchStore) async throws {
+        try await syncOnce(productionSmokeStore: scratch)
+    }
+
+    private func syncOnce(productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?) async throws {
+        try await requireAllowedScope(productionSmokeStore: productionSmokeStore)
         let lock = try acquireDatabaseLock()
         defer { close(lock) }
-        if let reason = try await exchange() {
+        if let reason = try await exchange(productionSmokeStore: productionSmokeStore) {
             throw ArcError.conflict("Tracker sync needs attention: \(reason)")
+        }
+    }
+
+    private func requireAllowedScope(productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?) async throws {
+        let scope = transport.scope
+        let allowed = productionSmokeStore.map { productionStore == nil && $0.permits(scope, for: store) }
+            ?? productionStore.map { $0.permits(scope, for: store) }
+            ?? (scope.environment != TrackerSyncProductionStore.environment)
+        guard allowed else {
+            throw ArcError.invalidArgument("Production tracker sync requires explicit Production authorization.")
+        }
+        if let productionStore {
+            try await store.read { try productionStore.requireBound($0, scope: scope) }
         }
     }
 
@@ -75,28 +116,36 @@ package struct TrackerSyncWorker: Sendable {
         return descriptor
     }
 
-    private func exchange(onStart: @Sendable () async -> Void = {}) async throws -> String? {
+    private func exchange(
+        productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore? = nil, onWork: @Sendable (Work) async -> Void = { _ in }
+    ) async throws -> String? {
         try await checkAccount()
         let scope = transport.scope
         let (cursor, enrollment) = try await lease.write(to: store) { db in
-            (try TrackerSyncExchangeStorage.open(db, scope: scope), try TrackerSyncEnrollmentStorage.state(db))
+            try productionStore?.requireBound(db, scope: scope)
+            return (try TrackerSyncExchangeStorage.open(db, scope: scope), try TrackerSyncEnrollmentStorage.state(db))
         }
-        await onStart()
         try lease.check()
         if let enrollment, enrollment.phase == .seeding || enrollment.phase == .joining {
             guard let enrollmentTransport = transport as? any TrackerSyncEnrollmentTransport else {
                 throw ArcError.invalidArgument("This transport cannot resume tracker enrollment.")
             }
             if enrollment.phase == .seeding {
-                try await TrackerSyncEnrollment(store: store, transport: enrollmentTransport, lease: lease).resumeSeed(enrollment)
+                try await TrackerSyncEnrollment(store: store, transport: enrollmentTransport, lease: lease,
+                                                productionSmokeStore: productionSmokeStore,
+                                                productionStore: productionStore).resumeSeed(enrollment, onWork: onWork)
                 return nil
             }
+            await onWork(.downloading)
+            try await checkAccount()
             guard let seed = try await enrollmentTransport.seed(), seed.id == enrollment.seedID, seed.isComplete else {
                 throw ArcError.conflict("The confirmed tracker seed marker is no longer available.")
             }
             try await checkAccount()
             return try await finishJoin(since: cursor)
         }
+        await onWork(.exchanging)
+        try lease.check()
         try await lease.traceOperation("record-feed") {
             try await receivePages(since: cursor)
             try await applyInbox()

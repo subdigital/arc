@@ -4,6 +4,7 @@ import Foundation
 /// In-memory zone with a conditional atomic batch and a separately controllable paginated feed.
 actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollmentTransport {
     nonisolated let scope: TrackerSyncScope
+    private var accountMatches = true
     private var current: [TrackerSyncStorage.Key: TrackerSyncRecord] = [:]
     private var history: [TrackerSyncRecord] = []
     private var currentCounter: TrackerSyncCounter?
@@ -22,6 +23,20 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     private var beforePage: (@Sendable () async -> Void)?
     private var beforeSave: [TrackerSyncStorage.Key: @Sendable () async throws -> Void] = [:]
     private var loseResponse: Set<TrackerSyncStorage.Key> = []
+    private var seedLookupFailures: [TrackerSyncStorage.Key: TrackerSyncTransportError] = [:]
+    private var seedLookupOmissions: Set<TrackerSyncStorage.Key> = []
+    private var lostSeedCreateReply: TrackerSyncTransportError?
+    private var seedCreateRequestFailure: TrackerSyncTransportError?
+    private var afterSeedLookup: (@Sendable () async -> Void)?
+    private var afterSeedCreate: (@Sendable () async -> Void)?
+    private var beforeAssetConfirm: [TrackerSyncAsset: @Sendable () async -> Void] = [:]
+    private var concurrentAssetConfirmations = 0
+    private(set) var peakConcurrentAssetConfirmations = 0
+    private(set) var attemptedAssets: [TrackerSyncAsset] = []
+    private(set) var seedLookupCalls: [[TrackerSyncStorage.Key]] = []
+    private(set) var seedCreateCalls: [Set<TrackerSyncStorage.Key>] = []
+    private(set) var pointReads = 0
+    private(set) var pointSaves = 0
     private var assets: [TrackerSyncAsset: Data] = [:]
     private var rejectAssetOnce = false
     private var loseAssetResponseOnce = false
@@ -30,13 +45,19 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     private(set) var assetDownloads = 0
     private(set) var requestedTokens: [Data?] = []
     private(set) var saved: [TrackerSyncRecord] = []
+    private(set) var saveAttempts: [TrackerSyncStorage.Key] = []
     private(set) var counterConflicts = 0
 
     init(scope: TrackerSyncScope) {
         self.scope = scope
     }
 
-    func validateAccount() async throws {}
+    static let accountMismatch = ArcError.conflict("The fake account changed.")
+    func validateAccount() async throws {
+        guard accountMatches else { throw Self.accountMismatch }
+    }
+    func setAccountMatches(_ matches: Bool) { accountMatches = matches }
+
 
     func changes(since token: Data?) async throws -> TrackerSyncPage {
         requestedTokens.append(token)
@@ -55,7 +76,63 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
                      moreComing: end < visibleEnd, containsCounter: currentCounter != nil, completedSeedID: seedInFeed)
     }
 
-    func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord? { storedRecord(for: key) }
+    func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord? {
+        pointReads += 1
+        return storedRecord(for: key)
+    }
+
+    func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async throws -> TrackerSyncSeedBatch {
+        seedLookupCalls.append(keys)
+        var outcomes: [TrackerSyncStorage.Key: Result<TrackerSyncSeedBatch.Receipt, any Error>] = [:]
+        for key in keys {
+            if let error = seedLookupFailures.removeValue(forKey: key) {
+                outcomes[key] = .failure(error)
+            } else if seedLookupOmissions.remove(key) == nil {
+                outcomes[key] = .success(current[key].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent)
+            }
+        }
+        if let hook = afterSeedLookup {
+            afterSeedLookup = nil
+            await hook()
+        }
+        return .init(outcomes: outcomes)
+    }
+
+    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
+        seedCreateCalls.append(Set(bodies.keys))
+        saveAttempts.append(contentsOf: bodies.keys)
+        var outcomes: [TrackerSyncStorage.Key: Result<TrackerSyncSeedBatch.Receipt, any Error>] = [:]
+        for (key, body) in bodies {
+            do {
+                if let hook = beforeSave.removeValue(forKey: key) { try await hook() }
+                guard current[key] == nil else { throw TrackerSyncTransportError.conditionalConflict }
+                let record = append(key, body: body)
+                saved.append(record)
+                if loseResponse.remove(key) == nil { outcomes[key] = .success(.record(record)) }
+            } catch {
+                outcomes[key] = .failure(error)
+            }
+        }
+        if let hook = afterSeedCreate {
+            afterSeedCreate = nil
+            await hook()
+        }
+        if let lost = lostSeedCreateReply {
+            lostSeedCreateReply = nil
+            return .init(outcomes: [:], requestFailure: lost)
+        }
+        let failure = seedCreateRequestFailure
+        seedCreateRequestFailure = nil
+        return .init(outcomes: outcomes, requestFailure: failure)
+    }
+
+    func omitSeedLookup(for key: TrackerSyncStorage.Key) { seedLookupOmissions.insert(key) }
+    func failSeedLookup(for key: TrackerSyncStorage.Key, error: TrackerSyncTransportError) { seedLookupFailures[key] = error }
+    func afterNextSeedLookup(_ hook: @escaping @Sendable () async -> Void) { afterSeedLookup = hook }
+    func afterNextSeedCreate(_ hook: @escaping @Sendable () async -> Void) { afterSeedCreate = hook }
+    func loseNextSeedCreateReply(_ error: TrackerSyncTransportError) { lostSeedCreateReply = error }
+    func failNextSeedCreateRequest(_ error: TrackerSyncTransportError) { seedCreateRequestFailure = error }
+
 
     func counter() async throws -> TrackerSyncCounter? { storedCounter }
 
@@ -111,6 +188,8 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
         expectedRevision: String?,
         advancing counter: TrackerSyncCounterAdvance?
     ) async throws -> TrackerSyncRecord {
+        pointSaves += 1
+        saveAttempts.append(key)
         if let hook = beforeSave.removeValue(forKey: key) { try await hook() }
         guard current[key]?.revision == expectedRevision else { throw TrackerSyncTransportError.conditionalConflict }
         if let counter {
@@ -160,8 +239,17 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
         assets[asset] = data
     }
 
+    func beforeConfirming(_ asset: TrackerSyncAsset, _ hook: @escaping @Sendable () async -> Void) {
+        beforeAssetConfirm[asset] = hook
+    }
+
     func confirmAsset(_ asset: TrackerSyncAsset, data: Data) async throws {
         assetConfirmations += 1
+        attemptedAssets.append(asset)
+        concurrentAssetConfirmations += 1
+        peakConcurrentAssetConfirmations = max(peakConcurrentAssetConfirmations, concurrentAssetConfirmations)
+        defer { concurrentAssetConfirmations -= 1 }
+        if let hook = beforeAssetConfirm.removeValue(forKey: asset) { await hook() }
         if rejectAssetOnce {
             rejectAssetOnce = false
             throw TrackerSyncTransportError.retryable()

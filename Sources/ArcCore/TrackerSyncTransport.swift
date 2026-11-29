@@ -1,7 +1,7 @@
 import Foundation
 
 /// The account and private zone that own a database's cursor and pending writes.
-package struct TrackerSyncScope: Equatable, Sendable {
+package struct TrackerSyncScope: Codable, Equatable, Sendable {
     package let trackerID: UUID
     package let container: String
     package let environment: String
@@ -112,9 +112,33 @@ package struct TrackerSyncRemoteSeed: Equatable, Sendable {
     }
 }
 
+/// Results from one seed metadata request. An omitted key is an unknown outcome, not an absent record.
+package struct TrackerSyncSeedBatch: Sendable {
+    package enum Receipt: Sendable {
+        case absent
+        case record(TrackerSyncRecord)
+    }
+
+    // Small enough to limit aggregate payload/receipt size and the work retried after a lost reply.
+    // File bytes are deliberately excluded and confirmed separately.
+    package static let maximumRecords = 25
+    package let outcomes: [TrackerSyncStorage.Key: Result<Receipt, any Error>]
+    package let requestFailure: (any Error)?
+
+    package init(outcomes: [TrackerSyncStorage.Key: Result<Receipt, any Error>], requestFailure: (any Error)? = nil) {
+        self.outcomes = outcomes
+        self.requestFailure = requestFailure
+    }
+}
+
 package protocol TrackerSyncEnrollmentTransport: TrackerSyncTransport {
+    /// Multi-ID point lookup. Only an explicit not-found result for a requested key is `.absent`.
+    func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async throws -> TrackerSyncSeedBatch
+    /// Non-atomic conditional creates, never updates. Return known outcomes even if other items failed.
+    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch
     /// Provision a custom zone for a locally bound seed that has not yet observed a remote reservation.
     func provisionSeedZone() async throws
+    func requireGuidedClaim(_ id: UUID) async throws
     func seed() async throws -> TrackerSyncRemoteSeed?
     /// Conditionally creates the reservation and initializes the counter as one durable write.
     func reserveSeed(id: UUID, highWater: Int) async throws -> TrackerSyncRemoteSeed
@@ -124,4 +148,8 @@ package protocol TrackerSyncEnrollmentTransport: TrackerSyncTransport {
 
 package extension TrackerSyncEnrollmentTransport {
     func provisionSeedZone() async throws {}
+
+    func requireGuidedClaim(_ id: UUID) async throws {
+        throw ArcError.invalidArgument("This transport cannot verify a guided Production upload claim.")
+    }
 }

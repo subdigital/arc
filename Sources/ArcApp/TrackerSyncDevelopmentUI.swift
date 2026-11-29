@@ -39,8 +39,8 @@ enum TrackerSyncDevelopmentUI {
         let lock = try invocation.database.lockUISession()
         let trackerID = invocation.trackerID
         let configuration = TrackerSyncSession.Configuration(
-            trackerID: trackerID, container: container,
-            account: { try await CloudKitTrackerSyncTransport.account(in: CKContainer(identifier: container)) },
+            mode: .development(trackerID), container: container,
+            account: { lease in try await CloudKitTrackerSyncTransport.account(in: CKContainer(identifier: container), lease: lease) },
             makeTransport: { scope, lease in
                 CloudKitTrackerSyncTransport(scope: scope, zoneName: zoneName(for: trackerID), lease: lease)
             }

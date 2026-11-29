@@ -15,6 +15,7 @@ enum TrackerSyncEnrollmentStorage {
     }
 
     struct Snapshot: Sendable {
+        let ordinal: Int64
         let key: TrackerSyncStorage.Key
         let fields: String
         let assignedNumber: Int?
@@ -23,6 +24,7 @@ enum TrackerSyncEnrollmentStorage {
         let assetConfirmed: Bool
 
         init(_ row: Row) {
+            ordinal = row["ordinal"]
             key = .init(kind: row["entity_kind"], id: row["entity_id"])
             fields = row["fields"]
             assignedNumber = row["assigned_number"]
@@ -61,9 +63,19 @@ enum TrackerSyncEnrollmentStorage {
     }
 
     static func state(_ db: Database) throws -> State? {
-        try Row.fetchOne(db, sql: "SELECT * FROM tracker_sync_enrollment WHERE singleton = 1").map {
-            State(phase: $0["phase"], seedID: $0["seed_id"], highWater: $0["high_water"], joinMarkerSeen: $0["join_marker_seen"])
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM tracker_sync_enrollment WHERE singleton = 1") else { return nil }
+        // Read the stored types without SQLite coercion: a damaged enrollment must fail reopening, not trap.
+        guard case let .string(phaseValue) = try row.decode(DatabaseValue.self, forColumn: "phase").storage,
+              let phase = Phase(rawValue: phaseValue),
+              case let .string(seedValue) = try row.decode(DatabaseValue.self, forColumn: "seed_id").storage,
+              let seedID = UUID(uuidString: seedValue),
+              case let .int64(highWaterValue) = try row.decode(DatabaseValue.self, forColumn: "high_water").storage,
+              let highWater = Int(exactly: highWaterValue), highWater >= 0,
+              case let .int64(marker) = try row.decode(DatabaseValue.self, forColumn: "join_marker_seen").storage,
+              marker == 0 || marker == 1 else {
+            throw ArcError(.internal, "Invalid tracker sync enrollment state.")
         }
+        return State(phase: phase, seedID: seedID, highWater: highWater, joinMarkerSeen: marker == 1)
     }
 
     /// Returns false only for an idempotent request to resume the same scoped operation.
@@ -103,7 +115,7 @@ enum TrackerSyncEnrollmentStorage {
             """, arguments: [phase, seedID.uuidString, highWater])
     }
 
-    static func freezeSnapshot(_ db: Database, seedID: UUID) throws {
+    static func freezeSnapshot(_ db: Database, seedID: UUID, verifiedAssets: [String: TrackerSyncAsset]? = nil) throws {
         for kind in TrackerSyncStorage.Kind.allCases {
             let paths = kind == .attachment ? "CASE WHEN NEW.kind = 'file' THEN NEW.title END, NEW.path" : "NULL, NULL"
             let assignedNumber = kind == .ticket ? "CASE WHEN NEW.prefix = 'ARC' THEN NEW.number END" : "NULL"
@@ -112,6 +124,21 @@ enum TrackerSyncEnrollmentStorage {
                 SELECT ?, \(kind.identitySQL("NEW.")), \(TrackerSyncStorage.snapshotFields(for: kind)), \(assignedNumber), \(paths)
                 FROM \(kind.rawValue) AS NEW
                 """, arguments: [kind])
+        }
+        if let verifiedAssets {
+            let paths = try String.fetchAll(db, sql: """
+                SELECT DISTINCT source_path FROM tracker_sync_seed_snapshot WHERE file_title IS NOT NULL AND source_path IS NOT NULL
+                """)
+            for path in paths {
+                guard let asset = verifiedAssets[path] else {
+                    throw ArcError.conflict("The verified backup is missing a file in the seed snapshot.")
+                }
+                // Pin the bytes from the verified backup, but don't mark them uploaded.
+                try db.execute(sql: """
+                    UPDATE tracker_sync_seed_snapshot SET fields = json_set(fields, '$.assetDigest', ?, '$.size', ?)
+                    WHERE source_path = ? AND file_title IS NOT NULL
+                    """, arguments: [asset.digest, asset.size, path])
+            }
         }
         // Validate the frozen graph with the same rules a joiner uses, before publishing any of it.
         let scratch = try DatabaseQueue(configuration: ArcDatabase.configuration())
@@ -133,15 +160,30 @@ enum TrackerSyncEnrollmentStorage {
         }
     }
 
-    static func nextSnapshot(_ db: Database) throws -> Snapshot? {
-        try Row.fetchOne(db, sql: "SELECT * FROM tracker_sync_seed_snapshot ORDER BY ordinal LIMIT 1").map(Snapshot.init)
+    static func seedRecordCounts(_ db: Database) throws -> (acknowledged: Int, total: Int) {
+        // While seeding, only snapshot acknowledgements write applied revisions, and each removes one snapshot row.
+        let acknowledged = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tracker_sync_applied_revision") ?? 0
+        let remaining = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tracker_sync_seed_snapshot") ?? 0
+        return (acknowledged, acknowledged + remaining)
     }
 
-    static func confirmAsset(_ db: Database, for snapshot: Snapshot, asset: TrackerSyncAsset) throws {
-        try db.execute(sql: """
+    static func hasPendingSnapshots(_ db: Database) throws -> Bool {
+        try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM tracker_sync_seed_snapshot)") == true
+    }
+
+    static func nextSnapshots(_ db: Database) throws -> [Snapshot] {
+        try Row.fetchAll(db, sql: """
+            SELECT * FROM tracker_sync_seed_snapshot ORDER BY ordinal LIMIT ?
+            """, arguments: [TrackerSyncSeedBatch.maximumRecords]).map(Snapshot.init)
+    }
+
+    static func confirmAsset(_ db: Database, for snapshot: Snapshot, asset: TrackerSyncAsset) throws -> Snapshot {
+        guard let confirmed = try Row.fetchOne(db, sql: """
             UPDATE tracker_sync_seed_snapshot SET fields = json_set(fields, '$.assetDigest', ?, '$.size', ?), asset_confirmed = 1
-            WHERE entity_kind = ? AND entity_id = ?
-            """, arguments: [asset.digest, asset.size, snapshot.key.kind, snapshot.key.id])
+            WHERE entity_kind = ? AND entity_id = ? RETURNING *
+            """, arguments: [asset.digest, asset.size, snapshot.key.kind, snapshot.key.id]).map(Snapshot.init) else {
+            throw ArcError(.internal, "The attachment disappeared from the frozen seed snapshot.")
+        }
         let update = { (db: Database) in
             try db.execute(sql: """
                 UPDATE attachment SET asset_digest = ?, size = ?
@@ -153,6 +195,7 @@ enum TrackerSyncEnrollmentStorage {
         } else {
             try update(db)
         }
+        return confirmed
     }
 
     static func acknowledge(_ db: Database, record: TrackerSyncRecord) throws {

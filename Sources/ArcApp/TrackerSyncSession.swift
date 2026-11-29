@@ -1,9 +1,10 @@
 import ArcCore
 import CloudKit
+import Darwin
 import Foundation
 import Observation
 
-/// Owns the disposable tracker worker independently of windows and settings views.
+/// Owns the tracker worker independently of windows and settings views.
 @MainActor @Observable
 final class TrackerSyncSession {
     enum Status: String {
@@ -13,15 +14,81 @@ final class TrackerSyncSession {
         case attention = "Needs Attention"
     }
 
-    struct Configuration: Sendable {
-        let trackerID: UUID
-        let container: String
-        let account: @Sendable () async throws -> String
-        let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncEnrollmentTransport & TrackerSyncAssetTransport
+    enum EnrollmentOption {
+        case development, productionSetup
+    }
 
-        func scope(for account: String) -> TrackerSyncScope {
-            .init(trackerID: trackerID, container: container, environment: TrackerSyncDevelopment.environment, account: account)
+    enum EnrollmentRole {
+        case seed, joiner
+    }
+
+    enum SetupChoice {
+        case upload, download
+    }
+
+    enum Progress: Equatable {
+        case checkingAccount
+        case discovering
+        case backingUp
+        case confirmingUpload
+        case preparingDownload
+        case working(TrackerSyncWorker.Work)
+
+        var label: String {
+            switch self {
+            case .checkingAccount: "Checking your iCloud account…"
+            case .discovering: "Looking for Arc data in iCloud…"
+            case .backingUp: "Making and checking a backup on this Mac…"
+            case .confirmingUpload: "Checking the backup before uploading…"
+            case .preparingDownload: "Preparing a separate copy for your iCloud data…"
+            case .working(.preparingUpload): "Preparing your first upload…"
+            case .working(.uploadingSeed): "Uploading your Arc data…"
+            case .working(.finishingUpload): "Finishing your first upload…"
+            case .working(.downloading): "Downloading your Arc data…"
+            case .working(.exchanging): "Syncing recent changes…"
+            }
         }
+    }
+
+    struct Configuration: Sendable {
+        enum Mode: Sendable {
+            case development(UUID)
+            case production(TrackerSyncProductionStore)
+        }
+
+        let mode: Mode
+        let container: String
+        let account: @Sendable (TrackerSyncFence.Lease) async throws -> String
+        let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncEnrollmentTransport & TrackerSyncAssetTransport
+        var productionSetup: TrackerSyncProductionSetup? = nil
+
+        var productionStore: TrackerSyncProductionStore? {
+            if case let .production(store) = mode { return store }
+            return nil
+        }
+
+        func scope(trackerID: UUID, account: String) -> TrackerSyncScope {
+            .init(trackerID: trackerID, container: container, environment: productionStore == nil
+                  ? TrackerSyncDevelopment.environment : TrackerSyncProductionStore.environment, account: account)
+        }
+
+        func isPaused(in store: ArcStore) async throws -> Bool {
+            if let productionStore { return try await productionStore.isPaused() }
+            return try await TrackerSyncDevelopmentDatabase.isPaused(store)
+        }
+
+        func setPaused(_ paused: Bool, in store: ArcStore) async throws {
+            if let productionStore {
+                try await productionStore.setPaused(paused)
+            } else {
+                try await TrackerSyncDevelopmentDatabase.setPaused(paused, in: store)
+            }
+        }
+    }
+
+    private struct EnrollmentRequest {
+        let role: EnrollmentRole
+        let trackerID: UUID
     }
 
     struct AttachmentAccess: Sendable {
@@ -30,36 +97,48 @@ final class TrackerSyncSession {
     }
 
     private(set) var status: Status = .off
-    private(set) var detail = "Checking this disposable database…"
-    private(set) var canEnroll = false
+    private(set) var detail = "Checking this database…"
+    private(set) var enrollmentOption: EnrollmentOption?
+    var canEnroll: Bool { enrollmentOption != nil }
     private(set) var canRetry = false
     private(set) var isBound = false
     private(set) var isManuallyPaused = false
     private(set) var isChangingPause = false
 
-    let trackerID: UUID
+    private(set) var trackerID: UUID?
+    private(set) var productionRoute: TrackerSyncProductionSetup.Route?
+    private(set) var setupChoice: SetupChoice?
+    private(set) var uploadConfirmation: TrackerSyncProductionSetup.UploadConfirmation?
+    private(set) var isSettingUp = false
+    private(set) var progress: Progress?
+    let dataSelection: TrackerSyncDataSelection?
+    var isProduction: Bool { configuration.productionStore != nil }
+
     @ObservationIgnored private(set) var attachmentAccess: AttachmentAccess?
     @ObservationIgnored private let store: ArcStore
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private let notifications: NotificationCenter
     @ObservationIgnored private let pollInterval: Duration
-    @ObservationIgnored private let sessionLock: FileHandle?
+    @ObservationIgnored private let developmentSessionLock: FileHandle?
+    @ObservationIgnored private var productionSessionLock: FileHandle?
     @ObservationIgnored private let fence: TrackerSyncFence
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activity: Task<Void, Never>?
 
     init(
         store: ArcStore, configuration: Configuration, sessionLock: FileHandle? = nil,
-        notifications: NotificationCenter = .default, pollInterval: Duration = .seconds(10),
+        dataSelection: TrackerSyncDataSelection? = nil, notifications: NotificationCenter = .default,
+        pollInterval: Duration = .seconds(10),
         fence: TrackerSyncFence = TrackerSyncFence()
     ) {
         self.store = store
         self.configuration = configuration
-        self.sessionLock = sessionLock
+        developmentSessionLock = sessionLock
+        self.dataSelection = dataSelection
         self.notifications = notifications
         self.pollInterval = pollInterval
         self.fence = fence
-        trackerID = configuration.trackerID
+        if case let .development(id) = configuration.mode { trackerID = id }
     }
 
     isolated deinit { stop() }
@@ -80,11 +159,92 @@ final class TrackerSyncSession {
         attachmentAccess = nil
         if let observer { notifications.removeObserver(observer) }
         observer = nil
+        productionSessionLock = nil
+        progress = nil
+        isSettingUp = false
     }
 
-    func enroll(as role: TrackerSyncDevelopmentDatabase.Role) {
-        guard canEnroll else { return }
-        schedule(enrolling: role)
+    func enroll(as role: EnrollmentRole) {
+        guard enrollmentOption == .development, let trackerID else { return }
+        schedule(enrolling: .init(role: role, trackerID: trackerID))
+    }
+
+    func discoverProduction(for choice: SetupChoice) {
+        guard !isSettingUp, enrollmentOption == .productionSetup, dataSelection?.hasPeer != true,
+              choice != .download || dataSelection != nil else { return }
+        setupChoice = choice
+        runSetup(.discovering) { session, setup, local, lease in
+            let route = try await setup.discover(for: local, lease: lease)
+            try lease.check()
+            if case .bound = route { session.schedule(); return }
+            session.productionRoute = route
+            if case let .blocked(reason) = route { session.show(.attention, reason) }
+            else { session.show(.off, "Sync is off. No Arc data has been moved.") }
+        }
+    }
+
+    func prepareProductionUpload() {
+        guard case let .upload(offer) = productionRoute else { return }
+        setupChoice = .upload
+        runSetup(.backingUp) { session, setup, local, lease in
+            let confirmation = try await setup.prepareUpload(offer, from: local, lease: lease)
+            try lease.check()
+            session.uploadConfirmation = confirmation
+            session.show(.off, "Arc checked the backup. Your data hasn’t been uploaded.")
+        }
+    }
+
+    func confirmProductionUpload() {
+        guard let uploadConfirmation else { return }
+        runSetup(.confirmingUpload) { session, setup, local, lease in
+            try await setup.confirmUpload(uploadConfirmation, from: local, lease: lease)
+            try lease.check()
+            session.schedule()
+        }
+    }
+
+    func downloadProductionPeer() {
+        guard let dataSelection, !dataSelection.hasPeer, case let .download(offer) = productionRoute else { return }
+        setupChoice = .download
+        runSetup(.preparingDownload) { session, setup, local, lease in
+            let peer = try await setup.download(offer, separatelyFrom: local, lease: lease)
+            try dataSelection.selectDownloadedPeer(peer, lease: lease)
+            session.setupChoice = nil
+            session.show(.off, "Your iCloud data is ready to download when you reopen Arc. This Mac’s Arc data hasn’t changed.")
+        }
+    }
+
+    func cancelProductionSetup() {
+        guard setupChoice != nil else { return }
+        schedule()
+    }
+
+    private func runSetup(_ phase: Progress, operation: @escaping @MainActor (TrackerSyncSession, TrackerSyncProductionSetup,
+                                                                             TrackerSyncProductionStore, TrackerSyncFence.Lease) async throws -> Void) {
+        guard !isSettingUp, enrollmentOption == .productionSetup, let setup = configuration.productionSetup,
+              let local = configuration.productionStore else { return }
+        isSettingUp = true
+        productionRoute = nil
+        uploadConfirmation = nil
+        show(.off, phase.label, progress: phase)
+        let lease = fence.lease()
+        activity = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try lease.check()
+                try await operation(self, setup, local, lease)
+                try lease.check()
+                isSettingUp = false
+            } catch {
+                guard (try? lease.check()) != nil else { return }
+                isSettingUp = false
+                if error is CancellationError {
+                    show(.off, "Setup stopped. Check again to continue.")
+                } else {
+                    showFailure(error, during: phase)
+                }
+            }
+        }
     }
 
     func setPaused(_ paused: Bool) {
@@ -98,15 +258,33 @@ final class TrackerSyncSession {
         schedule()
     }
 
+    nonisolated static func lockDatabaseSession(at path: String) throws -> FileHandle {
+        let descriptor = open(path + ".tracker-sync-ui.lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw ArcError.invalidArgument("Could not open the sync session lock.") }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1, flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            throw ArcError.invalidArgument("Close the other sync session for this database before reopening it.")
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
     private func accountChanged() {
         guard observer != nil, !isChangingPause else { return }
         schedule()
     }
 
-    private func schedule(enrolling role: TrackerSyncDevelopmentDatabase.Role? = nil, pausing: Bool? = nil) {
+    private func schedule(enrolling request: EnrollmentRequest? = nil, pausing: Bool? = nil) {
         fence.invalidate()
         attachmentAccess = nil
-        canEnroll = false
+        productionRoute = nil
+        setupChoice = nil
+        uploadConfirmation = nil
+        isSettingUp = false
+        progress = nil
+        let previousEnrollmentOption = enrollmentOption
+        enrollmentOption = nil
         canRetry = false
         if isBound || pausing != nil {
             status = .paused
@@ -115,52 +293,87 @@ final class TrackerSyncSession {
                 : "Checking the bound iCloud account. You can keep editing locally."
         } else {
             status = .off
-            detail = role == nil ? "Checking this disposable database…" : "Preparing enrollment…"
+            detail = request == nil ? "Checking this database…" : "Preparing enrollment…"
         }
         let previous = activity
         previous?.cancel()
         activity = Task { [weak self, store, configuration, fence, pollInterval] in
+            var didEnroll = false
             do {
-                if let pausing { try await TrackerSyncDevelopmentDatabase.setPaused(pausing, in: store) }
+                if let pausing { try await configuration.setPaused(pausing, in: store) }
                 // Drain a cancelled worker before acquiring the same database lock again.
                 await previous?.value
                 try Task.checkCancellation()
-                if let role {
+                let productionStore = configuration.productionStore
+                if let request {
                     let lease = fence.lease()
-                    let account = try await configuration.account()
+                    let account = try await configuration.account(lease)
                     try lease.check()
-                    guard !account.isEmpty else { throw CloudKitTrackerSyncTransport.AccountError.unavailable }
-                    let engine = TrackerSyncEnrollment(store: store, transport: configuration.makeTransport(configuration.scope(for: account), lease), lease: lease)
-                    switch role {
+                    guard !account.isEmpty, account != CKCurrentUserDefaultName else {
+                        throw CloudKitTrackerSyncTransport.AccountError.unavailable
+                    }
+                    let scope = configuration.scope(trackerID: request.trackerID, account: account)
+                    let transport = configuration.makeTransport(scope, lease)
+                    let engine = TrackerSyncEnrollment(store: store, transport: transport, lease: lease)
+                    switch request.role {
                     case .seed: try await engine.beginSeed()
                     case .joiner: try await engine.beginJoin()
                     }
+                    didEnroll = true
                 }
-                let scope = try await store.trackerSyncScope()
-                let paused = try await TrackerSyncDevelopmentDatabase.isPaused(store)
-                let isEnrolled = try await store.isTrackerSyncEnrolled()
+                let scope: TrackerSyncScope
+                if let productionStore {
+                    let state = try await productionStore.state()
+                    try Task.checkCancellation()
+                    switch state {
+                    case .source, .preparedJoin:
+                        if configuration.productionSetup != nil { self?.enrollmentOption = .productionSetup }
+                        self?.show(.off, "iCloud Sync is off for this Mac’s Arc data.")
+                        return
+                    case .bound(let boundScope, _):
+                        // Only the bound session holding this lock may pause or run sync for the database.
+                        if let self, self.productionSessionLock == nil {
+                            self.productionSessionLock = try Self.lockDatabaseSession(at: store.path)
+                        }
+                        scope = boundScope
+                        self?.trackerID = scope.trackerID
+                    }
+                } else {
+                    let boundScope = try await store.trackerSyncScope()
+                    let isEnrolled = try await store.isTrackerSyncEnrolled()
+                    try Task.checkCancellation()
+                    guard let boundScope else {
+                        guard !isEnrolled else { throw ArcError.conflict("This database has no valid tracker sync scope.") }
+                        self?.enrollmentOption = .development
+                        self?.show(.off, "Sync is off. Seed or join to opt in for this disposable database.")
+                        return
+                    }
+                    guard case let .development(trackerID) = configuration.mode,
+                          boundScope == configuration.scope(trackerID: trackerID, account: boundScope.account), !boundScope.account.isEmpty else {
+                        throw ArcError.conflict("This database is bound to another tracker, container, or CloudKit environment.")
+                    }
+                    scope = boundScope
+                }
+                let paused = try await configuration.isPaused(in: store)
                 try Task.checkCancellation()
                 self?.isManuallyPaused = paused
                 self?.isChangingPause = false
-                guard let scope else {
-                    guard !isEnrolled else { throw ArcError.conflict("This database has no valid tracker sync scope.") }
-                    self?.canEnroll = true
-                    self?.show(.off, "Sync is off. Seed or join to opt in for this disposable database.")
-                    return
-                }
-                guard scope == configuration.scope(for: scope.account), !scope.account.isEmpty else {
-                    throw ArcError.conflict("This database is bound to another tracker, container, or CloudKit environment.")
-                }
                 self?.isBound = true
                 guard !paused else {
                     self?.show(.paused, "Sync is paused on this Mac. You can keep editing locally.")
                     return
                 }
+                self?.show(.active, Progress.checkingAccount.label, progress: .checkingAccount)
                 while true {
                     try Task.checkCancellation()
                     let lease = fence.lease()
                     let transport = configuration.makeTransport(scope, lease)
-                    let worker = TrackerSyncWorker(store: store, transport: transport, lease: lease)
+                    let worker: TrackerSyncWorker
+                    if let productionStore {
+                        worker = TrackerSyncWorker(productionStore: productionStore, transport: transport, lease: lease)
+                    } else {
+                        worker = TrackerSyncWorker(store: store, transport: transport, lease: lease)
+                    }
                     do {
                         try await worker.run(pollInterval: pollInterval, onStatus: { [weak self] result in
                             await self?.report(result, access: .init(transport: transport, lease: lease))
@@ -169,6 +382,7 @@ final class TrackerSyncSession {
                         try lease.check()
                         fence.invalidate()
                         self?.attachmentAccess = nil
+                        self?.canRetry = true
                         self?.showAccountError(error)
                         // Retry only the existing scope. The notification wakes this before the next poll.
                         try await Task.sleep(for: pollInterval)
@@ -180,48 +394,68 @@ final class TrackerSyncSession {
                 self?.attachmentAccess = nil
                 self?.isChangingPause = false
                 self?.canRetry = true
-                if role != nil { self?.canEnroll = true }
-                if let accountError = error as? CloudKitTrackerSyncTransport.AccountError {
-                    self?.showAccountError(accountError)
-                } else if !(error is CancellationError) {
-                    let message = (error as? ArcError)?.message
-                        ?? "CloudKit could not complete sync. Check connectivity and try again."
-                    self?.show(.attention, message)
-                }
+                if request != nil, !didEnroll { self?.enrollmentOption = previousEnrollmentOption }
+                self?.showFailure(error)
             }
         }
     }
 
-    private func report(_ result: TrackerSyncWorker.Status, access: AttachmentAccess) {
+    private func report(_ result: TrackerSyncWorker.Status, access: AttachmentAccess) async {
         guard (try? access.lease.check()) != nil else { return }
         switch result {
-        case .exchanging:
-            if status == .off || status == .paused {
-                show(.active, "Exchanging changes. Initial seed or join may take longer.")
-            }
+        case .working(let work):
+            canRetry = false
+            let phase = Progress.working(work)
+            show(.active, phase.label, progress: phase)
         case .active:
+            canRetry = false
             attachmentAccess = access
-            show(.active, "Sync is running for this disposable tracker.")
+            show(.active, isProduction ? "Arc will sync new changes automatically." : "Sync is running for this disposable tracker.")
         case .attention(let reason):
+            canRetry = true
             attachmentAccess = access
-            show(.attention, reason)
+            show(.attention, isProduction ? "Some Arc data couldn’t sync. Your changes are saved on this Mac. Try again." : reason)
         case .retrying:
+            canRetry = true
             attachmentAccess = nil
-            show(.paused, "CloudKit is temporarily unavailable. Pending changes will retry automatically.")
+            show(.paused, "iCloud is temporarily unavailable. Arc will retry automatically.")
+        }
+    }
+
+    private func showFailure(_ error: any Error, during phase: Progress? = nil) {
+        if let accountError = error as? CloudKitTrackerSyncTransport.AccountError {
+            showAccountError(accountError)
+        } else if !(error is CancellationError) {
+            let arcError = error as? ArcError
+            let message: String
+            if !isProduction || arcError?.code == .databaseBusy || arcError?.code == .schemaTooNew {
+                message = arcError?.message ?? "iCloud couldn’t complete sync. Check your connection and try again."
+            } else {
+                message = switch phase ?? progress {
+                case .discovering: "Arc couldn’t check for your iCloud data. Check your connection and try again."
+                case .backingUp: "Arc couldn’t verify a backup. Make sure this Mac has space and your attached files open, then try again. Nothing was uploaded."
+                case .confirmingUpload: "Arc couldn’t confirm this upload. Your backup or iCloud data may have changed. Check again and make a new backup before uploading."
+                case .preparingDownload: "Arc couldn’t prepare your iCloud data. This Mac’s Arc data hasn’t changed. Check again to retry."
+                default: "Arc couldn’t sync. Your changes are saved on this Mac. Check your connection and attached files, then try again."
+                }
+            }
+            show(.attention, message)
         }
     }
 
     private func showAccountError(_ error: CloudKitTrackerSyncTransport.AccountError) {
         switch error {
         case .unavailable:
-            show(.paused, "iCloud is unavailable. Sign in to the original account to resume; local edits are kept.")
+            let guidance = isBound ? "Sign in to the original account to resume." : "Sign in to iCloud and try setup again."
+            show(.paused, "iCloud is unavailable. \(guidance) Local edits are kept.")
         case .mismatch:
-            show(.attention, "Sync is paused because the iCloud account changed. Return to the original account or use a separate database.")
+            show(.attention, "The iCloud account changed. Sign in to the original account to continue. Your Arc data is still on this Mac.")
         }
     }
 
-    private func show(_ status: Status, _ detail: String) {
+    private func show(_ status: Status, _ detail: String, progress: Progress? = nil) {
         self.status = status
         self.detail = detail
+        self.progress = progress
     }
 }

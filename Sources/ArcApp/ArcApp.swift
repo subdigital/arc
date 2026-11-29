@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)
         guard !CommandLine.arguments.contains(TrackerSyncDevelopmentUI.flag),
+              !CommandLine.arguments.contains(TrackerSyncProductionUI.flag),
               ProcessInfo.processInfo.environment["ARC_SYNC_PREVIEW_SESSION"] != nil else { return }
         Task { @concurrent in
             guard let container = try? TrackerSyncDevelopment.signedDevelopmentContainer() else { return }
@@ -31,6 +32,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private enum ArcAppEntryPoint {
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.contains(TrackerSyncProductionSmoke.flag) {
+            do {
+                try await TrackerSyncProductionSmoke.run(arguments: arguments)
+            } catch {
+                let message = (error as? ArcError)?.message ?? String(describing: error)
+                FileHandle.standardError.write(Data("Production smoke stopped: \(message)\n".utf8))
+                exit(EXIT_FAILURE)
+            }
+            return
+        }
         if arguments.contains(TrackerSyncDevelopment.flag) {
             await TrackerSyncDevelopment.run(arguments: arguments)
             return
@@ -43,6 +54,8 @@ struct ArcApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: AppModel?
     @State private var startupError: String?
+    @State private var showingDataSelectionWarning = false
+    private var dataSelectionWarning: String?
 
     init() {
         do {
@@ -51,10 +64,16 @@ struct ArcApp: App {
             if arguments.contains(TrackerSyncDevelopmentUI.flag) {
                 let (store, session) = try TrackerSyncDevelopmentUI.open(arguments: arguments)
                 model = AppModel(store: store, trackerSync: session)
+            } else if arguments.contains(TrackerSyncProductionUI.flag) || arguments.contains(TrackerSyncProductionUI.prepareFlag) {
+                let (store, session) = try TrackerSyncProductionUI.open(arguments: arguments)
+                model = AppModel(store: store, trackerSync: session)
             } else {
-                model = AppModel(store: try ArcStore())
+                let launch = try TrackerSyncProductionUI.openNormal()
+                model = AppModel(store: launch.store, trackerSync: launch.session)
+                dataSelectionWarning = launch.warning
+                _showingDataSelectionWarning = State(initialValue: launch.warning != nil)
             }
-            model.persistNavigation()
+            if model.trackerSync?.dataSelection?.current != .iCloud { model.persistNavigation() }
             model.start()
             _model = State(initialValue: model)
         } catch {
@@ -67,6 +86,11 @@ struct ArcApp: App {
             Group {
                 if let model {
                     MainWindow().environment(model)
+                        .alert("Using This Mac’s Arc Data", isPresented: $showingDataSelectionWarning) {
+                            Button("OK", role: .cancel) {}
+                        } message: {
+                            Text(dataSelectionWarning ?? "")
+                        }
                 } else {
                     StartupErrorView(message: startupError ?? "Arc could not open its database.")
                 }
