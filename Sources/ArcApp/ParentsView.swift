@@ -1,5 +1,6 @@
 import ArcCore
 import SwiftUI
+import ArcUI
 
 /// The Parents sidebar entry: tickets that have children, grouped by project, with progress.
 struct ParentsOverview: View {

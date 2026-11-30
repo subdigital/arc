@@ -4,6 +4,7 @@ import ArcMarkdown
 import SwiftUI
 import Testing
 @testable import ArcApp
+@testable import ArcUI
 
 /// Renders key views to PNGs for eyeballing. Only runs when ARC_SNAPSHOT_DIR is set:
 ///   ARC_SNAPSHOT_DIR=/tmp/arc-snapshots swift test --filter SnapshotTests

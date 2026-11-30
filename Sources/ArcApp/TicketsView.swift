@@ -1,5 +1,6 @@
 import ArcCore
 import SwiftUI
+import ArcUI
 
 /// Everything shown for one scope: filter bar, then the list or the board.
 struct TicketsView: View {

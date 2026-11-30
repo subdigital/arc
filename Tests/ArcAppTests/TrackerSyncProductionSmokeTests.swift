@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import ArcApp
+@testable import ArcSync
 
 @Suite struct TrackerSyncProductionSmokeTests {
     private typealias FakeTransport = TrackerSyncDevelopmentTests.CounterTestTransport

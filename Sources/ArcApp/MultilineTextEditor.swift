@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ArcUI
 
 /// A multiline text editor that uses NSTextView for proper Return key handling.
 /// Plain Return inserts a newline at the caret (the native behavior of NSTextView).

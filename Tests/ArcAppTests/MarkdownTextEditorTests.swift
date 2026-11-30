@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 @testable import ArcApp
+@testable import ArcUI
 
 @MainActor
 @Suite struct MarkdownTextEditorTests {

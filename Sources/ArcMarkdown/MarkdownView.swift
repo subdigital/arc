@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 extension HighlightSwiftHighlighter {
@@ -235,8 +234,7 @@ private struct CodeBlockView: View {
                     Text(language).font(.system(size: 11)).foregroundStyle(context.style.secondaryText)
                 }
                 Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(code, forType: .string)
+                    copyToPasteboard(code)
                     copied = true
                     Task {
                         try? await Task.sleep(for: .seconds(1.5))
@@ -344,7 +342,7 @@ private struct MarkdownImageView: View {
 
     private enum Phase {
         case loading
-        case loaded(NSImage)
+        case loaded(PlatformImage)
         case unavailable
         case failed
     }
@@ -356,7 +354,7 @@ private struct MarkdownImageView: View {
         Group {
             switch phase {
             case .loaded(let image):
-                Image(nsImage: image)
+                Image(platformImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: image.size.width, alignment: .leading)
@@ -379,7 +377,7 @@ private struct MarkdownImageView: View {
             if unavailable {
                 Text("Unavailable")
                 Button("Retry") { retry += 1 }
-                    .buttonStyle(.link)
+                    .linkButtonStyle()
                     .accessibilityLabel("Retry loading \(alt.isEmpty ? "image" : alt)")
             }
         }
@@ -400,7 +398,7 @@ private struct MarkdownImageView: View {
         }
         guard !Task.isCancelled else { return }
         switch result {
-        case .loaded(let data): phase = NSImage(data: data).map(Phase.loaded) ?? .failed
+        case .loaded(let data): phase = PlatformImage(data: data).map(Phase.loaded) ?? .failed
         case .unavailable: phase = .unavailable
         case .failed: phase = .failed
         }

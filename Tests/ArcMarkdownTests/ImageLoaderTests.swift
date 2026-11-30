@@ -1,18 +1,12 @@
-import AppKit
 import Foundation
 import Testing
 @testable import ArcMarkdown
 
 @Suite struct ImageLoaderTests {
+    /// A 1×1 indigo PNG, so the fixture needs no platform drawing API.
     private func makePNG() throws -> Data {
-        let image = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
-            NSColor.systemIndigo.setFill()
-            rect.fill()
-            return true
-        }
-        let tiff = try #require(image.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: tiff))
-        return try #require(bitmap.representation(using: .png, properties: [:]))
+        let base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOIy3r4HwAFKAKdgRvTUQAAAABJRU5ErkJggg=="
+        return try #require(Data(base64Encoded: base64))
     }
 
     private func fixture() throws -> URL {
@@ -31,7 +25,7 @@ import Testing
                 Issue.record("failed to load \(source)")
                 continue
             }
-            #expect(NSImage(data: data) != nil)
+            #expect(PlatformImage(data: data) != nil)
         }
     }
 

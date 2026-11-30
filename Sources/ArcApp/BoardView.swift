@@ -2,6 +2,7 @@ import AppKit
 import ArcCore
 import SwiftUI
 import UniformTypeIdentifiers
+import ArcUI
 
 /// What travels during a drag: the ticket's id.
 struct TicketDragItem: Codable, Transferable {

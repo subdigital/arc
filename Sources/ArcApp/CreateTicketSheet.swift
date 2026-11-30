@@ -1,5 +1,6 @@
 import ArcCore
 import SwiftUI
+import ArcUI
 
 struct CreateTicketSheet: View {
     @Environment(AppModel.self) private var app
@@ -276,25 +277,6 @@ struct CreateTicketSheet: View {
         }
         return resolved
     }
-}
-
-struct PendingPastedImage: Codable, Equatable {
-    let id: UUID
-    let image: PastedImage
-
-    init(id: UUID = UUID(), image: PastedImage) {
-        self.id = id
-        self.image = image
-    }
-
-    var source: String { "arc-pasted-image://\(id.uuidString)" }
-    var altText: String {
-        image.filename
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "[", with: "\\[")
-            .replacingOccurrences(of: "]", with: "\\]")
-    }
-    var markdown: String { "![\(altText)](\(source))" }
 }
 
 /// Capsule used for the property chips in the creation sheet.

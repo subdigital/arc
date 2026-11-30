@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
-
-struct PastedImage: Codable, Equatable, Sendable {
-    let data: Data
-    let filename: String
-}
+import ArcUI
 
 @MainActor
 enum PastedImages {

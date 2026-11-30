@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 public enum ImageLoadResult: Sendable, Equatable {
@@ -25,7 +24,7 @@ public actor ImageLoader {
         if let cached = cache.object(forKey: source as NSString) { return .loaded(cached as Data) }
         if failures.contains(source) { return .failed }
 
-        guard let data = await fetch(source), NSImage(data: data) != nil else {
+        guard let data = await fetch(source), PlatformImage(data: data) != nil else {
             failures.insert(source)
             return .failed
         }

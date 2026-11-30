@@ -3,10 +3,15 @@ import PackageDescription
 
 let package = Package(
     name: "Arc",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .executable(name: "arc", targets: ["arc"]),
         .executable(name: "ArcApp", targets: ["ArcApp"]),
+        // Libraries shared with the iOS app project.
+        .library(name: "ArcCore", targets: ["ArcCore"]),
+        .library(name: "ArcMarkdown", targets: ["ArcMarkdown"]),
+        .library(name: "ArcSync", targets: ["ArcSync"]),
+        .library(name: "ArcUI", targets: ["ArcUI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", exact: "7.11.1"),
@@ -37,6 +42,14 @@ let package = Package(
                 .product(name: "HighlightSwift", package: "HighlightSwift"),
             ]
         ),
+        .target(
+            name: "ArcSync",
+            dependencies: ["ArcCore", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
+        .target(
+            name: "ArcUI",
+            dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
         .executableTarget(
             name: "arc",
             dependencies: [
@@ -47,12 +60,14 @@ let package = Package(
         ),
         .executableTarget(
             name: "ArcApp",
-            dependencies: ["ArcCore", "ArcAgentKit", "ArcMarkdown", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: ["ArcCore", "ArcAgentKit", "ArcMarkdown", "ArcSync", "ArcUI", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .testTarget(name: "ArcCoreTests", dependencies: ["ArcCore"]),
         .testTarget(name: "ArcAgentKitTests", dependencies: ["ArcAgentKit", "ArcCore", "arc"]),
         .testTarget(name: "ArcMarkdownTests", dependencies: ["ArcMarkdown"]),
-        .testTarget(name: "ArcAppTests", dependencies: ["ArcApp", "ArcCore"]),
+        .testTarget(name: "ArcSyncTests", dependencies: ["ArcSync", "ArcCore"]),
+        .testTarget(name: "ArcUITests", dependencies: ["ArcUI", "ArcCore", "ArcSync"]),
+        .testTarget(name: "ArcAppTests", dependencies: ["ArcApp", "ArcCore", "ArcSync", "ArcUI"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,7 +1,9 @@
 import AppKit
 import ArcCore
+import ArcSync
 import CloudKit
 import Foundation
+import ArcUI
 
 /// One-shot verification of the disposable Development UI tracker without driving interprocess UI events.
 enum TrackerSyncFullDevelopment {

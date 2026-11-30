@@ -43,14 +43,14 @@ private struct Cross: Shape {
 }
 
 /// Linear-style circular status glyph, used everywhere a status appears.
-struct StatusGlyph: View {
-    let status: TicketStatus
-    var size: CGFloat = 14
+package struct StatusGlyph: View {
+    package let status: TicketStatus
+    package var size: CGFloat = 14
 
     private var ringWidth: CGFloat { size / 9 }
     private var ringInset: CGFloat { ringWidth / 2 }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             switch status {
             case .backlog:
@@ -86,14 +86,19 @@ struct StatusGlyph: View {
             Pie(fraction: fraction).fill(color).padding(size * 0.25)
         }
     }
+
+    package init(status: TicketStatus, size: CGFloat = 14) {
+        self.status = status
+        self.size = size
+    }
 }
 
 /// Priority glyph: three ascending bars (lit = priority), an urgent badge, or faint dashes for none.
-struct PriorityGlyph: View {
-    let priority: TicketPriority
-    var size: CGFloat = 14
+package struct PriorityGlyph: View {
+    package let priority: TicketPriority
+    package var size: CGFloat = 14
 
-    var body: some View {
+    package var body: some View {
         Group {
             switch priority {
             case .urgent:
@@ -130,6 +135,11 @@ struct PriorityGlyph: View {
                     .frame(width: size * 0.2, height: size * (0.4 + 0.25 * CGFloat(index)))
             }
         }
+    }
+
+    package init(priority: TicketPriority, size: CGFloat = 14) {
+        self.priority = priority
+        self.size = size
     }
 }
 

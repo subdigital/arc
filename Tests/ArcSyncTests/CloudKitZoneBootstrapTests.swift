@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ArcApp
+@testable import ArcSync
 
 @Suite struct CloudKitZoneBootstrapTests {
     @Test func repeatedBootstrapSavesTheSameCustomZone() async {

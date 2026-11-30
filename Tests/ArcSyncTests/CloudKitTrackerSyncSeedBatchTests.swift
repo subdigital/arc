@@ -1,4 +1,4 @@
-@testable import ArcApp
+@testable import ArcSync
 @testable import ArcCore
 import CloudKit
 import Foundation

@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import ArcCore
 import Foundation
 import GRDB
@@ -6,13 +10,13 @@ import Observation
 
 /// Tells the UI when the database changed, no matter who changed it (design.md §5):
 /// 1. commits made in this process (GRDB region observation),
-/// 2. the distributed notification `arc` posts after each write,
+/// 2. the distributed notification `arc` posts after each write (macOS only; on iOS the app is the only writer),
 /// 3. a once-a-second `PRAGMA data_version` poll, which catches everything else.
 /// Signals are coalesced: `generation` goes up once per 100 ms burst. Views refetch when it changes.
 @MainActor
 @Observable
-final class ChangeFeed {
-    private(set) var generation = 0
+package final class ChangeFeed {
+    package private(set) var generation = 0
 
     @ObservationIgnored private let store: ArcStore
     @ObservationIgnored private let pollInterval: Duration
@@ -26,12 +30,12 @@ final class ChangeFeed {
     @ObservationIgnored private var versionConnection: DatabaseQueue?
     @ObservationIgnored private var lastVersion: Int?
 
-    init(
+    package init(
         store: ArcStore,
         pollInterval: Duration = .seconds(1),
         debounce: Duration = .milliseconds(100),
         listensForSystemSignals: Bool = true,
-        isActive: @escaping @MainActor () -> Bool = { NSApp?.isActive ?? true }
+        isActive: @escaping @MainActor () -> Bool = ChangeFeed.applicationIsActive
     ) {
         self.store = store
         self.pollInterval = pollInterval
@@ -40,7 +44,7 @@ final class ChangeFeed {
         self.isActive = isActive
     }
 
-    func start() {
+    package func start() {
         guard pollTask == nil else { return }
 
         observation = DatabaseRegionObservation(tracking: .fullDatabase).start(
@@ -54,13 +58,24 @@ final class ChangeFeed {
         // The distributed notification is machine-wide, so anything else running (other tests, a real
         // Arc, the CLI) can post it. Tests that assert exact tick counts turn this off.
         if listensForSystemSignals {
+            #if os(macOS)
             tokens.append(DistributedNotificationCenter.default().addObserver(
                 forName: ArcChange.notificationName, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.signal() }
             })
+            let didBecomeActive = NSApplication.didBecomeActiveNotification
+            #else
+            // In-process writes through another store (such as the sync worker's) post this too.
             tokens.append(NotificationCenter.default.addObserver(
-                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+                forName: ArcChange.notificationName, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.signal() }
+            })
+            let didBecomeActive = UIApplication.didBecomeActiveNotification
+            #endif
+            tokens.append(NotificationCenter.default.addObserver(
+                forName: didBecomeActive, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.checkNow() }
             })
@@ -81,14 +96,16 @@ final class ChangeFeed {
         }
     }
 
-    func stop() {
+    package func stop() {
         pollTask?.cancel()
         pollTask = nil
         debounceTask?.cancel()
         debounceTask = nil
         observation = nil
         for token in tokens {
+            #if os(macOS)
             DistributedNotificationCenter.default().removeObserver(token)
+            #endif
             NotificationCenter.default.removeObserver(token)
         }
         tokens = []
@@ -97,7 +114,7 @@ final class ChangeFeed {
     }
 
     /// Requests a refresh; bursts within the debounce window produce one tick.
-    func signal() {
+    package func signal() {
         guard debounceTask == nil else { return }
         debounceTask = Task { [weak self] in
             try? await Task.sleep(for: self?.debounce ?? .milliseconds(100))
@@ -108,7 +125,7 @@ final class ChangeFeed {
     }
 
     /// Polls immediately (used when the app becomes active again).
-    func checkNow() {
+    package func checkNow() {
         Task { await poll() }
     }
 
@@ -128,5 +145,16 @@ final class ChangeFeed {
         return await Task.detached {
             try? connection.read { try Int.fetchOne($0, sql: "PRAGMA data_version") }
         }.value
+    }
+}
+
+extension ChangeFeed {
+    /// Whether the app is frontmost; the poll is skipped while it is not.
+    package static func applicationIsActive() -> Bool {
+        #if os(macOS)
+        NSApp?.isActive ?? true
+        #else
+        UIApplication.shared.applicationState == .active
+        #endif
     }
 }

@@ -1,16 +1,16 @@
-import AppKit
 import ArcCore
 import ArcMarkdown
+import ArcSync
 import Foundation
 import Observation
 
 /// What the sidebar has selected.
-enum SidebarSelection: Hashable, Sendable {
+package enum SidebarSelection: Hashable, Sendable {
     case allTasks
     case parents
     case project(String)
 
-    var scope: Scope? {
+    package var scope: Scope? {
         switch self {
         case .allTasks: .allTasks
         case .parents: nil
@@ -20,42 +20,52 @@ enum SidebarSelection: Hashable, Sendable {
 }
 
 /// Pushed onto the content `NavigationStack`.
-enum Route: Hashable, Sendable {
+package enum Route: Hashable, Sendable {
     case ticket(String)
     case children(String)
 }
 
 /// Which ticket property picker the keyboard asked for (S / P).
-struct PickerRequest: Equatable, Identifiable {
-    enum Kind { case status, priority }
-    var ticketIDs: [String]
-    var kind: Kind
+package struct PickerRequest: Equatable, Identifiable {
+    package enum Kind { case status, priority }
+    package var ticketIDs: [String]
+    package var kind: Kind
 
-    var id: String { "\(ticketIDs.joined(separator: ","))-\(kind)" }
+    package var id: String { "\(ticketIDs.joined(separator: ","))-\(kind)" }
+
+    package init(ticketIDs: [String], kind: Kind) {
+        self.ticketIDs = ticketIDs
+        self.kind = kind
+    }
 }
 
 /// A place in the app's navigation history.
-struct NavigationState: Equatable {
-    var selection: SidebarSelection
-    var path: [Route]
+package struct NavigationState: Equatable {
+    package var selection: SidebarSelection
+    package var path: [Route]
+
+    package init(selection: SidebarSelection, path: [Route]) {
+        self.selection = selection
+        self.path = path
+    }
 }
 
 @MainActor
 @Observable
-final class AppModel {
-    let store: ArcStore
-    let feed: ChangeFeed
-    let trackerSync: TrackerSyncSession?
-    let settingsStore: ViewSettingsStore
-    let ticketDraftStore: TicketDraftStore
+package final class AppModel {
+    package let store: ArcStore
+    package let feed: ChangeFeed
+    package let trackerSync: TrackerSyncSession?
+    package let settingsStore: ViewSettingsStore
+    package let ticketDraftStore: TicketDraftStore
 
-    var selection: SidebarSelection = .allTasks {
+    package var selection: SidebarSelection = .allTasks {
         didSet {
             if selection != oldValue { path = []; checkedTicketIDs = [] }
             recordNavigation()
         }
     }
-    var path: [Route] = [] {
+    package var path: [Route] = [] {
         didSet { recordNavigation() }
     }
 
@@ -64,14 +74,14 @@ final class AppModel {
     @ObservationIgnored private var history = [NavigationState(selection: .allTasks, path: [])]
     @ObservationIgnored private var historyIndex = 0
     @ObservationIgnored private var isRestoringHistory = false
-    private(set) var canGoBack = false
-    private(set) var canGoForward = false
+    package private(set) var canGoBack = false
+    package private(set) var canGoForward = false
 
     /// When set, the current place is saved here so a relaunch (e.g. the dev watch script) lands on the same screen.
-    @ObservationIgnored var navigationDefaults: UserDefaults?
+    @ObservationIgnored package var navigationDefaults: UserDefaults?
 
     /// Restores the saved place, then keeps saving it; call once at launch.
-    func persistNavigation(in defaults: UserDefaults = .standard) {
+    package func persistNavigation(in defaults: UserDefaults = .standard) {
         if let saved = defaults.string(forKey: "navigation.selection") {
             switch saved {
             case "all": selection = .allTasks
@@ -121,8 +131,8 @@ final class AppModel {
         canGoForward = historyIndex < history.count - 1
     }
 
-    func navigateBack() { restore(historyIndex - 1) }
-    func navigateForward() { restore(historyIndex + 1) }
+    package func navigateBack() { restore(historyIndex - 1) }
+    package func navigateForward() { restore(historyIndex + 1) }
 
     private func restore(_ index: Int) {
         guard history.indices.contains(index) else { return }
@@ -134,50 +144,48 @@ final class AppModel {
         updateHistoryFlags()
     }
 
-    private(set) var projects: [Project] = []
-    private(set) var archivedProjects: [Project] = []
-    private(set) var markdownTickets = MarkdownTicketIndex()
-    private(set) var hasLoaded = false
+    package private(set) var projects: [Project] = []
+    package private(set) var archivedProjects: [Project] = []
+    package private(set) var markdownTickets = MarkdownTicketIndex()
+    package private(set) var hasLoaded = false
     /// Tickets the "Set Parent" picker is choosing a parent for.
-    var parentPicking: [String]?
+    package var parentPicking: [String]?
 
-    var ticketIDForCopy: String? {
+    package var ticketIDForCopy: String? {
         switch path.last {
         case .ticket(let id), .children(let id): id
         case nil: selectedTicketID
         }
     }
 
-    private var openTicketID: String? {
+    package var openTicketID: String? {
         guard case .ticket(let id) = path.last else { return nil }
         return id
     }
 
-    var creation: CreationRequest?
-    var projectEditor: ProjectEditorRequest?
-    var error: PresentedError?
-    var picker: PickerRequest?
+    package var creation: CreationRequest?
+    package var projectEditor: ProjectEditorRequest?
+    package var error: PresentedError?
+    package var picker: PickerRequest?
     /// The ticket the keyboard (or a click) last targeted in a list or board.
-    var selectedTicketID: String?
-    var pendingDeletionIDs: [String] = []
+    package var selectedTicketID: String?
+    package var pendingDeletionIDs: [String] = []
     /// Convenience for the single-ticket call sites.
-    var pendingDeletion: String? {
+    package var pendingDeletion: String? {
         get { pendingDeletionIDs.count == 1 ? pendingDeletionIDs.first : nil }
         set { pendingDeletionIDs = newValue.map { [$0] } ?? [] }
     }
     /// Rows ticked for bulk actions (the cursor is `selectedTicketID`).
-    var checkedTicketIDs: Set<String> = []
-    @ObservationIgnored var selectionAnchor: String?
-    var showingShortcuts = false
-    private(set) var toast: Toast?
-    @ObservationIgnored private var keyMonitor: Any?
-    @ObservationIgnored private var mouseMonitor: Any?
+    package var checkedTicketIDs: Set<String> = []
+    @ObservationIgnored package var selectionAnchor: String?
+    package var showingShortcuts = false
+    package private(set) var toast: Toast?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     /// Bumped to ask the visible ticket list to toggle between list and board.
-    private(set) var layoutToggleRequests = 0
+    package private(set) var layoutToggleRequests = 0
 
-    init(
+    package init(
         store: ArcStore,
         trackerSync: TrackerSyncSession? = nil,
         settingsStore: ViewSettingsStore = ViewSettingsStore(),
@@ -190,86 +198,13 @@ final class AppModel {
         self.feed = ChangeFeed(store: store)
     }
 
-    func start() {
+    package func start() {
         trackerSync?.start()
         feed.start()
-        installKeyMonitor()
-    }
-
-    /// Window-level shortcuts that must work whatever has keyboard focus (and never beep):
-    /// C, ?, Esc (leave a ticket page), Delete (delete targets), and browser-style Back/Forward on ⌘← / ⌘→.
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            nonisolated(unsafe) let event = event // delivered on the main thread
-            let consumed = MainActor.assumeIsolated { self?.handle(event) ?? false }
-            return consumed ? nil : event
-        }
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak self] event in
-            nonisolated(unsafe) let event = event
-            let consumed = MainActor.assumeIsolated { self?.handleMouse(event) ?? false }
-            return consumed ? nil : event
-        }
-    }
-
-    /// Mouse side buttons: 3 is Back and 4 is Forward, as in browsers.
-    private func handleMouse(_ event: NSEvent) -> Bool {
-        guard NSApp.keyWindow?.attachedSheet == nil, creation == nil, projectEditor == nil else { return false }
-        switch event.buttonNumber {
-        case 3: navigateBack(); return true
-        case 4: navigateForward(); return true
-        default: return false
-        }
-    }
-
-    private func handle(_ event: NSEvent) -> Bool {
-        guard let window = NSApp.keyWindow, window.sheetParent == nil, window.attachedSheet == nil,
-              window.firstResponder as? NSText == nil, !showingShortcuts, creation == nil, projectEditor == nil
-        else { return false }
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command {
-            switch event.keyCode {
-            case 9: // ⌘V adds pasted images to an open ticket when no text control has focus.
-                guard let ticketID = openTicketID else { return false }
-                let images = PastedImages.read()
-                guard !images.isEmpty else { return false }
-                Task { await attach(images, to: ticketID) }
-                return true
-            case 123: navigateBack(); return true      // ⌘←
-            case 124: navigateForward(); return true   // ⌘→
-            default: return false
-            }
-        }
-        if flags.isEmpty {
-            switch event.keyCode {
-            case 53 where !path.isEmpty:  // Esc leaves the ticket page
-                goBack()
-                return true
-            case 51 where path.isEmpty && selection != .parents, 117 where path.isEmpty && selection != .parents:  // Delete / Backspace
-                let targets = actionTargets
-                guard !targets.isEmpty else { return false }
-                pendingDeletionIDs = targets
-                return true
-            default: break
-            }
-        }
-        guard flags.subtracting(.shift).isEmpty, let characters = event.characters else { return false }
-        switch characters {
-        case "c" where flags.isEmpty:
-            var projectID: String?
-            if case .project(let id) = selection { projectID = id }
-            creation = CreationRequest(projectID: projectID)
-            return true
-        case "?":
-            showingShortcuts = true
-            return true
-        default:
-            return false
-        }
     }
 
     /// Shows a short confirmation in the corner of the window.
-    func showToast(_ message: String) {
+    package func showToast(_ message: String) {
         let toast = Toast(message: message)
         self.toast = toast
         toastTask?.cancel()
@@ -280,11 +215,11 @@ final class AppModel {
         }
     }
 
-    func requestLayoutToggle() { layoutToggleRequests += 1 }
+    package func requestLayoutToggle() { layoutToggleRequests += 1 }
 
     // MARK: Loading
 
-    func reload() async {
+    package func reload() async {
         do {
             let allProjects = try await store.projects(includeArchived: true)
             projects = allProjects.filter { !$0.isArchived }
@@ -302,17 +237,17 @@ final class AppModel {
         }
     }
 
-    func project(id: String) -> Project? {
+    package func project(id: String) -> Project? {
         projects.first { $0.id == id } ?? archivedProjects.first { $0.id == id }
     }
 
     // MARK: Navigation
 
-    func open(ticket id: String) {
+    package func open(ticket id: String) {
         if path.last != .ticket(id) { path.append(.ticket(id)) }
     }
 
-    func open(ticketIdentifier identifier: String) async {
+    package func open(ticketIdentifier identifier: String) async {
         do {
             let ticket = try await store.resolveTicket(identifier)
             open(ticket: ticket.id)
@@ -321,7 +256,7 @@ final class AppModel {
         }
     }
 
-    func open(ticketLink destination: MarkdownLinker.TicketDestination) async {
+    package func open(ticketLink destination: MarkdownLinker.TicketDestination) async {
         switch destination {
         case .id(let id):
             if let ticket = await perform({ try await store.ticket(id: id) }) { open(ticket: ticket.id) }
@@ -330,20 +265,20 @@ final class AppModel {
         }
     }
 
-    func goBack() {
+    package func goBack() {
         if !path.isEmpty { path.removeLast() }
     }
 
     // MARK: Errors
 
-    func present(_ error: Error) {
+    package func present(_ error: Error) {
         let message = (error as? ArcError)?.message ?? error.localizedDescription
         self.error = PresentedError(message: message)
     }
 
     /// Runs a store operation and reports failure in an alert instead of throwing.
     @discardableResult
-    func perform<T>(_ operation: () async throws -> T) async -> T? {
+    package func perform<T>(_ operation: () async throws -> T) async -> T? {
         do {
             return try await operation()
         } catch {
@@ -354,28 +289,28 @@ final class AppModel {
 
     // MARK: Common ticket actions (shared by list, board, context menus and keyboard)
 
-    func setStatus(_ status: TicketStatus, for id: String) async {
+    package func setStatus(_ status: TicketStatus, for id: String) async {
         await perform { try await store.updateTicket(id: id, TicketPatch(status: status)) }
     }
 
-    func setPriority(_ priority: TicketPriority, for id: String) async {
+    package func setPriority(_ priority: TicketPriority, for id: String) async {
         await perform { try await store.updateTicket(id: id, TicketPatch(priority: priority)) }
     }
 
     /// Closed tickets cannot wait on anyone; marking one reports that instead of changing it.
-    func setWaitingOn(_ waitingOn: WaitingOn?, for ids: [String]) async {
+    package func setWaitingOn(_ waitingOn: WaitingOn?, for ids: [String]) async {
         await bulkUpdate(ids, TicketPatch(waitingOn: .set(waitingOn)), done: "Updated")
     }
 
-    func setParent(_ parentID: String?, for ids: [String]) async {
+    package func setParent(_ parentID: String?, for ids: [String]) async {
         await bulkUpdate(ids, TicketPatch(parentId: .set(parentID)), done: "Updated")
     }
 
-    func move(_ id: String, toProject projectID: String) async {
+    package func move(_ id: String, toProject projectID: String) async {
         await perform { try await store.updateTicket(id: id, TicketPatch(projectId: projectID)) }
     }
 
-    func delete(ticket id: String) async {
+    package func delete(ticket id: String) async {
         checkedTicketIDs.remove(id)
         if await perform({ try await store.deleteTicket(id: id) }) != nil {
             path.removeAll { $0 == .ticket(id) }
@@ -385,13 +320,13 @@ final class AppModel {
 
     // MARK: Multi-select
 
-    func toggleChecked(_ id: String) {
+    package func toggleChecked(_ id: String) {
         if checkedTicketIDs.contains(id) { checkedTicketIDs.remove(id) } else { checkedTicketIDs.insert(id) }
         selectionAnchor = id
     }
 
     /// Ticks every row between the anchor and `id` (inclusive), in display order.
-    func checkRange(to id: String, order: [String]) {
+    package func checkRange(to id: String, order: [String]) {
         guard let anchor = selectionAnchor ?? selectedTicketID,
               let from = order.firstIndex(of: anchor), let to = order.firstIndex(of: id)
         else { return toggleChecked(id) }
@@ -400,18 +335,18 @@ final class AppModel {
     }
 
     /// The tickets an action should apply to: the ticked rows, or else the cursor row.
-    var actionTargets: [String] {
+    package var actionTargets: [String] {
         if !checkedTicketIDs.isEmpty { return Array(checkedTicketIDs) }
         return selectedTicketID.map { [$0] } ?? []
     }
 
     /// The tickets a row action on `id` should affect: all ticked rows when `id` is one of them.
-    func selectionTargets(for id: String) -> [String] {
+    package func selectionTargets(for id: String) -> [String] {
         checkedTicketIDs.contains(id) ? Array(checkedTicketIDs) : [id]
     }
 
     /// Applies `patch` to each ticket; reports how many could not be changed.
-    func bulkUpdate(_ ids: [String], _ patch: TicketPatch, done: String) async {
+    package func bulkUpdate(_ ids: [String], _ patch: TicketPatch, done: String) async {
         var failures: [String] = []
         for id in ids {
             do {
@@ -427,7 +362,7 @@ final class AppModel {
         }
     }
 
-    func bulkDelete(_ ids: [String]) async {
+    package func bulkDelete(_ ids: [String]) async {
         var deleted = 0
         for id in ids {
             if await perform({ try await store.deleteTicket(id: id) }) != nil { deleted += 1 }
@@ -439,7 +374,7 @@ final class AppModel {
     }
 
     /// Applies a status/priority picked from a `PickerPopover` to every ticket in the request.
-    func applyPick(_ index: Int, for request: PickerRequest) async {
+    package func applyPick(_ index: Int, for request: PickerRequest) async {
         switch request.kind {
         case .status:
             guard let status = TicketStatus.allCases[safe: index] else { return }
@@ -450,7 +385,8 @@ final class AppModel {
         }
     }
 
-    private func attach(_ images: [PastedImage], to ticketID: String) async {
+    /// Adds images to a ticket as files and confirms with a toast.
+    package func attach(_ images: [PastedImage], to ticketID: String) async {
         var attachedCount = 0
         for image in images {
             if await perform({
@@ -463,14 +399,14 @@ final class AppModel {
         showToast("Attached \(attachedCount) \(attachedCount == 1 ? "image" : "images")")
     }
 
-    func copyTicketIdentifier(to pasteboard: NSPasteboard = .general) async {
+    package func copyTicketIdentifier(to pasteboard: TextPasteboard = .general) async {
         guard let id = ticketIDForCopy else { return }
         guard let ticket = await perform({ try await store.ticket(id: id) }) else { return }
         copyToPasteboard(ticket.identifier, pasteboard: pasteboard)
         showToast("Copied \(ticket.identifier)")
     }
 
-    func copyTicketMarkdownLink(to pasteboard: NSPasteboard = .general) async {
+    package func copyTicketMarkdownLink(to pasteboard: TextPasteboard = .general) async {
         guard let id = ticketIDForCopy,
               let ticket = await perform({ try await store.ticket(id: id) }) else { return }
         guard let link = MarkdownLinker.ticketMarkdownLink(id: ticket.id) else {
@@ -481,34 +417,53 @@ final class AppModel {
         showToast("Copied Markdown link for \(ticket.identifier)")
     }
 
-    func copyToPasteboard(_ text: String, pasteboard: NSPasteboard = .general) {
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+    package func copyToPasteboard(_ text: String, pasteboard: TextPasteboard = .general) {
+        pasteboard.setString(text)
     }
 }
 
-struct PresentedError: Identifiable {
-    let id = UUID()
-    let message: String
+package struct PresentedError: Identifiable {
+    package let id = UUID()
+    package let message: String
+
+    package init(message: String) {
+        self.message = message
+    }
 }
 
-struct Toast: Identifiable, Equatable {
-    let id = UUID()
-    var message: String
+package struct Toast: Identifiable, Equatable {
+    package let id = UUID()
+    package var message: String
+
+    package init(message: String) {
+        self.message = message
+    }
 }
 
-struct CreationRequest: Identifiable {
-    let id = UUID()
-    var projectID: String?
-    var parentID: String?
-    var status: TicketStatus = .todo
-    var priority: TicketPriority = .none
+package struct CreationRequest: Identifiable {
+    package let id = UUID()
+    package var projectID: String?
+    package var parentID: String?
+    package var status: TicketStatus = .todo
+    package var priority: TicketPriority = .none
     /// Set when the form was reopened by "Create more": the toggle starts on.
-    var createMore = false
+    package var createMore = false
+
+    package init(projectID: String? = nil, parentID: String? = nil, status: TicketStatus = .todo, priority: TicketPriority = .none, createMore: Bool = false) {
+        self.projectID = projectID
+        self.parentID = parentID
+        self.status = status
+        self.priority = priority
+        self.createMore = createMore
+    }
 }
 
-struct ProjectEditorRequest: Identifiable {
-    enum Mode { case create, rename(Project) }
-    let id = UUID()
-    var mode: Mode
+package struct ProjectEditorRequest: Identifiable {
+    package enum Mode { case create, rename(Project) }
+    package let id = UUID()
+    package var mode: Mode
+
+    package init(mode: Mode) {
+        self.mode = mode
+    }
 }

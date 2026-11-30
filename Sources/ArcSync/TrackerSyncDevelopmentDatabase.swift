@@ -3,12 +3,12 @@ import Darwin
 import Foundation
 import GRDB
 
-struct TrackerSyncDevelopmentDatabase {
+package struct TrackerSyncDevelopmentDatabase {
     private static let bindingKey = "tracker_sync_development_binding"
     private static let uiKey = "tracker_sync_development_ui"
     private static let pauseKey = "tracker_sync_development_ui_paused"
 
-    enum Role: String, Codable {
+    package enum Role: String, Codable {
         case seed, joiner
     }
 
@@ -21,9 +21,9 @@ struct TrackerSyncDevelopmentDatabase {
 
     private let scratch: TrackerSyncScratchDirectory
     private let trackerID: UUID
-    var path: String { scratch.path }
+    package var path: String { scratch.path }
 
-    init(trackerID: UUID, path: String?) throws {
+    package init(trackerID: UUID, path: String?) throws {
         let directoryName = "arc-tracker-development-\(trackerID.uuidString)"
         guard let path, path.hasPrefix("/"), (path as NSString).lastPathComponent == "tracker.sqlite" else {
             throw Self.pathError(directoryName)
@@ -38,12 +38,12 @@ struct TrackerSyncDevelopmentDatabase {
         self.trackerID = trackerID
     }
 
-    func requireFreshDirectory() throws {
+    package func requireFreshDirectory() throws {
         try scratch.requireFreshDirectory()
     }
 
-    func bindFreshStore(to scope: TrackerSyncScope, role: Role) async throws {
-        guard scope.trackerID == trackerID, scope.environment == TrackerSyncDevelopment.environment else {
+    package func bindFreshStore(to scope: TrackerSyncScope, role: Role) async throws {
+        guard scope.trackerID == trackerID, scope.environment == TrackerSyncZones.developmentEnvironment else {
             throw ArcError.invalidArgument("Invalid Development tracker scope.")
         }
         let store = try scratch.createFreshStore()
@@ -55,7 +55,7 @@ struct TrackerSyncDevelopmentDatabase {
         }
     }
 
-    func boundConfiguration(container: String) throws -> (scope: TrackerSyncScope, role: Role) {
+    package func boundConfiguration(container: String) throws -> (scope: TrackerSyncScope, role: Role) {
         // Check the existing binding before opening or migrating a store for sync.
         let queue = try existingStoreReader()
         return try queue.read { db in
@@ -63,7 +63,7 @@ struct TrackerSyncDevelopmentDatabase {
                   try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'ticket_sync_preview_scope')") == false,
                   let encoded = try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.bindingKey]),
                   let binding = try? JSONDecoder().decode(Binding.self, from: Data(encoded.utf8)),
-                  binding.container == container, binding.environment == TrackerSyncDevelopment.environment,
+                  binding.container == container, binding.environment == TrackerSyncZones.developmentEnvironment,
                   !binding.account.isEmpty else {
                 throw ArcError.invalidArgument("Use a disposable non-preview database prepared with create or join by this harness version for this Development tracker and container.")
             }
@@ -72,8 +72,8 @@ struct TrackerSyncDevelopmentDatabase {
         }
     }
 
-    func openUIStore(container: String) throws -> ArcStore {
-        let marker = "\(TrackerSyncDevelopment.environment):\(trackerID.uuidString):\(container)"
+    package func openUIStore(container: String) throws -> ArcStore {
+        let marker = "\(TrackerSyncZones.developmentEnvironment):\(trackerID.uuidString):\(container)"
         if try FileManager.default.contentsOfDirectory(atPath: scratch.directory.path).isEmpty {
             let store = try scratch.createFreshStore()
             try store.pool.write { db in
@@ -95,19 +95,19 @@ struct TrackerSyncDevelopmentDatabase {
         return try ArcStore(path: path)
     }
 
-    static func isPaused(_ store: ArcStore) async throws -> Bool {
+    package static func isPaused(_ store: ArcStore) async throws -> Bool {
         try await store.pool.read { db in
             try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [pauseKey]) == "1"
         }
     }
 
-    static func setPaused(_ paused: Bool, in store: ArcStore) async throws {
+    package static func setPaused(_ paused: Bool, in store: ArcStore) async throws {
         try await store.pool.write { db in
             try db.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", arguments: [pauseKey, paused ? "1" : "0"])
         }
     }
 
-    func lockUISession() throws -> FileHandle {
+    package func lockUISession() throws -> FileHandle {
         try TrackerSyncSession.lockDatabaseSession(at: path)
     }
 

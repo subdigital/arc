@@ -1,4 +1,5 @@
 import ArcCore
+import ArcSync
 import CloudKit
 import Foundation
 import Security
@@ -6,7 +7,7 @@ import Security
 /// Headless, one-shot projects/tickets verification; does not start SwiftUI or the create-only preview.
 enum TrackerSyncDevelopment {
     static let flag = "--tracker-sync-development"
-    static let environment = "Development"
+    static let environment = TrackerSyncZones.developmentEnvironment
 
     enum Action: String {
         case create, join, sync

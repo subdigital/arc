@@ -2,55 +2,70 @@ import ArcCore
 import Foundation
 import Observation
 
-struct TicketRowItem: Identifiable, Equatable {
-    var summary: TicketSummary
+package struct TicketRowItem: Identifiable, Equatable {
+    package var summary: TicketSummary
     /// How many ancestors are shown above this row (0 = top level).
-    var depth: Int
+    package var depth: Int
 
-    var isNested: Bool { depth > 0 }
+    package var isNested: Bool { depth > 0 }
 
-    var id: String { summary.id }
+    package var id: String { summary.id }
+
+    package init(summary: TicketSummary, depth: Int) {
+        self.summary = summary
+        self.depth = depth
+    }
 }
 
-struct StatusGroup: Identifiable, Equatable {
-    var status: TicketStatus
-    var rows: [TicketRowItem]
+package struct StatusGroup: Identifiable, Equatable {
+    package var status: TicketStatus
+    package var rows: [TicketRowItem]
 
-    var id: TicketStatus { status }
-    var count: Int { rows.count }
+    package var id: TicketStatus { status }
+    package var count: Int { rows.count }
+
+    package init(status: TicketStatus, rows: [TicketRowItem]) {
+        self.status = status
+        self.rows = rows
+    }
 }
 
-struct BoardColumn: Identifiable, Equatable {
-    var status: TicketStatus
-    var cards: [TicketSummary]
+package struct BoardColumn: Identifiable, Equatable {
+    package var status: TicketStatus
+    package var cards: [TicketSummary]
 
-    var id: TicketStatus { status }
+    package var id: TicketStatus { status }
+
+    package init(status: TicketStatus, cards: [TicketSummary]) {
+        self.status = status
+        self.cards = cards
+    }
 }
 
 /// Fetches and arranges the tickets for one scope (All Tasks, a project, or the children of a ticket).
 @MainActor
 @Observable
-final class TicketListModel {
-    let scope: Scope
+package final class TicketListModel {
+    package let scope: Scope
     private let store: ArcStore
     private let settingsStore: ViewSettingsStore
 
-    var settings: ViewSettings {
+    package var settings: ViewSettings {
         didSet {
             guard settings != oldValue else { return }
             settingsStore.save(settings, for: scope)
         }
     }
 
-    private(set) var tickets: [TicketSummary] = []
+    package private(set) var tickets: [TicketSummary] = []
     /// Tickets with children that a user can filter by within this scope.
-    private(set) var availableParents: [Ticket] = []
-    private(set) var availableLabels: [TicketLabel] = []
+    package private(set) var availableParents: [Ticket] = []
+    package private(set) var availableLabels: [TicketLabel] = []
     /// Milestones of the project being viewed (project scope only).
-    private(set) var availableMilestones: [Milestone] = []
-    private(set) var hasLoaded = false
+    package private(set) var availableMilestones: [Milestone] = []
+    package private(set) var hasLoaded = false
 
-    init(scope: Scope, store: ArcStore, settingsStore: ViewSettingsStore) {
+    package init(scope: Scope, store: ArcStore, settingsStore: ViewSettingsStore) {
         self.scope = scope
         self.store = store
         self.settingsStore = settingsStore
@@ -60,7 +75,7 @@ final class TicketListModel {
     // MARK: Query
 
     /// The store query for a scope plus its filters. Pure, so it can be tested directly.
-    nonisolated static func query(for scope: Scope, settings: ViewSettings) -> TicketQuery {
+    package nonisolated static func query(for scope: Scope, settings: ViewSettings) -> TicketQuery {
         var query = TicketQuery(includeClosed: true)
         switch scope {
         case .allTasks:
@@ -82,7 +97,7 @@ final class TicketListModel {
         return query
     }
 
-    func reload() async {
+    package func reload() async {
         do {
             let query = Self.query(for: scope, settings: settings)
             tickets = try await store.tickets(matching: query)
@@ -105,7 +120,7 @@ final class TicketListModel {
     // MARK: Arrangement
 
     /// Status groups for the list view: workflow-active first, empty groups hidden.
-    var listGroups: [StatusGroup] {
+    package var listGroups: [StatusGroup] {
         let byStatus = Dictionary(grouping: tickets, by: { $0.ticket.status })
         return TicketStatus.listOrder.compactMap { status in
             guard let members = byStatus[status], !members.isEmpty else { return nil }
@@ -114,7 +129,7 @@ final class TicketListModel {
     }
 
     /// Children directly follow their parent when the parent is in the same group, at any depth.
-    nonisolated static func nest(_ members: [TicketSummary]) -> [TicketRowItem] {
+    package nonisolated static func nest(_ members: [TicketSummary]) -> [TicketRowItem] {
         let ids = Set(members.map(\.ticket.id))
         var childrenByParent: [String: [TicketSummary]] = [:]
         for member in members {
@@ -134,16 +149,16 @@ final class TicketListModel {
         return rows
     }
 
-    var boardColumns: [BoardColumn] {
+    package var boardColumns: [BoardColumn] {
         let byStatus = Dictionary(grouping: tickets, by: { $0.ticket.status })
         return TicketStatus.boardOrder
             .filter { $0 != .canceled || settings.showCanceled }
             .map { BoardColumn(status: $0, cards: byStatus[$0] ?? []) }
     }
 
-    func isCollapsed(_ status: TicketStatus) -> Bool { settings.collapsedStatuses.contains(status) }
+    package func isCollapsed(_ status: TicketStatus) -> Bool { settings.collapsedStatuses.contains(status) }
 
-    func toggleCollapsed(_ status: TicketStatus) {
+    package func toggleCollapsed(_ status: TicketStatus) {
         if settings.collapsedStatuses.contains(status) {
             settings.collapsedStatuses.remove(status)
         } else {
@@ -154,7 +169,7 @@ final class TicketListModel {
     // MARK: Keyboard navigation
 
     /// Ticket ids in the order arrow keys / J / K walk them.
-    var navigationOrder: [String] {
+    package var navigationOrder: [String] {
         switch settings.layout {
         case .list:
             listGroups.filter { !isCollapsed($0.status) }.flatMap { $0.rows.map(\.id) }
@@ -163,7 +178,7 @@ final class TicketListModel {
         }
     }
 
-    func neighbor(of id: String?, offset: Int) -> String? {
+    package func neighbor(of id: String?, offset: Int) -> String? {
         let order = navigationOrder
         guard !order.isEmpty else { return nil }
         guard let id, let index = order.firstIndex(of: id) else { return offset >= 0 ? order.first : order.last }
@@ -171,7 +186,7 @@ final class TicketListModel {
     }
 
     /// Board: the card in the adjacent column at the same height (clamped).
-    func boardNeighbor(of id: String?, columnOffset: Int) -> String? {
+    package func boardNeighbor(of id: String?, columnOffset: Int) -> String? {
         let columns = boardColumns
         guard let id,
               let columnIndex = columns.firstIndex(where: { $0.cards.contains { $0.id == id } }),
@@ -186,5 +201,5 @@ final class TicketListModel {
         return id
     }
 
-    func summary(id: String) -> TicketSummary? { tickets.first { $0.id == id } }
+    package func summary(id: String) -> TicketSummary? { tickets.first { $0.id == id } }
 }

@@ -4,6 +4,8 @@ import Foundation
 import GRDB
 import Testing
 @testable import ArcApp
+@testable import ArcSync
+@testable import ArcUI
 
 @MainActor
 @Suite struct TrackerSyncSessionTests {

@@ -2,7 +2,7 @@ import ArcCore
 import CloudKit
 import Foundation
 
-protocol TrackerSyncProductionSetupTransport: TrackerSyncEnrollmentTransport, TrackerSyncAssetTransport {
+package protocol TrackerSyncProductionSetupTransport: TrackerSyncEnrollmentTransport, TrackerSyncAssetTransport {
     func productionTrackerIDs() async throws -> [UUID]
     func guidedClaim() async throws -> UUID?
     func createGuidedClaim(_ id: UUID) async throws -> UUID
@@ -10,35 +10,47 @@ protocol TrackerSyncProductionSetupTransport: TrackerSyncEnrollmentTransport, Tr
 }
 
 /// Read-only discovery is separate from the actions that create a backup, claim an upload, or bind a peer.
-struct TrackerSyncProductionSetup: Sendable {
-    struct UploadOffer: Equatable, Sendable {
+package struct TrackerSyncProductionSetup: Sendable {
+    package struct UploadOffer: Equatable, Sendable {
         fileprivate let scope: TrackerSyncScope
     }
 
-    struct DownloadOffer: Equatable, Sendable {
+    package struct DownloadOffer: Equatable, Sendable {
         fileprivate let scope: TrackerSyncScope
         fileprivate let seedID: UUID
     }
 
-    struct UploadConfirmation: Sendable {
+    package struct UploadConfirmation: Sendable {
         fileprivate let offer: UploadOffer
-        let backup: TrackerSyncLocalBackup.Receipt
+        package let backup: TrackerSyncLocalBackup.Receipt
     }
 
-    enum Route: Equatable, Sendable {
+    package enum Route: Equatable, Sendable {
         case bound(TrackerSyncScope)
         case upload(UploadOffer)
         case download(DownloadOffer)
         case blocked(String)
     }
 
-    let account: @Sendable (TrackerSyncFence.Lease) async throws -> String
-    let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncProductionSetupTransport
-    var makeBackup: @Sendable (ArcStore) async throws -> TrackerSyncLocalBackup.Receipt = { try await TrackerSyncLocalBackup.create(for: $0) }
-    static let defaultPeerRoot = URL.applicationSupportDirectory.appendingPathComponent("Arc Synced Trackers", isDirectory: true)
-    var peerRoot = Self.defaultPeerRoot
+    package let account: @Sendable (TrackerSyncFence.Lease) async throws -> String
+    package let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncProductionSetupTransport
+    package var makeBackup: @Sendable (ArcStore) async throws -> TrackerSyncLocalBackup.Receipt = { try await TrackerSyncLocalBackup.create(for: $0) }
+    package static let defaultPeerRoot = URL.applicationSupportDirectory.appendingPathComponent("Arc Synced Trackers", isDirectory: true)
+    package var peerRoot = Self.defaultPeerRoot
 
-    func discover(for local: TrackerSyncProductionStore, lease: TrackerSyncFence.Lease) async throws -> Route {
+    package init(
+        account: @escaping @Sendable (TrackerSyncFence.Lease) async throws -> String,
+        makeTransport: @escaping @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncProductionSetupTransport,
+        makeBackup: @escaping @Sendable (ArcStore) async throws -> TrackerSyncLocalBackup.Receipt = { try await TrackerSyncLocalBackup.create(for: $0) },
+        peerRoot: URL = Self.defaultPeerRoot
+    ) {
+        self.account = account
+        self.makeTransport = makeTransport
+        self.makeBackup = makeBackup
+        self.peerRoot = peerRoot
+    }
+
+    package func discover(for local: TrackerSyncProductionStore, lease: TrackerSyncFence.Lease) async throws -> Route {
         let state = try await local.state()
         try lease.check()
         if case let .bound(scope, _) = state { return .bound(scope) }
@@ -89,7 +101,7 @@ struct TrackerSyncProductionSetup: Sendable {
         return .upload(.init(scope: guided))
     }
 
-    func prepareUpload(_ offer: UploadOffer, from local: TrackerSyncProductionStore,
+    package func prepareUpload(_ offer: UploadOffer, from local: TrackerSyncProductionStore,
                        lease: TrackerSyncFence.Lease) async throws -> UploadConfirmation {
         guard try await discover(for: local, lease: lease) == .upload(offer) else { throw changedRoute() }
         let receipt = try await makeBackup(local.store)
@@ -97,7 +109,7 @@ struct TrackerSyncProductionSetup: Sendable {
         return .init(offer: offer, backup: receipt)
     }
 
-    func confirmUpload(_ confirmation: UploadConfirmation, from local: TrackerSyncProductionStore,
+    package func confirmUpload(_ confirmation: UploadConfirmation, from local: TrackerSyncProductionStore,
                        lease: TrackerSyncFence.Lease) async throws {
         let offer = confirmation.offer
         guard try await discover(for: local, lease: lease) == .upload(offer) else { throw changedRoute() }
@@ -129,7 +141,7 @@ struct TrackerSyncProductionSetup: Sendable {
         try await local.bindGuidedSeed(claim: pending, backup: confirmation.backup, lease: lease)
     }
 
-    @concurrent func download(_ offer: DownloadOffer, separatelyFrom local: TrackerSyncProductionStore,
+    @concurrent package func download(_ offer: DownloadOffer, separatelyFrom local: TrackerSyncProductionStore,
                               lease: TrackerSyncFence.Lease) async throws -> TrackerSyncProductionStore {
         guard try await discover(for: local, lease: lease) == .download(offer) else { throw changedRoute() }
         let peer = try TrackerSyncProductionStore.createPeer(container: local.container, in: peerRoot)

@@ -4,16 +4,16 @@ import OSLog
 import Security
 
 /// Creates the private CloudKit zone required by Arc sync without making app startup depend on iCloud.
-struct CloudKitZoneBootstrap: Sendable {
-    static let disabledDiagnostic = "CloudKit is disabled because this build has no configured container"
-    static let zoneName = "ArcSyncZone"
+package struct CloudKitZoneBootstrap: Sendable {
+    package static let disabledDiagnostic = "CloudKit is disabled because this build has no configured container"
+    package static let zoneName = "ArcSyncZone"
 
     private let canUseContainer: @Sendable () -> Bool
     private let missingEntitlementDiagnostic: String
     private let saveZone: @Sendable (String) async throws -> Void
     private let recordFailure: @Sendable (String) async -> Void
 
-    init(
+    package init(
         canUseContainer: @escaping @Sendable () -> Bool = { true },
         missingEntitlementDiagnostic: String = disabledDiagnostic,
         saveZone: @escaping @Sendable (String) async throws -> Void,
@@ -25,7 +25,7 @@ struct CloudKitZoneBootstrap: Sendable {
         self.recordFailure = recordFailure
     }
 
-    init(containerIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier") as? String) {
+    package init(containerIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier") as? String) {
         let logger = Logger(subsystem: "com.ficklebits.arc", category: "CloudKit")
         guard let containerIdentifier, !containerIdentifier.isEmpty else {
             self.init(
@@ -54,7 +54,7 @@ struct CloudKitZoneBootstrap: Sendable {
 
     /// Saving the same custom zone again is safe, so every launch can use the same bootstrap path.
     @discardableResult
-    func bootstrap() async -> CloudKitZoneBootstrapResult {
+    package func bootstrap() async -> CloudKitZoneBootstrapResult {
         guard canUseContainer() else {
             await recordFailure(missingEntitlementDiagnostic)
             return .unavailable(missingEntitlementDiagnostic)
@@ -71,6 +71,7 @@ struct CloudKitZoneBootstrap: Sendable {
     }
 
     private static func hasCloudKitEntitlement(for containerIdentifier: String) -> Bool {
+        #if os(macOS)
         guard let task = SecTaskCreateFromSelf(nil),
               let containers = SecTaskCopyValueForEntitlement(
                   task,
@@ -81,6 +82,12 @@ struct CloudKitZoneBootstrap: Sendable {
             return false
         }
         return containers.contains(containerIdentifier)
+        #else
+        // iOS cannot read its own entitlements. An installed iOS app always runs with the provisioned
+        // entitlements, and the build writes the container key and the entitlement from one config, so
+        // a configured container identifier means the entitlement is present.
+        return true
+        #endif
     }
 
     private static func diagnostic(for error: Error) -> String {
@@ -91,7 +98,7 @@ struct CloudKitZoneBootstrap: Sendable {
     }
 }
 
-enum CloudKitZoneBootstrapResult: Equatable, Sendable {
+package enum CloudKitZoneBootstrapResult: Equatable, Sendable {
     case ready
     case unavailable(String)
 }

@@ -1,6 +1,7 @@
 import ArcCore
 import AppKit
 import SwiftUI
+import ArcUI
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var app

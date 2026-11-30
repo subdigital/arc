@@ -1,5 +1,6 @@
 import ArcCore
 import SwiftUI
+import ArcUI
 
 /// Search-as-you-type list of tickets, used to choose a parent.
 struct TicketSearchList: View {

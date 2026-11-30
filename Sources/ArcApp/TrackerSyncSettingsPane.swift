@@ -1,5 +1,7 @@
 import AppKit
+import ArcSync
 import SwiftUI
+import ArcUI
 
 struct TrackerSyncSettingsPane: View {
     @Environment(AppModel.self) private var app

@@ -4,11 +4,11 @@ import Observation
 
 /// App-only routing for ordinary signed launches. A selection is not an enrollment or account credential.
 @MainActor @Observable
-final class TrackerSyncDataSelection {
-    enum Source: String {
+package final class TrackerSyncDataSelection {
+    package enum Source: String {
         case local, iCloud
 
-        var title: String {
+        package var title: String {
             switch self {
             case .local: "This Mac’s Arc Data"
             case .iCloud: "iCloud Arc Data"
@@ -16,18 +16,18 @@ final class TrackerSyncDataSelection {
         }
     }
 
-    static let defaultsKey = "trackerSync.dataSelection"
+    package static let defaultsKey = "trackerSync.dataSelection"
 
     private let defaults: UserDefaults
-    private(set) var current: Source = .local
-    private(set) var next: Source = .local
-    private(set) var warning: String?
+    package private(set) var current: Source = .local
+    package private(set) var next: Source = .local
+    package private(set) var warning: String?
     private var peerID: UUID?
 
-    var hasPeer: Bool { peerID != nil }
-    var needsReopen: Bool { current != next }
+    package var hasPeer: Bool { peerID != nil }
+    package var needsReopen: Bool { current != next }
 
-    init(defaults: UserDefaults) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         guard defaults.object(forKey: Self.defaultsKey) != nil else { return }
         guard let entry = defaults.dictionary(forKey: Self.defaultsKey),
@@ -40,7 +40,7 @@ final class TrackerSyncDataSelection {
         peerID = id
     }
 
-    func reopenSelectedPeer(container: String, in root: URL) -> TrackerSyncProductionStore? {
+    package func reopenSelectedPeer(container: String, in root: URL) -> TrackerSyncProductionStore? {
         guard next == .iCloud, let peerID else { return nil }
         do {
             let peer = try TrackerSyncProductionStore.openPeer(peerID, container: container, in: root)
@@ -52,7 +52,7 @@ final class TrackerSyncDataSelection {
         }
     }
 
-    func select(_ source: Source) {
+    package func select(_ source: Source) {
         if let peerID {
             defaults.set(["source": source.rawValue, "peer": peerID.uuidString], forKey: Self.defaultsKey)
         } else {
@@ -63,7 +63,7 @@ final class TrackerSyncDataSelection {
         warning = nil
     }
 
-    func selectDownloadedPeer(_ peer: TrackerSyncProductionStore, lease: TrackerSyncFence.Lease) throws {
+    package func selectDownloadedPeer(_ peer: TrackerSyncProductionStore, lease: TrackerSyncFence.Lease) throws {
         guard let id = UUID(uuidString: URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent) else {
             throw ArcError.conflict("Arc couldn’t save the choice to open your iCloud data.")
         }

@@ -1,6 +1,7 @@
 import ArcCore
 import ArcMarkdown
 import SwiftUI
+import ArcUI
 
 struct TicketDetailView: View {
     @Environment(AppModel.self) private var app

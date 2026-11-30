@@ -1,11 +1,12 @@
 import ArcCore
+import ArcSync
 import CloudKit
 import Foundation
 
 enum TrackerSyncProductionUI {
     static let flag = "--tracker-sync-production-ui"
     static let prepareFlag = "--prepare-join"
-    static let zonePrefix = "ArcTrackerProduction-"
+    static let zonePrefix = TrackerSyncZones.productionPrefix
 
     struct Invocation {
         let path: String
@@ -73,5 +74,5 @@ enum TrackerSyncProductionUI {
         return TrackerSyncSession(store: production.store, configuration: configuration, dataSelection: dataSelection)
     }
 
-    static func zoneName(for trackerID: UUID) -> String { zonePrefix + trackerID.uuidString }
+    static func zoneName(for trackerID: UUID) -> String { TrackerSyncZones.production(for: trackerID) }
 }

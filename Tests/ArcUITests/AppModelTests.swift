@@ -1,9 +1,8 @@
-import AppKit
 import ArcMarkdown
 @testable import ArcCore
 import Foundation
 import Testing
-@testable import ArcApp
+@testable import ArcUI
 
 @MainActor
 @Suite struct AppModelTests {
@@ -295,9 +294,9 @@ import Testing
         try await enroll(app.store)
         let target = try await app.store.createTicket(NewTicket(title: "Offline", projectId: project.id))
         app.open(ticket: target.id)
-        let pasteboard = NSPasteboard.withUniqueName()
-        await app.copyTicketMarkdownLink(to: pasteboard)
-        let markdown = try #require(pasteboard.string(forType: .string))
+        let pasteboard = RecordingPasteboard()
+        await app.copyTicketMarkdownLink(to: pasteboard.textPasteboard)
+        let markdown = try #require(pasteboard.string)
         #expect(!markdown.contains("TEMP-1"))
         try await app.store.updateTicket(id: source.id, TicketPatch(description: markdown))
 
@@ -363,13 +362,13 @@ import Testing
         let project = try await app.store.createProject(name: "A")
         let selected = try await app.store.createTicket(NewTicket(title: "Selected", projectId: project.id))
         let open = try await app.store.createTicket(NewTicket(title: "Open", projectId: project.id))
-        let pasteboard = NSPasteboard.withUniqueName()
+        let pasteboard = RecordingPasteboard()
 
         app.selectedTicketID = selected.id
         app.open(ticket: open.id)
-        await app.copyTicketIdentifier(to: pasteboard)
+        await app.copyTicketIdentifier(to: pasteboard.textPasteboard)
 
-        #expect(pasteboard.string(forType: .string) == open.identifier)
+        #expect(pasteboard.string == open.identifier)
         #expect(app.toast?.message == "Copied \(open.identifier)")
     }
 }

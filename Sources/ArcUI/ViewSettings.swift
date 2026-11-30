@@ -1,0 +1,83 @@
+import ArcCore
+import Foundation
+
+/// What the content area is showing; the key for per-entry view settings.
+package enum Scope: Hashable, Sendable {
+    case allTasks
+    case project(String)
+    case children(String)
+
+    package var storageKey: String {
+        switch self {
+        case .allTasks: "all"
+        case .project(let id): "project:\(id)"
+        case .children(let id): "children:\(id)"
+        }
+    }
+}
+
+package enum TicketLayout: String, Codable, CaseIterable, Sendable {
+    case list, board
+
+    package var toggled: TicketLayout { self == .list ? .board : .list }
+}
+
+/// Layout and filters for one sidebar entry. Remembered across launches.
+package struct ViewSettings: Codable, Equatable, Sendable {
+    package var layout: TicketLayout = .list
+    /// All Tasks only: restrict to these projects (empty = every active project).
+    package var projectFilter: Set<String> = []
+    package var parentFilter: String?
+    package var labelFilter: Set<String> = []
+    package var milestoneFilter: String?
+    package var priorityFilter: Set<Int> = []
+    package var showSubtasks = true
+    /// Board only: whether the Canceled column is shown.
+    package var showCanceled = false
+    /// List groups the user has collapsed. Done and Canceled start collapsed.
+    package var collapsedStatuses: Set<TicketStatus> = [.done, .canceled]
+
+    package var hasActiveFilters: Bool {
+        !projectFilter.isEmpty || parentFilter != nil || !labelFilter.isEmpty || milestoneFilter != nil || !priorityFilter.isEmpty || !showSubtasks
+    }
+
+    package init(layout: TicketLayout = .list, projectFilter: Set<String> = [], parentFilter: String? = nil, labelFilter: Set<String> = [], milestoneFilter: String? = nil, priorityFilter: Set<Int> = [], showSubtasks: Bool = true, showCanceled: Bool = false, collapsedStatuses: Set<TicketStatus> = [.done, .canceled]) {
+        self.layout = layout
+        self.projectFilter = projectFilter
+        self.parentFilter = parentFilter
+        self.labelFilter = labelFilter
+        self.milestoneFilter = milestoneFilter
+        self.priorityFilter = priorityFilter
+        self.showSubtasks = showSubtasks
+        self.showCanceled = showCanceled
+        self.collapsedStatuses = collapsedStatuses
+    }
+}
+
+/// Persists `ViewSettings` per scope as one JSON dictionary in `UserDefaults`.
+package struct ViewSettingsStore {
+    package let defaults: UserDefaults
+    package let key: String
+
+    package init(defaults: UserDefaults = .standard, key: String = "arc.viewSettings.v1") {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    private func load() -> [String: ViewSettings] {
+        guard let data = defaults.data(forKey: key),
+              let decoded = try? JSONDecoder().decode([String: ViewSettings].self, from: data)
+        else { return [:] }
+        return decoded
+    }
+
+    package func settings(for scope: Scope) -> ViewSettings {
+        load()[scope.storageKey] ?? ViewSettings()
+    }
+
+    package func save(_ settings: ViewSettings, for scope: Scope) {
+        var all = load()
+        all[scope.storageKey] = settings
+        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+    }
+}

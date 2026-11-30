@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import ArcApp
+@testable import ArcSync
 
 @Suite struct TrackerSyncProductionUITests {
     private static let container = "test.container"

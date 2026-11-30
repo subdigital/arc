@@ -1,4 +1,5 @@
 import ArcCore
+import ArcSync
 import CloudKit
 import Foundation
 import GRDB

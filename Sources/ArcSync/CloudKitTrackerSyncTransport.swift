@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 
 /// Tracker transport for a provisioned, tracker-specific private custom zone. It does not enroll or start sync.
-struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
+package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
     private static let assetType = "ArcTrackerAssetV1"
     private static let assetMetadataKeys = ["digest", "size"]
     private static let counterType = "ArcTrackerCounterV1"
@@ -13,33 +13,33 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
     private let container: CKContainer
     private let zoneID: CKRecordZone.ID
 
-    let scope: TrackerSyncScope
+    package let scope: TrackerSyncScope
     private let lease: TrackerSyncFence.Lease
 
-    init(scope: TrackerSyncScope, zoneName: String, lease: TrackerSyncFence.Lease) {
+    package init(scope: TrackerSyncScope, zoneName: String, lease: TrackerSyncFence.Lease) {
         self.scope = scope
         self.lease = lease
         container = CKContainer(identifier: scope.container)
         zoneID = Self.boundZoneID(name: zoneName, scope: scope)
     }
 
-    static func boundZoneID(name: String, scope: TrackerSyncScope) -> CKRecordZone.ID {
+    package static func boundZoneID(name: String, scope: TrackerSyncScope) -> CKRecordZone.ID {
         // Do not use CKCurrentUserDefaultName: it could resolve to a replacement account at dispatch.
         .init(zoneName: name, ownerName: scope.account)
     }
 
     // Only for receipts of explicitly addressed, account-fenced private database reads.
-    static func matchesPrivateReadZone(_ received: CKRecordZone.ID, requested: CKRecordZone.ID) -> Bool {
+    package static func matchesPrivateReadZone(_ received: CKRecordZone.ID, requested: CKRecordZone.ID) -> Bool {
         !requested.ownerName.isEmpty && requested.ownerName != CKCurrentUserDefaultName
             && received.zoneName == requested.zoneName
             && (received.ownerName == requested.ownerName || received.ownerName == CKCurrentUserDefaultName)
     }
 
-    enum RecordIdentity {
+    package enum RecordIdentity {
         case explicit
         case privateReadReceipt
 
-        func matches(_ received: CKRecord.ID, requested: CKRecord.ID) -> Bool {
+        package func matches(_ received: CKRecord.ID, requested: CKRecord.ID) -> Bool {
             switch self {
             case .explicit:
                 return received == requested
@@ -49,17 +49,17 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
             }
         }
 
-        func matches(_ received: CKRecord, requested: CKRecord.ID, type: String) -> Bool {
+        package func matches(_ received: CKRecord, requested: CKRecord.ID, type: String) -> Bool {
             received.recordType == type && matches(received.recordID, requested: requested)
         }
     }
 
-    enum AccountError: Error {
+    package enum AccountError: Error {
         case unavailable
         case mismatch
     }
 
-    static func account(in container: CKContainer, lease: TrackerSyncFence.Lease? = nil) async throws -> String {
+    package static func account(in container: CKContainer, lease: TrackerSyncFence.Lease? = nil) async throws -> String {
         try Task.checkCancellation()
         let lease = lease ?? TrackerSyncFence().lease()
         do {
@@ -74,7 +74,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func validateAccount() async throws {
+    package func validateAccount() async throws {
         try lease.check()
         do {
             let account = try await translateCloudErrors { try await Self.account(in: container, lease: lease) }
@@ -86,7 +86,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func productionTrackerIDs() async throws -> [UUID] {
+    package func productionTrackerIDs() async throws -> [UUID] {
         try requireGuidedScope()
         return try await cloudRequest {
             let zones = try await lease.traceRequest("production-zones") { try await listPrivateZones() }
@@ -104,7 +104,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
                     receipts.withLock { values in
                         values.append(result.flatMap { zone in
                             guard zone.zoneID.zoneName == id.zoneName else { return .failure(AccountError.mismatch) }
-                            if id.zoneName.hasPrefix(TrackerSyncProductionUI.zonePrefix) {
+                            if id.zoneName.hasPrefix(TrackerSyncZones.productionPrefix) {
                                 let requested = Self.boundZoneID(name: id.zoneName, scope: scope)
                                 guard Self.matchesPrivateReadZone(zone.zoneID, requested: requested),
                                       Self.matchesPrivateReadZone(id, requested: requested) else { return .failure(AccountError.mismatch) }
@@ -126,11 +126,11 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    static func productionTrackerIDs(in zones: [CKRecordZone.ID], account: String) throws -> [UUID] {
+    package static func productionTrackerIDs(in zones: [CKRecordZone.ID], account: String) throws -> [UUID] {
         var result = Set<UUID>()
-        for zone in zones where zone.zoneName.hasPrefix(TrackerSyncProductionUI.zonePrefix) {
-            let suffix = zone.zoneName.dropFirst(TrackerSyncProductionUI.zonePrefix.count)
-            guard let id = UUID(uuidString: String(suffix)), TrackerSyncProductionUI.zoneName(for: id) == zone.zoneName else {
+        for zone in zones where zone.zoneName.hasPrefix(TrackerSyncZones.productionPrefix) {
+            let suffix = zone.zoneName.dropFirst(TrackerSyncZones.productionPrefix.count)
+            guard let id = UUID(uuidString: String(suffix)), TrackerSyncZones.production(for: id) == zone.zoneName else {
                 throw ArcError.conflict("An Arc Production zone has an unrecognized identity. Cannot finish iCloud setup safely.")
             }
             let requested = CKRecordZone.ID(zoneName: zone.zoneName, ownerName: account)
@@ -140,18 +140,18 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         return result.sorted { $0.uuidString < $1.uuidString }
     }
 
-    func guidedClaim() async throws -> UUID? {
+    package func guidedClaim() async throws -> UUID? {
         try requireGuidedScope()
         return try await fetch(guidedClaimID).map { try decodeGuidedClaim($0, identity: .privateReadReceipt) }
     }
 
-    func requireGuidedClaim(_ id: UUID) async throws {
+    package func requireGuidedClaim(_ id: UUID) async throws {
         guard try await guidedClaim() == id else {
             throw ArcError.conflict("The guided upload claim no longer matches this database. Tracker sync is paused.")
         }
     }
 
-    func createGuidedClaim(_ id: UUID) async throws -> UUID {
+    package func createGuidedClaim(_ id: UUID) async throws -> UUID {
         try requireGuidedScope()
         return try await cloudRequest {
             let record = CKRecord(recordType: Self.counterType, recordID: guidedClaimID)
@@ -169,7 +169,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func checkUnseededGuidedZone() async throws {
+    package func checkUnseededGuidedZone() async throws {
         try requireGuidedScope()
         var cursor: CKServerChangeToken?
         repeat {
@@ -197,16 +197,16 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
     private func requireGuidedScope() throws {
         guard scope.environment == TrackerSyncProductionStore.environment,
               scope.trackerID == TrackerSyncProductionStore.guidedTrackerID,
-              zoneID.zoneName == TrackerSyncProductionUI.zoneName(for: scope.trackerID) else {
+              zoneID.zoneName == TrackerSyncZones.production(for: scope.trackerID) else {
             throw ArcError.invalidArgument("This is not the guided Production tracker zone.")
         }
     }
 
-    func provisionSeedZone() async throws {
+    package func provisionSeedZone() async throws {
         try await prepareZone(createIfMissing: true)
     }
 
-    func prepareZone(createIfMissing: Bool, requireFresh: Bool = false) async throws {
+    package func prepareZone(createIfMissing: Bool, requireFresh: Bool = false) async throws {
         try await cloudRequest {
             let database = container.privateCloudDatabase
             do {
@@ -221,7 +221,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func changes(since token: Data?) async throws -> TrackerSyncPage {
+    package func changes(since token: Data?) async throws -> TrackerSyncPage {
         try await cloudRequest {
             let cursor = try token.map { data in
                 guard let decoded = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: data) else {
@@ -275,11 +275,11 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord? {
+    package func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord? {
         try await fetch(id(for: key)).map { try decode($0, for: key, identity: .privateReadReceipt) }
     }
 
-    func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async throws -> TrackerSyncSeedBatch {
+    package func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async throws -> TrackerSyncSeedBatch {
         let requested = try seedRecordIDs(keys)
         let operation = CKFetchRecordsOperation(recordIDs: Array(requested.keys))
         operation.desiredKeys = ["payload"]
@@ -294,7 +294,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         return try Self.decodeSeedBatch(requested, receipts: receipts, terminal: terminal, isLookup: true)
     }
 
-    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
+    package func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
         let requested = try seedRecordIDs(Array(bodies.keys))
         let records = try requested.map { id, key in
             guard let body = bodies[key] else { throw ArcError.invalidArgument("Missing seed record body.") }
@@ -323,7 +323,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         return Dictionary(uniqueKeysWithValues: keys.map { (id(for: $0), $0) })
     }
 
-    typealias SeedReceipt = (CKRecord.ID, Result<CKRecord, any Error>)
+    package typealias SeedReceipt = (CKRecord.ID, Result<CKRecord, any Error>)
 
     private func runSeedBatch(
         _ operation: CKDatabaseOperation,
@@ -351,7 +351,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    static func decodeSeedBatch(
+    package static func decodeSeedBatch(
         _ requested: [CKRecord.ID: TrackerSyncStorage.Key], receipts: [SeedReceipt],
         terminal: Result<Void, any Error>, isLookup: Bool
     ) throws -> TrackerSyncSeedBatch {
@@ -441,19 +441,19 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func counter() async throws -> TrackerSyncCounter? {
+    package func counter() async throws -> TrackerSyncCounter? {
         try await fetch(counterID).map { try decodeCounter($0, identity: .privateReadReceipt) }
     }
 
-    func seed() async throws -> TrackerSyncRemoteSeed? {
+    package func seed() async throws -> TrackerSyncRemoteSeed? {
         try await fetch(counterID).flatMap { try decodeSeed($0, identity: .privateReadReceipt) }
     }
 
-    func reserveSeed(id: UUID, highWater: Int) async throws -> TrackerSyncRemoteSeed {
+    package func reserveSeed(id: UUID, highWater: Int) async throws -> TrackerSyncRemoteSeed {
         try await saveSeed(id: id, highWater: highWater, completing: false, expectedRevision: nil)
     }
 
-    func completeSeed(_ seed: TrackerSyncRemoteSeed) async throws -> TrackerSyncRemoteSeed {
+    package func completeSeed(_ seed: TrackerSyncRemoteSeed) async throws -> TrackerSyncRemoteSeed {
         try await saveSeed(id: seed.id, highWater: seed.counter.highWater, completing: true, expectedRevision: seed.counter.revision)
     }
 
@@ -480,7 +480,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func save(
+    package func save(
         _ body: TrackerSyncRecordBody,
         for key: TrackerSyncStorage.Key,
         expectedRevision: String?,
@@ -514,7 +514,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func confirmAsset(_ asset: TrackerSyncAsset, data: Data) async throws {
+    package func confirmAsset(_ asset: TrackerSyncAsset, data: Data) async throws {
         guard asset.verifies(data) else { throw ArcError.conflict("Staged attachment failed its integrity check.") }
         try await cloudRequest {
             let recordID = id(for: asset)
@@ -549,7 +549,7 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
         }
     }
 
-    func downloadAsset(_ asset: TrackerSyncAsset) async throws -> Data? {
+    package func downloadAsset(_ asset: TrackerSyncAsset) async throws -> Data? {
         try await cloudRequest {
             guard let record = try await fetch(id(for: asset), desiredKeys: Self.assetMetadataKeys + ["bytes"]) else { return nil }
             try verifyAssetRecord(record, as: asset, identity: .privateReadReceipt)
@@ -574,9 +574,9 @@ struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport {
     private var counterID: CKRecord.ID { .init(recordName: Self.counterRecordName, zoneID: zoneID) }
     private var guidedClaimID: CKRecord.ID { .init(recordName: Self.guidedClaimRecordName, zoneID: zoneID) }
 
-    enum SeedRecordRole: Equatable { case claim, counter }
+    package enum SeedRecordRole: Equatable { case claim, counter }
 
-    static func seedRecordRole(receiptName: String, recordName: String, recordType: String) -> SeedRecordRole? {
+    package static func seedRecordRole(receiptName: String, recordName: String, recordType: String) -> SeedRecordRole? {
         if receiptName == guidedClaimRecordName || recordName == guidedClaimRecordName { return .claim }
         if receiptName == counterRecordName || recordName == counterRecordName || recordType == counterType { return .counter }
         return nil

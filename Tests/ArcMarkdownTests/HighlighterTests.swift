@@ -1,12 +1,22 @@
-import AppKit
 import Foundation
 import Testing
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
 @testable import ArcMarkdown
 
 @Suite struct HighlighterTests {
+    #if canImport(AppKit)
     private func colors(_ text: AttributedString) -> Set<NSColor> {
         Set(text.runs.compactMap { $0.appKit.foregroundColor })
     }
+    #else
+    private func colors(_ text: AttributedString) -> Set<UIColor> {
+        Set(text.runs.compactMap { $0.uiKit.foregroundColor })
+    }
+    #endif
 
     @Test func swiftProducesSeveralColoredRuns() async throws {
         let highlighter = HighlightSwiftHighlighter()

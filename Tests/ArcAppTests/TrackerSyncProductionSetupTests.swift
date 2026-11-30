@@ -3,6 +3,8 @@ import CloudKit
 import Foundation
 import Testing
 @testable import ArcApp
+@testable import ArcSync
+@testable import ArcUI
 
 @Suite struct TrackerSyncProductionSetupTests {
     @Test func legacyZonesAreDiscoveredButMissingIncompleteAndAmbiguousMarkersBlock() async throws {

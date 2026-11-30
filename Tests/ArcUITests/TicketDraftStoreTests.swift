@@ -1,7 +1,7 @@
 import ArcCore
 import Foundation
 import Testing
-@testable import ArcApp
+@testable import ArcUI
 
 @Suite struct TicketDraftStoreTests {
     @Test func roundTripsAndClearsDraftIncludingPastedImages() {

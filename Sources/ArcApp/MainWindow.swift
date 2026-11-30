@@ -2,6 +2,7 @@ import AppKit
 import ArcCore
 import ArcMarkdown
 import SwiftUI
+import ArcUI
 
 struct MainWindow: View {
     @Environment(AppModel.self) private var app

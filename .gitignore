@@ -1,6 +1,12 @@
 .build/
 build/
-.swiftpm/
+.swiftpm/*
+# Shared Xcode schemes for the package (ArcPortable runs cross-platform tests on iOS).
+!.swiftpm/xcode/
+.swiftpm/xcode/*
+!.swiftpm/xcode/xcshareddata/
+.swiftpm/xcode/xcshareddata/xcschemes/*
+!.swiftpm/xcode/xcshareddata/xcschemes/ArcPortable.xcscheme
 .DS_Store
 *.xcodeproj
 xcuserdata/

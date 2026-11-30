@@ -1,6 +1,7 @@
 import AppKit
 import ArcCore
 import SwiftUI
+import ArcUI
 
 struct TicketListView: View {
     @Environment(AppModel.self) private var app
@@ -36,10 +37,6 @@ struct TicketListView: View {
             .ticketKeyboardNavigation(model: model) { id in proxy.scrollTo(id) }
         }
     }
-}
-
-extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 struct GroupHeader: View {

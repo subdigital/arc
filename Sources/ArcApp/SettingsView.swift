@@ -2,6 +2,7 @@ import AppKit
 import ArcAgentKit
 import ArcCore
 import SwiftUI
+import ArcUI
 
 struct SettingsView: View {
     var body: some View {

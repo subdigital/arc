@@ -1,4 +1,5 @@
 import SwiftUI
+import ArcUI
 
 /// All keyboard shortcuts, grouped. Opened with `?`; Esc (or `?` again) closes it.
 struct ShortcutsOverlay: View {

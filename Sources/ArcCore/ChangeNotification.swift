@@ -1,7 +1,8 @@
 import Foundation
 
-/// Cross-process "the database changed" signal. Writers other than the app post it after each
-/// successful write; the app listens for it (see design.md §5).
+/// "The database changed" signal. On macOS it crosses processes: writers other than the app post it
+/// after each successful write, and the app listens for it (see design.md §5). On iOS the app is the
+/// only writer, so it is posted in-process.
 public enum ArcChange {
     public static let notificationName = Notification.Name("com.ficklebits.arc.databaseDidChange")
 
@@ -10,11 +11,15 @@ public enum ArcChange {
 
     public static func post() {
         if ProcessInfo.processInfo.environment[suppressEnvironmentKey] != nil { return }
+        #if os(macOS)
         DistributedNotificationCenter.default().postNotificationName(
             notificationName,
             object: nil,
             userInfo: nil,
             deliverImmediately: true
         )
+        #else
+        NotificationCenter.default.post(name: notificationName, object: nil)
+        #endif
     }
 }

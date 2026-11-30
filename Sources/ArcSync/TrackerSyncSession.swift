@@ -6,27 +6,27 @@ import Observation
 
 /// Owns the tracker worker independently of windows and settings views.
 @MainActor @Observable
-final class TrackerSyncSession {
-    enum Status: String {
+package final class TrackerSyncSession {
+    package enum Status: String {
         case off = "Off"
         case active = "Active"
         case paused = "Paused"
         case attention = "Needs Attention"
     }
 
-    enum EnrollmentOption {
+    package enum EnrollmentOption {
         case development, productionSetup
     }
 
-    enum EnrollmentRole {
+    package enum EnrollmentRole {
         case seed, joiner
     }
 
-    enum SetupChoice {
+    package enum SetupChoice {
         case upload, download
     }
 
-    enum Progress: Equatable {
+    package enum Progress: Equatable {
         case checkingAccount
         case discovering
         case backingUp
@@ -34,7 +34,7 @@ final class TrackerSyncSession {
         case preparingDownload
         case working(TrackerSyncWorker.Work)
 
-        var label: String {
+        package var label: String {
             switch self {
             case .checkingAccount: "Checking your iCloud account…"
             case .discovering: "Looking for Arc data in iCloud…"
@@ -50,34 +50,48 @@ final class TrackerSyncSession {
         }
     }
 
-    struct Configuration: Sendable {
-        enum Mode: Sendable {
+    package struct Configuration: Sendable {
+        package enum Mode: Sendable {
             case development(UUID)
             case production(TrackerSyncProductionStore)
         }
 
-        let mode: Mode
-        let container: String
-        let account: @Sendable (TrackerSyncFence.Lease) async throws -> String
-        let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncEnrollmentTransport & TrackerSyncAssetTransport
-        var productionSetup: TrackerSyncProductionSetup? = nil
+        package let mode: Mode
+        package let container: String
+        package let account: @Sendable (TrackerSyncFence.Lease) async throws -> String
+        package let makeTransport: @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncEnrollmentTransport & TrackerSyncAssetTransport
+        package var productionSetup: TrackerSyncProductionSetup? = nil
 
-        var productionStore: TrackerSyncProductionStore? {
+        package init(
+            mode: Mode,
+            container: String,
+            account: @escaping @Sendable (TrackerSyncFence.Lease) async throws -> String,
+            makeTransport: @escaping @Sendable (TrackerSyncScope, TrackerSyncFence.Lease) -> any TrackerSyncEnrollmentTransport & TrackerSyncAssetTransport,
+            productionSetup: TrackerSyncProductionSetup? = nil
+        ) {
+            self.mode = mode
+            self.container = container
+            self.account = account
+            self.makeTransport = makeTransport
+            self.productionSetup = productionSetup
+        }
+
+        package var productionStore: TrackerSyncProductionStore? {
             if case let .production(store) = mode { return store }
             return nil
         }
 
-        func scope(trackerID: UUID, account: String) -> TrackerSyncScope {
+        package func scope(trackerID: UUID, account: String) -> TrackerSyncScope {
             .init(trackerID: trackerID, container: container, environment: productionStore == nil
-                  ? TrackerSyncDevelopment.environment : TrackerSyncProductionStore.environment, account: account)
+                  ? TrackerSyncZones.developmentEnvironment : TrackerSyncProductionStore.environment, account: account)
         }
 
-        func isPaused(in store: ArcStore) async throws -> Bool {
+        package func isPaused(in store: ArcStore) async throws -> Bool {
             if let productionStore { return try await productionStore.isPaused() }
             return try await TrackerSyncDevelopmentDatabase.isPaused(store)
         }
 
-        func setPaused(_ paused: Bool, in store: ArcStore) async throws {
+        package func setPaused(_ paused: Bool, in store: ArcStore) async throws {
             if let productionStore {
                 try await productionStore.setPaused(paused)
             } else {
@@ -91,30 +105,30 @@ final class TrackerSyncSession {
         let trackerID: UUID
     }
 
-    struct AttachmentAccess: Sendable {
-        let transport: any TrackerSyncAssetTransport
-        let lease: TrackerSyncFence.Lease
+    package struct AttachmentAccess: Sendable {
+        package let transport: any TrackerSyncAssetTransport
+        package let lease: TrackerSyncFence.Lease
     }
 
-    private(set) var status: Status = .off
-    private(set) var detail = "Checking this database…"
-    private(set) var enrollmentOption: EnrollmentOption?
-    var canEnroll: Bool { enrollmentOption != nil }
-    private(set) var canRetry = false
-    private(set) var isBound = false
-    private(set) var isManuallyPaused = false
-    private(set) var isChangingPause = false
+    package private(set) var status: Status = .off
+    package private(set) var detail = "Checking this database…"
+    package private(set) var enrollmentOption: EnrollmentOption?
+    package var canEnroll: Bool { enrollmentOption != nil }
+    package private(set) var canRetry = false
+    package private(set) var isBound = false
+    package private(set) var isManuallyPaused = false
+    package private(set) var isChangingPause = false
 
-    private(set) var trackerID: UUID?
-    private(set) var productionRoute: TrackerSyncProductionSetup.Route?
-    private(set) var setupChoice: SetupChoice?
-    private(set) var uploadConfirmation: TrackerSyncProductionSetup.UploadConfirmation?
-    private(set) var isSettingUp = false
-    private(set) var progress: Progress?
-    let dataSelection: TrackerSyncDataSelection?
-    var isProduction: Bool { configuration.productionStore != nil }
+    package private(set) var trackerID: UUID?
+    package private(set) var productionRoute: TrackerSyncProductionSetup.Route?
+    package private(set) var setupChoice: SetupChoice?
+    package private(set) var uploadConfirmation: TrackerSyncProductionSetup.UploadConfirmation?
+    package private(set) var isSettingUp = false
+    package private(set) var progress: Progress?
+    package let dataSelection: TrackerSyncDataSelection?
+    package var isProduction: Bool { configuration.productionStore != nil }
 
-    @ObservationIgnored private(set) var attachmentAccess: AttachmentAccess?
+    @ObservationIgnored package private(set) var attachmentAccess: AttachmentAccess?
     @ObservationIgnored private let store: ArcStore
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private let notifications: NotificationCenter
@@ -125,7 +139,7 @@ final class TrackerSyncSession {
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activity: Task<Void, Never>?
 
-    init(
+    package init(
         store: ArcStore, configuration: Configuration, sessionLock: FileHandle? = nil,
         dataSelection: TrackerSyncDataSelection? = nil, notifications: NotificationCenter = .default,
         pollInterval: Duration = .seconds(10),
@@ -143,7 +157,7 @@ final class TrackerSyncSession {
 
     isolated deinit { stop() }
 
-    func start() {
+    package func start() {
         guard observer == nil else { return }
         observer = notifications.addObserver(forName: .CKAccountChanged, object: nil, queue: nil) { [weak self, fence] _ in
             // Invalidate at delivery, before hopping to the main actor to cancel and restart the worker.
@@ -153,7 +167,7 @@ final class TrackerSyncSession {
         schedule()
     }
 
-    func stop() {
+    package func stop() {
         fence.invalidate()
         activity?.cancel()
         attachmentAccess = nil
@@ -164,12 +178,12 @@ final class TrackerSyncSession {
         isSettingUp = false
     }
 
-    func enroll(as role: EnrollmentRole) {
+    package func enroll(as role: EnrollmentRole) {
         guard enrollmentOption == .development, let trackerID else { return }
         schedule(enrolling: .init(role: role, trackerID: trackerID))
     }
 
-    func discoverProduction(for choice: SetupChoice) {
+    package func discoverProduction(for choice: SetupChoice) {
         guard !isSettingUp, enrollmentOption == .productionSetup, dataSelection?.hasPeer != true,
               choice != .download || dataSelection != nil else { return }
         setupChoice = choice
@@ -183,7 +197,7 @@ final class TrackerSyncSession {
         }
     }
 
-    func prepareProductionUpload() {
+    package func prepareProductionUpload() {
         guard case let .upload(offer) = productionRoute else { return }
         setupChoice = .upload
         runSetup(.backingUp) { session, setup, local, lease in
@@ -194,7 +208,7 @@ final class TrackerSyncSession {
         }
     }
 
-    func confirmProductionUpload() {
+    package func confirmProductionUpload() {
         guard let uploadConfirmation else { return }
         runSetup(.confirmingUpload) { session, setup, local, lease in
             try await setup.confirmUpload(uploadConfirmation, from: local, lease: lease)
@@ -203,7 +217,7 @@ final class TrackerSyncSession {
         }
     }
 
-    func downloadProductionPeer() {
+    package func downloadProductionPeer() {
         guard let dataSelection, !dataSelection.hasPeer, case let .download(offer) = productionRoute else { return }
         setupChoice = .download
         runSetup(.preparingDownload) { session, setup, local, lease in
@@ -214,7 +228,7 @@ final class TrackerSyncSession {
         }
     }
 
-    func cancelProductionSetup() {
+    package func cancelProductionSetup() {
         guard setupChoice != nil else { return }
         schedule()
     }
@@ -247,18 +261,18 @@ final class TrackerSyncSession {
         }
     }
 
-    func setPaused(_ paused: Bool) {
+    package func setPaused(_ paused: Bool) {
         guard isBound, !isChangingPause, paused != isManuallyPaused else { return }
         isChangingPause = true
         schedule(pausing: paused)
     }
 
-    func retry() {
+    package func retry() {
         guard canRetry, !isChangingPause else { return }
         schedule()
     }
 
-    nonisolated static func lockDatabaseSession(at path: String) throws -> FileHandle {
+    package nonisolated static func lockDatabaseSession(at path: String) throws -> FileHandle {
         let descriptor = open(path + ".tracker-sync-ui.lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
         guard descriptor >= 0 else { throw ArcError.invalidArgument("Could not open the sync session lock.") }
         var info = stat()

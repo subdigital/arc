@@ -1,6 +1,8 @@
 import AppKit
 import ArcCore
+import ArcSync
 import SwiftUI
+import ArcUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -53,6 +55,7 @@ private enum ArcAppEntryPoint {
 struct ArcApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: AppModel?
+    @State private var keyboard: AppKeyboardMonitor?
     @State private var startupError: String?
     @State private var showingDataSelectionWarning = false
     private var dataSelectionWarning: String?
@@ -75,6 +78,9 @@ struct ArcApp: App {
             }
             if model.trackerSync?.dataSelection?.current != .iCloud { model.persistNavigation() }
             model.start()
+            let keyboard = AppKeyboardMonitor(app: model)
+            keyboard.install()
+            _keyboard = State(initialValue: keyboard)
             _model = State(initialValue: model)
         } catch {
             _startupError = State(initialValue: (error as? ArcError)?.message ?? error.localizedDescription)
