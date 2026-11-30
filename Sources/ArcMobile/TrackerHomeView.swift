@@ -37,16 +37,31 @@ struct TrackerHomeView: View {
         } else {
             List {
                 ForEach(list.listGroups) { group in
+                    let collapsed = list.isCollapsed(group.status)
                     Section {
-                        ForEach(group.rows) { row in TicketRow(row: row) }
-                    } header: {
-                        HStack(spacing: 6) {
-                            StatusGlyph(status: group.status)
-                            Text(group.status.displayName)
-                            Text("\(group.count)").foregroundStyle(Theme.textTertiary)
+                        if !collapsed {
+                            ForEach(group.rows) { row in TicketRow(row: row) }
                         }
-                        .font(Theme.headerFont)
-                        .foregroundStyle(Theme.textSecondary)
+                    } header: {
+                        // Same collapsed groups as the Mac (Done and Canceled start collapsed).
+                        Button {
+                            withAnimation { list.toggleCollapsed(group.status) }
+                        } label: {
+                            HStack(spacing: 6) {
+                                StatusGlyph(status: group.status)
+                                Text(group.status.displayName)
+                                Text("\(group.count)").foregroundStyle(Theme.textTertiary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            .font(Theme.headerFont)
+                            .foregroundStyle(Theme.textSecondary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
                     }
                 }
             }
