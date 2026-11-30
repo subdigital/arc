@@ -1,0 +1,24 @@
+// Placeholders so a clean checkout builds for the simulator without signing.
+// `mise run ios-configure` writes your real values from .local/signing.env to
+// .local/ios-signing.xcconfig, which overrides these.
+ARC_TEAM_ID =
+ARC_BUNDLE_ID = com.example.arc
+ARC_CONTAINER_ID = iCloud.com.example.arc
+
+// Development builds use the Development push and CloudKit environments; ios-testflight overrides both.
+ARC_APS_ENVIRONMENT = development
+ARC_ICLOUD_ENVIRONMENT = Development
+
+// Automatic signing by default; ios-testflight sets these to sign with the asc-managed App Store
+// profile. Command-line settings would also reach the package targets, so it overrides ARC_* instead.
+ARC_CODE_SIGN_STYLE = Automatic
+ARC_CODE_SIGN_IDENTITY = Apple Development
+ARC_PROVISIONING_PROFILE =
+CODE_SIGN_STYLE = $(ARC_CODE_SIGN_STYLE)
+CODE_SIGN_IDENTITY = $(ARC_CODE_SIGN_IDENTITY)
+PROVISIONING_PROFILE_SPECIFIER = $(ARC_PROVISIONING_PROFILE)
+
+DEVELOPMENT_TEAM = $(ARC_TEAM_ID)
+PRODUCT_BUNDLE_IDENTIFIER = $(ARC_BUNDLE_ID)
+
+#include? "../../.local/ios-signing.xcconfig"

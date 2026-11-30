@@ -9,6 +9,8 @@ build/
 !.swiftpm/xcode/xcshareddata/xcschemes/ArcPortable.xcscheme
 .DS_Store
 *.xcodeproj
+# The iOS app shell is checked in (generated from iOS/project.yml).
+!iOS/ArcMobile.xcodeproj/
 xcuserdata/
 # Local export data, not importer source code.
 /import/

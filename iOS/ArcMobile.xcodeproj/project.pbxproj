@@ -1,0 +1,500 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		45F7FE569848A900840A8B3C /* ArcMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83FC6E6042390919FA70FA1A /* ArcMobileApp.swift */; };
+		4E492CAFFA3F711E919A5D4F /* ArcMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 1AD7D0613C6621ED4FFC994C /* ArcMobile */; };
+		84216EE01B8B199E17C44D3F /* Fiddlesticks in Frameworks */ = {isa = PBXBuildFile; productRef = A5CA42384D77C9072EABA457 /* Fiddlesticks */; };
+		8CCFB3313AFDA0143AAB448E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 65D2B69493ED1CE0BFB1AB73 /* Assets.xcassets */; };
+		D2CC81F69F7FD3791E72AE46 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45220868C67E27C673D38062 /* LaunchTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F998509C7816EF4F5098F883 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8AF12297E9DE0AAED8893A02 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B874F49571508B05BCC49F6A;
+			remoteInfo = ArciOS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		100C85112DB1CC06ABA24C57 /* ArcMobileUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArcMobileUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2E6779F54C98B36793FD9FE6 /* ArcMobile.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ArcMobile.entitlements; sourceTree = "<group>"; };
+		45220868C67E27C673D38062 /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
+		65D2B69493ED1CE0BFB1AB73 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		7AF9C0ACE054BE83D192A0DC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		83FC6E6042390919FA70FA1A /* ArcMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcMobileApp.swift; sourceTree = "<group>"; };
+		A30857D61B055C6C2C1369CE /* arc */ = {isa = PBXFileReference; lastKnownFileType = folder; name = arc; path = ..; sourceTree = SOURCE_ROOT; };
+		B457AD4B6633957BA304ADB2 /* ArciOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ArciOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		78493E29DD2B355D123608F3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E492CAFFA3F711E919A5D4F /* ArcMobile in Frameworks */,
+				84216EE01B8B199E17C44D3F /* Fiddlesticks in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3F39B7A3D0F35E0B83DC6BF0 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				A30857D61B055C6C2C1369CE /* arc */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		43E3BDA3D52259090DE45153 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B457AD4B6633957BA304ADB2 /* ArciOS.app */,
+				100C85112DB1CC06ABA24C57 /* ArcMobileUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8228EB7E2A6287689242EC01 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				2E6779F54C98B36793FD9FE6 /* ArcMobile.entitlements */,
+				83FC6E6042390919FA70FA1A /* ArcMobileApp.swift */,
+				65D2B69493ED1CE0BFB1AB73 /* Assets.xcassets */,
+				7AF9C0ACE054BE83D192A0DC /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		97F1379CDC4D6BA842684491 = {
+			isa = PBXGroup;
+			children = (
+				8228EB7E2A6287689242EC01 /* App */,
+				FE95278AFF7097C42EC6FB88 /* Config */,
+				3F39B7A3D0F35E0B83DC6BF0 /* Packages */,
+				E3A8C1E52C4D9877D9B0A9FA /* UITests */,
+				43E3BDA3D52259090DE45153 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E3A8C1E52C4D9877D9B0A9FA /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				45220868C67E27C673D38062 /* LaunchTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		FE95278AFF7097C42EC6FB88 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B874F49571508B05BCC49F6A /* ArciOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 505552569C28619264CD4C93 /* Build configuration list for PBXNativeTarget "ArciOS" */;
+			buildPhases = (
+				902260350F9965786BBBD163 /* Sources */,
+				491A2FE6E5A9873EE6D5A244 /* Resources */,
+				78493E29DD2B355D123608F3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ArciOS;
+			packageProductDependencies = (
+				1AD7D0613C6621ED4FFC994C /* ArcMobile */,
+				A5CA42384D77C9072EABA457 /* Fiddlesticks */,
+			);
+			productName = ArciOS;
+			productReference = B457AD4B6633957BA304ADB2 /* ArciOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F6FE6D0E5DC61B10630C73BD /* ArcMobileUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 175F340F3F08D07EB3D094A4 /* Build configuration list for PBXNativeTarget "ArcMobileUITests" */;
+			buildPhases = (
+				3C2FE6D5A7BCA365C7C5764F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CBB1CAB7C7992290F4FEBE07 /* PBXTargetDependency */,
+			);
+			name = ArcMobileUITests;
+			packageProductDependencies = (
+			);
+			productName = ArcMobileUITests;
+			productReference = 100C85112DB1CC06ABA24C57 /* ArcMobileUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		8AF12297E9DE0AAED8893A02 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B874F49571508B05BCC49F6A = {
+						DevelopmentTeam = "$(ARC_TEAM_ID)";
+						ProvisioningStyle = "$(ARC_CODE_SIGN_STYLE)";
+					};
+					F6FE6D0E5DC61B10630C73BD = {
+						DevelopmentTeam = "$(ARC_TEAM_ID)";
+						ProvisioningStyle = "$(ARC_CODE_SIGN_STYLE)";
+						TestTargetID = B874F49571508B05BCC49F6A;
+					};
+				};
+			};
+			buildConfigurationList = 8C9995A3F92EDD4B3CEB2642 /* Build configuration list for PBXProject "ArcMobile" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 97F1379CDC4D6BA842684491;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1E20277F3DE91DD7E45EC111 /* XCRemoteSwiftPackageReference "fiddlesticks" */,
+				189E15E299E2792C045A7E19 /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 43E3BDA3D52259090DE45153 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B874F49571508B05BCC49F6A /* ArciOS */,
+				F6FE6D0E5DC61B10630C73BD /* ArcMobileUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		491A2FE6E5A9873EE6D5A244 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8CCFB3313AFDA0143AAB448E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3C2FE6D5A7BCA365C7C5764F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D2CC81F69F7FD3791E72AE46 /* LaunchTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		902260350F9965786BBBD163 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				45F7FE569848A900840A8B3C /* ArcMobileApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		CBB1CAB7C7992290F4FEBE07 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B874F49571508B05BCC49F6A /* ArciOS */;
+			targetProxy = F998509C7816EF4F5098F883 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		63E6922BE1C491719B4BE2BF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		97B4815B59124A7A90E47A97 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/ArcMobile.entitlements;
+				FIDDLESTICKS_GIT_COMMIT = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BA6FB6E79B8EC8A736EC3C2E /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ARC_BUNDLE_ID).uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ArciOS;
+			};
+			name = Release;
+		};
+		BE27AFFCABBEBCDF8FE5C7CE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		C0E9E06AE00B8F79A74E0A50 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ARC_BUNDLE_ID).uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ArciOS;
+			};
+			name = Debug;
+		};
+		D0791A8625F314D9C2895F40 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/ArcMobile.entitlements;
+				FIDDLESTICKS_GIT_COMMIT = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		175F340F3F08D07EB3D094A4 /* Build configuration list for PBXNativeTarget "ArcMobileUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0E9E06AE00B8F79A74E0A50 /* Debug */,
+				BA6FB6E79B8EC8A736EC3C2E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		505552569C28619264CD4C93 /* Build configuration list for PBXNativeTarget "ArciOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				97B4815B59124A7A90E47A97 /* Debug */,
+				D0791A8625F314D9C2895F40 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8C9995A3F92EDD4B3CEB2642 /* Build configuration list for PBXProject "ArcMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BE27AFFCABBEBCDF8FE5C7CE /* Debug */,
+				63E6922BE1C491719B4BE2BF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		189E15E299E2792C045A7E19 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1E20277F3DE91DD7E45EC111 /* XCRemoteSwiftPackageReference "fiddlesticks" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/subdigital/fiddlesticks.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.1.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1AD7D0613C6621ED4FFC994C /* ArcMobile */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ArcMobile;
+		};
+		A5CA42384D77C9072EABA457 /* Fiddlesticks */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1E20277F3DE91DD7E45EC111 /* XCRemoteSwiftPackageReference "fiddlesticks" */;
+			productName = Fiddlesticks;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 8AF12297E9DE0AAED8893A02 /* Project object */;
+}

@@ -18,9 +18,10 @@ Prerequisite: `cloudkit-sync` is complete through 4.4 (join, status binding, Pro
 
 ## 3. iOS app scaffolding and signing
 
-- [ ] 3.1 Add the `ArcMobile` package target (iOS screens, one public root scene) and `iOS/ArcMobile.xcodeproj` as a thin shell: the `@main` app (dark appearance enforced, accent tint), Info.plist, assets and a UI test target. Un-ignore `iOS/ArcMobile.xcodeproj` in `.gitignore`. Verify that `xcodebuild -project iOS/ArcMobile.xcodeproj -scheme ArcMobile -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build` succeeds with warnings as errors.
+- [x] 3.1 Add the `ArcMobile` package target (iOS screens, one public root scene) and `iOS/ArcMobile.xcodeproj` as a thin shell: the `@main` app (dark appearance enforced, accent tint), Info.plist, assets and a UI test target. Un-ignore `iOS/ArcMobile.xcodeproj` in `.gitignore`. Verify that `xcodebuild -project iOS/ArcMobile.xcodeproj -scheme ArcMobile -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build` succeeds with warnings as errors.
 - [ ] 3.2 Add entitlements for the shared iCloud container, `aps-environment`, the remote-notification and background fetch modes, and the `BGTaskScheduler` identifier. Add iOS keys to `scripts/signing.env.example` and the `mise` tasks `ios-build` and `ios-device` (Development signing, Development CloudKit). Verify that the app installs on a personal device and that `CloudKitZoneBootstrap` reports ready.
 - [ ] 3.3 Document the iOS build, device signing and container setup in the README. Verify that the documented commands run as written from a clean checkout.
+- [x] 3.4 (Moved up from 8.3.) Add the `ios-testflight` mise task: fetch or create the App Store profile with `asc`, archive with manual signing (Production push and CloudKit), export, upload, and add the build to the internal TestFlight group. Verify that the build reaches TestFlight as VALID.
 
 ## 4. Joining and sync lifecycle on iOS
 
@@ -58,7 +59,7 @@ Prerequisite: `cloudkit-sync` is complete through 4.4 (join, status binding, Pro
 
 - [ ] 8.1 Run the iPhone and Mac matrix on a disposable Development tracker. Covers: join, offline create and edit on both devices, conflicting description edits (recover on the phone), delete versus offline edit, attachments both ways, and an account switch with pending changes. Record pass/fail evidence in `openspec/changes/ios-app/device-verification.md`.
 - [ ] 8.2 Do an accessibility and iPad pass: Dynamic Type at accessibility sizes, 44 pt targets, VoiceOver labels for glyphs, and iPad split view in both orientations. Verify with UI tests and record any issues as Arc tickets.
-- [ ] 8.3 Add the `ios-testflight` mise task (archive, export, and upload with `asc`). Upload a build, join with disposable Production data, and then join the real tracker. Record the result in `device-verification.md`.
+- [ ] 8.3 Using `ios-testflight` (task 3.4), upload a build, join with disposable Production data, and then join the real tracker. Record the result in `device-verification.md`.
 
 ## Workflow follow-up
 

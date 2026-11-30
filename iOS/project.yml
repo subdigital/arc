@@ -1,0 +1,79 @@
+# Source for ArcMobile.xcodeproj. After editing, run `mise run ios-project` and commit both.
+name: ArcMobile
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  Arc:
+    path: ..
+  # In-app issue reporting (private package). Reports are filed as tickets in the Arc project.
+  Fiddlesticks:
+    url: https://github.com/subdigital/fiddlesticks.git
+    from: 0.1.1
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+targets:
+  # Not named ArcMobile: that is the package module holding the screens.
+  ArciOS:
+    type: application
+    platform: iOS
+    attributes:
+      ProvisioningStyle: Automatic
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: App
+    dependencies:
+      - package: Arc
+        product: ArcMobile
+      - package: Fiddlesticks
+        product: Fiddlesticks
+    settings:
+      base:
+        # Bug reports name the commit they were built from. The ios-* mise tasks set it.
+        FIDDLESTICKS_GIT_COMMIT: ""
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/ArcMobile.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+  ArcMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    attributes:
+      ProvisioningStyle: Automatic
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ArciOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ARC_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ArciOS
+schemes:
+  ArcMobile:
+    build:
+      targets:
+        ArciOS: all
+        ArcMobileUITests: [test]
+    test:
+      targets:
+        - ArcMobileUITests
+    archive:
+      config: Release
