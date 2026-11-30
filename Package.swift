@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "ArcMarkdown", targets: ["ArcMarkdown"]),
         .library(name: "ArcSync", targets: ["ArcSync"]),
         .library(name: "ArcUI", targets: ["ArcUI"]),
+        .library(name: "ArcMobile", targets: ["ArcMobile"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", exact: "7.11.1"),
@@ -50,6 +51,11 @@ let package = Package(
             name: "ArcUI",
             dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", .product(name: "GRDB", package: "GRDB.swift")]
         ),
+        // The iOS screens. iOS/ArcMobile.xcodeproj is only the app shell around ArcMobileRoot.
+        .target(
+            name: "ArcMobile",
+            dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", "ArcUI", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
         .executableTarget(
             name: "arc",
             dependencies: [
@@ -67,6 +73,7 @@ let package = Package(
         .testTarget(name: "ArcMarkdownTests", dependencies: ["ArcMarkdown"]),
         .testTarget(name: "ArcSyncTests", dependencies: ["ArcSync", "ArcCore"]),
         .testTarget(name: "ArcUITests", dependencies: ["ArcUI", "ArcCore", "ArcSync"]),
+        .testTarget(name: "ArcMobileTests", dependencies: ["ArcMobile", "ArcSync"]),
         .testTarget(name: "ArcAppTests", dependencies: ["ArcApp", "ArcCore", "ArcSync", "ArcUI"]),
     ],
     swiftLanguageModes: [.v6]

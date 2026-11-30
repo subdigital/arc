@@ -1,6 +1,5 @@
 import ArcCore
 import ArcSync
-import CloudKit
 import Foundation
 
 enum TrackerSyncProductionUI {
@@ -63,15 +62,7 @@ enum TrackerSyncProductionUI {
 
     @MainActor static func session(for production: TrackerSyncProductionStore, dataSelection: TrackerSyncDataSelection? = nil,
                                    peerRoot: URL = TrackerSyncProductionSetup.defaultPeerRoot) -> TrackerSyncSession {
-        let container = production.container
-        let setup = TrackerSyncProductionSetup(account: { lease in
-            try await CloudKitTrackerSyncTransport.account(in: CKContainer(identifier: container), lease: lease)
-        }, makeTransport: { scope, lease in
-            CloudKitTrackerSyncTransport(scope: scope, zoneName: zoneName(for: scope.trackerID), lease: lease)
-        }, peerRoot: peerRoot)
-        let configuration = TrackerSyncSession.Configuration(mode: .production(production), container: container,
-            account: setup.account, makeTransport: { setup.makeTransport($0, $1) }, productionSetup: setup)
-        return TrackerSyncSession(store: production.store, configuration: configuration, dataSelection: dataSelection)
+        TrackerSyncProductionSessions.session(for: production, dataSelection: dataSelection, peerRoot: peerRoot)
     }
 
     static func zoneName(for trackerID: UUID) -> String { TrackerSyncZones.production(for: trackerID) }
