@@ -13,6 +13,8 @@ struct ArcMobileApp: App {
         WindowGroup {
             ArcMobileRoot()
                 .fiddlesticks(reporter)
+                // Ficklebot's Pair Another App opens arc://fiddlesticks/pair?…; nothing else arrives here yet.
+                .onOpenURL { url in _ = reporter.handleOpenURL(url) }
         }
     }
 }
