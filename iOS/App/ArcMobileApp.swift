@@ -9,12 +9,17 @@ struct ArcMobileApp: App {
         configuration: FiddlesticksConfiguration(project: "arc", tracker: .arc(project: "Arc"))
     )
 
+    // A ticket link opened from another app, such as Ficklebot's Activity tab.
+    @State private var openedLink: URL?
+
     var body: some Scene {
         WindowGroup {
-            ArcMobileRoot()
+            ArcMobileRoot(openedLink: $openedLink)
                 .fiddlesticks(reporter)
-                // Ficklebot's Pair Another App opens arc://fiddlesticks/pair?…; nothing else arrives here yet.
-                .onOpenURL { url in _ = reporter.handleOpenURL(url) }
+                // Ficklebot's Pair Another App opens arc://fiddlesticks/pair?…; ticket links go to the root.
+                .onOpenURL { url in
+                    if !reporter.handleOpenURL(url) { openedLink = url }
+                }
         }
     }
 }
