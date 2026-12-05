@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import GRDB
+import OSLog
 
 /// Exchanges tracker records for one enrolled database.
 package struct TrackerSyncWorker: Sendable {
@@ -45,6 +46,8 @@ package struct TrackerSyncWorker: Sendable {
         case attention(String)
     }
 
+    private static let logger = Logger(subsystem: "com.ficklebits.arc", category: "TrackerSync")
+
     /// The runner holds the database lock across polls, but never holds a SQLite transaction over the network.
     package func run(
         pollInterval: Duration = .seconds(10),
@@ -66,7 +69,19 @@ package struct TrackerSyncWorker: Sendable {
                 await onStatus(.retrying)
                 let serverDelay = retryAfter.flatMap { $0.isFinite ? $0 : nil } ?? 0
                 delay = .seconds(max(backoff, serverDelay))
+                Self.logger.info("Sync pass will retry in \(max(backoff, serverDelay), privacy: .public) s: iCloud asked to retry")
                 backoff = min(backoff * 2, 60)
+            } catch let error as ArcError where error.code == .databaseBusy {
+                // Another process (the arc CLI, an agent) held the database past the busy timeout.
+                await onStatus(.retrying)
+                delay = .seconds(backoff)
+                Self.logger.info("Sync pass will retry in \(backoff, privacy: .public) s: \(error.message, privacy: .public)")
+                backoff = min(backoff * 2, 60)
+            } catch {
+                if !(error is CancellationError) {
+                    Self.logger.error("Sync worker stopped: \(TrackerSyncLog.describe(error), privacy: .public)")
+                }
+                throw error
             }
             try await sleep(delay)
         }
@@ -405,5 +420,15 @@ package struct TrackerSyncWorker: Sendable {
             }
             return try body(db)
         }
+    }
+}
+
+/// Describes a sync error for the unified log without ticket content: ArcError
+/// messages are Arc's own text, and other errors are named by type and code.
+package enum TrackerSyncLog {
+    package static func describe(_ error: any Error) -> String {
+        if let error = error as? ArcError { return "\(error.code.rawValue): \(error.message)" }
+        let nsError = error as NSError
+        return "\(type(of: error)) \(nsError.domain) \(nsError.code)"
     }
 }

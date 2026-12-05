@@ -3,6 +3,7 @@ import CloudKit
 import Darwin
 import Foundation
 import Observation
+import OSLog
 
 /// Owns the tracker worker independently of windows and settings views.
 @MainActor @Observable
@@ -138,11 +139,16 @@ package final class TrackerSyncSession {
     @ObservationIgnored private let fence: TrackerSyncFence
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activity: Task<Void, Never>?
+    @ObservationIgnored private var rearm: Task<Void, Never>?
+    @ObservationIgnored private let rearmInterval: Duration
+
+    private static let logger = Logger(subsystem: "com.ficklebits.arc", category: "TrackerSync")
 
     package init(
         store: ArcStore, configuration: Configuration, sessionLock: FileHandle? = nil,
         dataSelection: TrackerSyncDataSelection? = nil, notifications: NotificationCenter = .default,
         pollInterval: Duration = .seconds(10),
+        rearmInterval: Duration = .seconds(300),
         fence: TrackerSyncFence = TrackerSyncFence()
     ) {
         self.store = store
@@ -151,6 +157,7 @@ package final class TrackerSyncSession {
         self.dataSelection = dataSelection
         self.notifications = notifications
         self.pollInterval = pollInterval
+        self.rearmInterval = rearmInterval
         self.fence = fence
         if case let .development(id) = configuration.mode { trackerID = id }
     }
@@ -170,6 +177,8 @@ package final class TrackerSyncSession {
     package func stop() {
         fence.invalidate()
         activity?.cancel()
+        rearm?.cancel()
+        rearm = nil
         attachmentAccess = nil
         if let observer { notifications.removeObserver(observer) }
         observer = nil
@@ -291,6 +300,8 @@ package final class TrackerSyncSession {
 
     private func schedule(enrolling request: EnrollmentRequest? = nil, pausing: Bool? = nil) {
         fence.invalidate()
+        rearm?.cancel()
+        rearm = nil
         attachmentAccess = nil
         productionRoute = nil
         setupChoice = nil
@@ -409,8 +420,33 @@ package final class TrackerSyncSession {
                 self?.isChangingPause = false
                 self?.canRetry = true
                 if request != nil, !didEnroll { self?.enrollmentOption = previousEnrollmentOption }
+                Self.logger.error("Sync stopped: \(TrackerSyncLog.describe(error), privacy: .public)")
                 self?.showFailure(error)
+                if request == nil || didEnroll, Self.restartsAfter(error) { self?.rearmAfterFailure() }
             }
+        }
+    }
+
+    /// Errors that need a person (a conflict, a newer schema, a wrong scope, the
+    /// account) stop sync until Retry. Anything else, such as a busy database,
+    /// restarts on its own after `rearmInterval`.
+    package nonisolated static func restartsAfter(_ error: any Error) -> Bool {
+        if error is CancellationError || error is CloudKitTrackerSyncTransport.AccountError { return false }
+        guard let arcError = error as? ArcError else { return true }
+        switch arcError.code {
+        case .conflict, .schemaTooNew, .invalidArgument: return false
+        case .databaseBusy, .internal, .notFound: return true
+        }
+    }
+
+    private func rearmAfterFailure() {
+        guard isBound else { return }
+        rearm?.cancel()
+        rearm = Task { [weak self, rearmInterval] in
+            try? await Task.sleep(for: rearmInterval)
+            guard !Task.isCancelled, let self, self.canRetry, !self.isChangingPause else { return }
+            Self.logger.info("Restarting sync after a failure")
+            self.schedule()
         }
     }
 

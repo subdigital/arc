@@ -323,6 +323,32 @@ import Testing
         #expect(await delays.values == [.seconds(5), .seconds(2), .seconds(15), .seconds(1)])
     }
 
+    @Test func runnerBacksOffWhenAnotherProcessHoldsTheDatabase() async throws {
+        let store = try await enrolledStore()
+        let cloud = FakeTrackerSyncTransport(scope: scope)
+        await cloud.failPageRequest(1, throwing: ArcError.databaseBusy())
+        await cloud.failPageRequest(2, throwing: ArcError.databaseBusy())
+        await cloud.failPageRequest(4, throwing: ArcError.databaseBusy())
+        let delays = RecordedDelays()
+        let worker = TrackerSyncWorker(store: store, transport: cloud)
+        await #expect(throws: CancellationError.self) {
+            try await worker.run(pollInterval: .seconds(15)) { try await delays.record($0) }
+        }
+        #expect(await delays.values == [.seconds(1), .seconds(2), .seconds(15), .seconds(1)])
+    }
+
+    @Test func runnerStopsOnErrorsThatNeedAPerson() async throws {
+        let store = try await enrolledStore()
+        let cloud = FakeTrackerSyncTransport(scope: scope)
+        await cloud.failPageRequest(1, throwing: ArcError.conflict("Needs a person."))
+        let delays = RecordedDelays()
+        let worker = TrackerSyncWorker(store: store, transport: cloud)
+        await #expect(throws: ArcError.conflict("Needs a person.")) {
+            try await worker.run(pollInterval: .seconds(15)) { try await delays.record($0) }
+        }
+        #expect(await delays.values.isEmpty)
+    }
+
     @Test func databaseLockRejectsOverlappingWorkersAcrossStoreHandles() async throws {
         let store = try await enrolledStore()
         let second = try ArcStore(path: store.path)

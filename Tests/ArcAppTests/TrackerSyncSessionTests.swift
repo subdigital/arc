@@ -56,6 +56,44 @@ import Testing
         try await until { (try? await receiver.ticket(id: pending.id))?.identifier == "ARC-2" }
     }
 
+    @Test func nonFatalFailureRestartsSyncWithoutRetryButAConflictWaits() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let source = try fixture.store("source")
+        let session = fixture.session(source, rearmInterval: .milliseconds(100))
+        session.start()
+        defer { session.stop() }
+        try await until { session.canEnroll }
+        session.enroll(as: .seed)
+        try await until { session.status == .active && session.attachmentAccess != nil }
+
+        await fixture.cloud.failNextPage(with: ArcError(.internal, "Unexpected sync failure."))
+        try await until { session.status == .attention && session.canRetry }
+        let project = try await source.createProject(name: "After the failure")
+        let pending = try await source.createTicket(NewTicket(title: "Written while stopped", projectId: project.id))
+        #expect(pending.identifier == "TEMP-1")
+        try await until { session.status == .active && session.attachmentAccess != nil }
+        try await until { try await source.ticket(id: pending.id).identifier == "ARC-1" }
+
+        await fixture.cloud.failNextPage(with: ArcError.conflict("Needs a person."))
+        try await until { session.status == .attention && session.canRetry }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(session.status == .attention)
+        session.retry()
+        try await until { session.status == .active && session.attachmentAccess != nil }
+    }
+
+    @Test func onlyErrorsThatNeedAPersonStopSyncForGood() {
+        #expect(TrackerSyncSession.restartsAfter(ArcError.databaseBusy()))
+        #expect(TrackerSyncSession.restartsAfter(ArcError(.internal, "x")))
+        #expect(TrackerSyncSession.restartsAfter(CKError(.internalError)))
+        #expect(!TrackerSyncSession.restartsAfter(ArcError.conflict("x")))
+        #expect(!TrackerSyncSession.restartsAfter(ArcError.schemaTooNew()))
+        #expect(!TrackerSyncSession.restartsAfter(ArcError.invalidArgument("x")))
+        #expect(!TrackerSyncSession.restartsAfter(CancellationError()))
+        #expect(!TrackerSyncSession.restartsAfter(CloudKitTrackerSyncTransport.AccountError.mismatch))
+    }
+
     @Test func guidedProductionSetupSelectsSeparateDataAndResumesOnNormalLaunch() async throws {
         let fixture = try Fixture(persistent: true)
         defer { fixture.remove() }
@@ -645,12 +683,12 @@ import Testing
             try ArcStore(path: directory.appendingPathComponent("\(name)/tracker.sqlite").path)
         }
 
-        @MainActor func session(_ store: ArcStore) -> TrackerSyncSession {
+        @MainActor func session(_ store: ArcStore, rearmInterval: Duration = .seconds(300)) -> TrackerSyncSession {
             let cloud = cloud
             return TrackerSyncSession(store: store, configuration: .init(
                 mode: .development(scope.trackerID), container: scope.container, account: { _ in try await cloud.currentAccount() },
                 makeTransport: { scope, lease in FakeTransport(scope: scope, cloud: cloud, lease: lease) }
-            ), notifications: notifications, pollInterval: .milliseconds(25))
+            ), notifications: notifications, pollInterval: .milliseconds(25), rearmInterval: rearmInterval)
         }
 
         var peerRoot: URL { directory.appendingPathComponent("Peers", isDirectory: true) }
@@ -763,6 +801,7 @@ import Testing
         private var heldSeedRead: (gate: Gate, skip: Int)?
         private var heldPage: Gate?
         private var failPage = false
+        private var pageError: (any Error)?
         private var heldAsset: Gate?
         private var heldSeedCompletion: Gate?
         private(set) var seed: TrackerSyncRemoteSeed?
@@ -806,7 +845,12 @@ import Testing
         }
         func holdNextPage(behind gate: Gate) { heldPage = gate }
         func failNextPage() { failPage = true }
+        func failNextPage(with error: any Error) { pageError = error }
         func page(account: String) async throws -> TrackerSyncPage {
+            if let error = pageError {
+                pageError = nil
+                throw error
+            }
             if failPage {
                 failPage = false
                 throw TrackerSyncTransportError.retryable()

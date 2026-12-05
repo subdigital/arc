@@ -19,7 +19,7 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     private var omittedFeedRevisions: Set<String> = []
     private var maximumFeedOffset: Int?
     private var expiredTokens: Set<Data> = []
-    private var changeFailures: [Int: TrackerSyncTransportError] = [:]
+    private var changeFailures: [Int: any Error] = [:]
     private var beforePage: (@Sendable () async -> Void)?
     private var beforeSave: [TrackerSyncStorage.Key: @Sendable () async throws -> Void] = [:]
     private var loseResponse: Set<TrackerSyncStorage.Key> = []
@@ -225,6 +225,7 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     func setFeedHidden(_ hidden: Bool) { feedHidden = hidden }
     func expire(_ token: Data) { expiredTokens.insert(token) }
     func failPageRequest(_ request: Int, with error: TrackerSyncTransportError) { changeFailures[request] = error }
+    func failPageRequest(_ request: Int, throwing error: any Error) { changeFailures[request] = error }
     func beforeNextPage(_ hook: @escaping @Sendable () async -> Void) { beforePage = hook }
     func beforeSaving(_ key: TrackerSyncStorage.Key, _ hook: @escaping @Sendable () async throws -> Void) { beforeSave[key] = hook }
     func loseReplySaving(_ key: TrackerSyncStorage.Key) { loseResponse.insert(key) }
