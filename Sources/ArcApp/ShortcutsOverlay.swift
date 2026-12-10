@@ -17,6 +17,7 @@ struct ShortcutsOverlay: View {
             ("C", "New task"),
             ("⌘N", "New task"),
             ("⇧⌘N", "New project"),
+            ("⌘O", "Search tickets by number, title or description"),
             ("⌘B", "Switch between list and board"),
             ("⌘.", "Copy the current ticket ID"),
             ("⌘←  ⌘→", "Back / forward (also ⌘[ ⌘])"),

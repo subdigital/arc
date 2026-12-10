@@ -65,6 +65,11 @@ struct MainWindow: View {
                 ShortcutsOverlay().environment(app).transition(.opacity)
             }
         }
+        .overlay {
+            if app.showingSearch {
+                SearchOverlay().environment(app).transition(.opacity)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if let toast = app.toast {
                 ToastView(message: toast.message)
@@ -73,6 +78,7 @@ struct MainWindow: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: app.showingShortcuts)
+        .animation(.easeOut(duration: 0.12), value: app.showingSearch)
         .animation(.easeOut(duration: 0.2), value: app.toast)
     }
 

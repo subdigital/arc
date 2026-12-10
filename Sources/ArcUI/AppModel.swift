@@ -179,6 +179,7 @@ package final class AppModel {
     package var checkedTicketIDs: Set<String> = []
     @ObservationIgnored package var selectionAnchor: String?
     package var showingShortcuts = false
+    package var showingSearch = false
     package private(set) var toast: Toast?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 

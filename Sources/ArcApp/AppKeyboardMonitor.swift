@@ -30,7 +30,7 @@ final class AppKeyboardMonitor {
 
     /// Mouse side buttons: 3 is Back and 4 is Forward, as in browsers.
     private func handleMouse(_ event: NSEvent) -> Bool {
-        guard NSApp.keyWindow?.attachedSheet == nil, app.creation == nil, app.projectEditor == nil else { return false }
+        guard NSApp.keyWindow?.attachedSheet == nil, !app.showingSearch, app.creation == nil, app.projectEditor == nil else { return false }
         switch event.buttonNumber {
         case 3: app.navigateBack(); return true
         case 4: app.navigateForward(); return true
@@ -40,7 +40,7 @@ final class AppKeyboardMonitor {
 
     private func handle(_ event: NSEvent) -> Bool {
         guard let window = NSApp.keyWindow, window.sheetParent == nil, window.attachedSheet == nil,
-              window.firstResponder as? NSText == nil, !app.showingShortcuts, app.creation == nil, app.projectEditor == nil
+              window.firstResponder as? NSText == nil, !app.showingShortcuts, !app.showingSearch, app.creation == nil, app.projectEditor == nil
         else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command {

@@ -116,6 +116,11 @@ struct ArcApp: App {
                     model?.projectEditor = ProjectEditorRequest(mode: .create)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+                Divider()
+                Button("Open Ticket…") {
+                    model?.showingSearch = true
+                }
+                .keyboardShortcut("o")
             }
             CommandGroup(after: .sidebar) {
                 Button("Back") { model?.navigateBack() }
