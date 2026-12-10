@@ -95,10 +95,11 @@ final class MobileLaunch {
             let defaults = UserDefaults(suiteName: "arc-demo-\(UUID().uuidString)") ?? .standard
             let app = AppModel(store: store, settingsStore: ViewSettingsStore(defaults: defaults),
                                ticketDraftStore: TicketDraftStore(defaults: defaults))
-            phase = .ready(app)
+            // Seed before showing the tracker, so a list that loads first doesn't stay empty.
             Task {
                 await app.perform { try await MobileDemoData.seed(store) }
                 app.start()
+                phase = .ready(app)
             }
         } catch {
             phase = .unavailable(error.localizedDescription)
