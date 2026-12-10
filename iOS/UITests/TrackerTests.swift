@@ -30,6 +30,24 @@ final class TrackerTests: XCTestCase {
         snapshot("detail-bottom")
     }
 
+    /// An unfolded iPhone Duo (or an iPad) keeps the list beside the open ticket.
+    @MainActor
+    func testRegularWidthShowsTheListBesideTheTicket() throws {
+        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .regular, "Needs regular width: an unfolded iPhone Duo or an iPad.")
+        let row = app.buttons["ticket.ARC-2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["detail.empty"].exists)
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["detail.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["ARC-2"].exists)
+        let other = app.buttons["ticket.ARC-3"]
+        XCTAssertTrue(other.isHittable)
+        snapshot("side-by-side")
+        other.tap()
+        XCTAssertTrue(app.navigationBars["ARC-3"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["ARC-2"].exists)
+    }
+
     @MainActor
     func testSidebarSwitchesToAProject() {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
