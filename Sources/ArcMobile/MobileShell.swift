@@ -6,11 +6,16 @@ import ArcUI
 import SwiftUI
 
 /// The joined tracker: a sidebar of scopes and a navigation stack of lists and tickets (tasks 5.1, 7.2).
-/// On iPhone the split view collapses into a single stack; on iPad it shows the sidebar.
+/// At compact width (an iPhone, or a folded iPhone Duo) the split view collapses into a single stack.
+/// At regular width (an unfolded iPhone Duo, or an iPad) it has three columns: the sidebar, the list, and
+/// the open ticket. Both layouts read `app.path`, so folding or unfolding keeps the same place.
 struct MobileShell: View {
     @Bindable var app: AppModel
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var sidebarSelection: SidebarSelection?
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
+    /// Regular width keeps the list and the ticket on screen; the sidebar button shows the scopes.
+    @State private var regularColumnVisibility = NavigationSplitViewVisibility.doubleColumn
     /// iPhone opens on the selected list; the back button reaches the sidebar.
     @State private var compactColumn = NavigationSplitViewColumn.detail
 
@@ -20,19 +25,27 @@ struct MobileShell: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            SidebarView(selection: $sidebarSelection)
-        } detail: {
-            NavigationStack(path: $app.path) {
-                scopeView(app.selection)
-                    .navigationDestination(for: Route.self) { route in
-                        switch route {
-                        case .ticket(let id): TicketDetailScreen(ticketID: id)
-                        case .children(let id): ChildrenScreen(parentID: id)
-                        }
+        Group {
+            if horizontalSizeClass == .regular {
+                NavigationSplitView(columnVisibility: $regularColumnVisibility) {
+                    SidebarView(selection: $sidebarSelection)
+                } content: {
+                    listColumn
+                } detail: {
+                    ticketColumn
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
+                    SidebarView(selection: $sidebarSelection)
+                } detail: {
+                    NavigationStack(path: $app.path) {
+                        scopeView(app.selection)
+                            .navigationDestination(for: Route.self, destination: destination)
                     }
+                    .id(app.selection)
+                }
             }
-            .id(app.selection)
         }
         .onChange(of: sidebarSelection) {
             if let sidebarSelection, sidebarSelection != app.selection { app.selection = sidebarSelection }
@@ -89,6 +102,48 @@ struct MobileShell: View {
             }
         }
         .animation(.default, value: app.toast)
+    }
+
+    /// Regular width: the list and the pages it pushed, such as sub-ticket lists. Opening a ticket here
+    /// shows it in the ticket column.
+    private var listColumn: some View {
+        NavigationStack(path: Binding(
+            get: { app.path.listRoutes },
+            set: { app.path = app.path.replacingListRoutes(with: $0) }
+        )) {
+            scopeView(app.selection)
+                .navigationDestination(for: Route.self, destination: destination)
+        }
+        .id(app.selection)
+        .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
+    }
+
+    /// Regular width: the open ticket and what it pushed, such as related tickets.
+    private var ticketColumn: some View {
+        NavigationStack(path: Binding(
+            get: { Array(app.path.ticketRoutes.dropFirst()) },
+            set: { app.path = app.path.replacingTicketStack(with: $0) }
+        )) {
+            Group {
+                if case .ticket(let id)? = app.path.ticketRoutes.first {
+                    TicketDetailScreen(ticketID: id).id(id)
+                } else {
+                    ContentUnavailableView("No Ticket Selected", systemImage: "doc.text",
+                                           description: Text("Choose a ticket to see it here."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.bgContent)
+                        .accessibilityIdentifier("detail.empty")
+                }
+            }
+            .navigationDestination(for: Route.self, destination: destination)
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .ticket(let id): TicketDetailScreen(ticketID: id)
+        case .children(let id): ChildrenScreen(parentID: id)
+        }
     }
 
     @ViewBuilder private func scopeView(_ selection: SidebarSelection) -> some View {
