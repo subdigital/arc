@@ -16,7 +16,7 @@ public struct ArcMobileRoot: View {
     }
 
     public var body: some View {
-        NavigationStack {
+        Group {
             switch launch.phase {
             case .starting:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bgContent)
@@ -24,9 +24,11 @@ public struct ArcMobileRoot: View {
                 ContentUnavailableView("iCloud Unavailable", systemImage: "exclamationmark.icloud", description: Text(reason))
                     .background(Theme.bgContent)
             case .joining(let session):
-                JoinView(session: session) { launch.openJoinedTracker() }
+                NavigationStack {
+                    JoinView(session: session) { launch.openJoinedTracker() }
+                }
             case .ready(let app):
-                TrackerHomeView(app: app).environment(app)
+                MobileShell(app: app)
                     .task(id: openedLink) { await openLink(in: app) }
             }
         }

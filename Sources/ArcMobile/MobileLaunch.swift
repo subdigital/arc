@@ -47,6 +47,12 @@ final class MobileLaunch {
 
     func start() {
         guard case .starting = phase else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ArcDemoTracker") {
+            openDemoTracker()
+            return
+        }
+        #endif
         guard let container, !container.isEmpty else {
             phase = .unavailable("This build of Arc isn’t set up for iCloud.")
             return
@@ -79,6 +85,26 @@ final class MobileLaunch {
         }
         open(peer, selection: selection)
     }
+
+    #if DEBUG
+    /// UI tests and screenshots: a seeded local tracker with no sync.
+    private func openDemoTracker() {
+        let path = URL.cachesDirectory.appendingPathComponent("arc-demo-\(UUID().uuidString).db").path
+        do {
+            let store = try ArcStore(path: path)
+            let defaults = UserDefaults(suiteName: "arc-demo-\(UUID().uuidString)") ?? .standard
+            let app = AppModel(store: store, settingsStore: ViewSettingsStore(defaults: defaults),
+                               ticketDraftStore: TicketDraftStore(defaults: defaults))
+            phase = .ready(app)
+            Task {
+                await app.perform { try await MobileDemoData.seed(store) }
+                app.start()
+            }
+        } catch {
+            phase = .unavailable(error.localizedDescription)
+        }
+    }
+    #endif
 
     private func open(_ peer: TrackerSyncProductionStore, selection: TrackerSyncDataSelection) {
         let app = AppModel(store: peer.store, trackerSync: makeSession(peer, selection, peerRoot))

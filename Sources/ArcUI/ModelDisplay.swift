@@ -1,7 +1,18 @@
 import ArcCore
 import Foundation
+import SwiftUI
 
 extension TicketStatus {
+    /// The status's color, shared by its glyph and its menu symbol.
+    package var color: Color {
+        switch self {
+        case .backlog, .todo, .canceled: Theme.textSecondary
+        case .inProgress: Theme.yellow
+        case .inReview: Theme.green
+        case .done: Theme.accent
+        }
+    }
+
     /// SF Symbol approximations for places (menus) that cannot show the custom glyphs.
     package var menuSymbol: String {
         switch self {

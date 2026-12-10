@@ -11,6 +11,7 @@
 		4E492CAFFA3F711E919A5D4F /* ArcMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 1AD7D0613C6621ED4FFC994C /* ArcMobile */; };
 		84216EE01B8B199E17C44D3F /* Fiddlesticks in Frameworks */ = {isa = PBXBuildFile; productRef = A5CA42384D77C9072EABA457 /* Fiddlesticks */; };
 		8CCFB3313AFDA0143AAB448E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 65D2B69493ED1CE0BFB1AB73 /* Assets.xcassets */; };
+		992844CC49DBF528759D8B1C /* TrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2ABFA9CF8DCCD79CF8E5E35 /* TrackerTests.swift */; };
 		D2CC81F69F7FD3791E72AE46 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45220868C67E27C673D38062 /* LaunchTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -32,6 +33,7 @@
 		7AF9C0ACE054BE83D192A0DC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		83FC6E6042390919FA70FA1A /* ArcMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcMobileApp.swift; sourceTree = "<group>"; };
 		A30857D61B055C6C2C1369CE /* arc */ = {isa = PBXFileReference; lastKnownFileType = folder; name = arc; path = ..; sourceTree = SOURCE_ROOT; };
+		B2ABFA9CF8DCCD79CF8E5E35 /* TrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerTests.swift; sourceTree = "<group>"; };
 		B457AD4B6633957BA304ADB2 /* ArciOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ArciOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B92652FC13989F2E27C5C7D4 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -92,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				45220868C67E27C673D38062 /* LaunchTests.swift */,
+				B2ABFA9CF8DCCD79CF8E5E35 /* TrackerTests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -207,6 +210,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D2CC81F69F7FD3791E72AE46 /* LaunchTests.swift in Sources */,
+				992844CC49DBF528759D8B1C /* TrackerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

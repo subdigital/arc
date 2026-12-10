@@ -56,21 +56,21 @@ package struct StatusGlyph: View {
             case .backlog:
                 Circle()
                     .inset(by: ringInset)
-                    .stroke(Theme.textSecondary, style: StrokeStyle(lineWidth: ringWidth, dash: [size / 8, size / 8]))
+                    .stroke(status.color, style: StrokeStyle(lineWidth: ringWidth, dash: [size / 8, size / 8]))
             case .todo:
                 Circle()
                     .inset(by: ringInset)
-                    .stroke(Theme.textSecondary, lineWidth: ringWidth)
+                    .stroke(status.color, lineWidth: ringWidth)
             case .inProgress:
-                ring(Theme.yellow, fraction: 0.5)
+                ring(status.color, fraction: 0.5)
             case .inReview:
-                ring(Theme.green, fraction: 0.75)
+                ring(status.color, fraction: 0.75)
             case .done:
-                Circle().fill(Theme.accent)
+                Circle().fill(status.color)
                 CheckMark()
                     .stroke(.white, style: StrokeStyle(lineWidth: size / 9, lineCap: .round, lineJoin: .round))
             case .canceled:
-                Circle().fill(Theme.textSecondary)
+                Circle().fill(status.color)
                 Cross()
                     .stroke(Theme.bgContent, style: StrokeStyle(lineWidth: size / 9, lineCap: .round))
             }

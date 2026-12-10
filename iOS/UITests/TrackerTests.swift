@@ -1,0 +1,84 @@
+import XCTest
+
+/// Runs against the seeded demo tracker (`-ArcDemoTracker`, Debug builds only).
+final class TrackerTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-ArcDemoTracker"]
+        app.launch()
+    }
+
+    private func snapshot(_ name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["ARC_UI_SNAPSHOT_DIR"] else { return }
+        let url = URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+    }
+
+    @MainActor
+    func testOpeningATicketShowsItsDetail() {
+        let row = app.buttons["ticket.ARC-2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        snapshot("list")
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["detail.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["detail.status"].exists)
+        snapshot("detail")
+        app.swipeUp()
+        snapshot("detail-bottom")
+    }
+
+    @MainActor
+    func testSidebarSwitchesToAProject() {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        snapshot("sidebar")
+        app.staticTexts["Website"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["ticket.ARC-7"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["ticket.ARC-2"].exists)
+    }
+
+    @MainActor
+    func testBoardLayout() {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        app.buttons["layoutToggle"].tap()
+        XCTAssertTrue(app.buttons["card.ARC-1"].waitForExistence(timeout: 5) || app.otherElements["column.backlog"].waitForExistence(timeout: 1))
+        sleep(2)
+        snapshot("board")
+        app.buttons["layoutToggle"].tap()
+    }
+
+    @MainActor
+    func testCreatingATicket() {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        app.buttons["newTicket"].tap()
+        let title = app.textFields["newTicket.title"].firstMatch.exists ? app.textFields["newTicket.title"] : app.textViews["newTicket.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText("Written on the phone")
+        snapshot("create")
+        app.buttons["newTicket.create"].tap()
+        XCTAssertTrue(app.staticTexts["Written on the phone"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testTicketStatusIsShownByTheTitleAtLargeTextSizes() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        app.launch()
+        let row = app.buttons["ticket.ARC-2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["detail.title"].waitForExistence(timeout: 5))
+        let status = app.buttons["detail.headerStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.isHittable)
+        snapshot("detail-xxl")
+        status.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        snapshot("status-menu-xxl")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["detail.headerStatus"].label.contains("Done"))
+    }
+}
