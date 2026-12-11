@@ -5,6 +5,7 @@ set -euo pipefail
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/ios.sh
 
+arc_ios_require_release_sdk
 arc_ios_configure
 : "${ARC_ASC_APP_ID:?Set ARC_ASC_APP_ID (the App Store Connect app ID) in .local/signing.env.}"
 

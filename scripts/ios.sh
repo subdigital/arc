@@ -25,6 +25,16 @@ ARC_CONTAINER_ID = $ARC_CONTAINER_ID
 XCCONFIG
 }
 
+# iPhone Duo shows an app built with an SDK older than iOS 27.1 in a smaller frame instead of full
+# screen. Release builds must use Xcode 27.1 or later: select it with xcode-select or DEVELOPER_DIR.
+arc_ios_require_release_sdk() {
+    sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+    if [ "$(printf '%s\n' 27.1 "$sdk" | sort -V | head -n 1)" != 27.1 ]; then
+        echo "The iOS $sdk SDK predates iPhone Duo. Archive with Xcode 27.1 or later (xcode-select or DEVELOPER_DIR)." >&2
+        return 1
+    fi
+}
+
 # Configures signing only when the values exist, so a clean checkout can still build for the simulator.
 arc_ios_configure_if_possible() {
     if [ -n "${ARC_TEAM_ID:-}" ] && [ -n "${ARC_BUNDLE_ID:-}" ] && [ -n "${ARC_CONTAINER_ID:-}" ]; then
