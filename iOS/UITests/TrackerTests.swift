@@ -51,7 +51,9 @@ final class TrackerTests: XCTestCase {
     @MainActor
     func testSidebarSwitchesToAProject() {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // A closed iPhone Duo puts the back button in a toolbar on the side, not in the navigation bar.
+        let back = app.buttons["BackButton"]
+        (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
         snapshot("sidebar")
         app.staticTexts["Website"].firstMatch.tap()
         XCTAssertTrue(app.buttons["ticket.ARC-7"].waitForExistence(timeout: 5))
