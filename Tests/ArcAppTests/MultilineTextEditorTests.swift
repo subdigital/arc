@@ -83,3 +83,13 @@ import SwiftUI
         #expect(true)
     }
 }
+
+@Suite struct MultilineTextEditorHeightTests {
+    @Test func emptyContentUsesMinimumHeight() {
+        #expect(MultilineTextEditor.height(forContent: 0) == MultilineTextEditor.minHeight)
+    }
+    @Test func heightGrowsThenCaps() {
+        #expect(MultilineTextEditor.height(forContent: 150) == 150)
+        #expect(MultilineTextEditor.height(forContent: 5000) == MultilineTextEditor.maxHeight)
+    }
+}
