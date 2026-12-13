@@ -22,7 +22,7 @@ public struct ToolOutcome: Sendable, Equatable {
 
 public enum ArcTools {
     public static let all: [ArcTool] = [
-        listProjects, createProject, listTickets, getTicket, createTicket, updateTicket, addComment,
+        listProjects, createProject, listMilestones, createMilestone, listTickets, getTicket, createTicket, updateTicket, addComment,
         addRelation, removeRelation, addLink,
     ]
 
@@ -57,6 +57,17 @@ public enum ArcTools {
         var name: String
         var description: String?
         var color: String?
+    }
+
+    private struct ListMilestonesArguments: Decodable {
+        var project: String
+    }
+
+    private struct CreateMilestoneArguments: Decodable {
+        var project: String
+        var name: String
+        var description: String?
+        var target: String?
     }
 
     private struct GetTicketArguments: Decodable {
@@ -143,6 +154,45 @@ public enum ArcTools {
             let arguments = try decode(CreateProjectArguments.self, from: data)
             return try json(try await operations.createProject(
                 name: arguments.name, description: arguments.description, color: arguments.color
+            ))
+        }
+    )
+
+    static let listMilestones = ArcTool(
+        name: "list_milestones",
+        description: "List a project's milestones in manual order, including their id, name, description and target date.",
+        inputSchema: schema([
+            "project": string("Project name (case-insensitive)."),
+        ], required: ["project"]),
+        handler: { operations, data in
+            let arguments = try decode(ListMilestonesArguments.self, from: data)
+            return try json(try await operations.listMilestones(project: arguments.project))
+        }
+    )
+
+    static let createMilestone = ArcTool(
+        name: "create_milestone",
+        description: "Create a milestone in a project and return its details. Use its name in create_ticket or update_ticket to assign tickets in that project.",
+        inputSchema: schema([
+            "project": string("Project name (case-insensitive)."),
+            "name": string("Milestone name (required, not blank)."),
+            "description": string("Optional description."),
+            "target": string("Optional target date, YYYY-MM-DD."),
+        ], required: ["project", "name"]),
+        handler: { operations, data in
+            let arguments = try decode(CreateMilestoneArguments.self, from: data)
+            var targetDate: Date?
+            if let target = arguments.target {
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withFullDate]
+                guard let parsed = formatter.date(from: target), formatter.string(from: parsed) == target else {
+                    throw ArcError.invalidArgument("'\(target)' is not a date like 2026-12-31.")
+                }
+                targetDate = parsed
+            }
+            return try json(try await operations.createMilestone(
+                project: arguments.project, name: arguments.name,
+                description: arguments.description, targetDate: targetDate
             ))
         }
     )

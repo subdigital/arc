@@ -183,7 +183,7 @@ Use `arc project update` for editable fields on a surviving project. If a ticket
 claude mcp add arc -- arc mcp
 ```
 
-Tools: `list_projects`, `create_project`, `list_tickets`, `get_ticket`, `create_ticket`, `update_ticket`, `add_comment`, `add_relation`, `remove_relation` and `add_link`. Pass the optional `agent` argument to `add_comment` so the UI shows which agent wrote it. There is deliberately no delete tool; agents cancel unwanted work instead.
+Tools: `list_projects`, `create_project`, `list_milestones`, `create_milestone`, `list_tickets`, `get_ticket`, `create_ticket`, `update_ticket`, `add_comment`, `add_relation`, `remove_relation` and `add_link`. Pass the optional `agent` argument to `add_comment` so the UI shows which agent wrote it. There is deliberately no delete tool; agents cancel unwanted work instead.
 
 ## Agent skill
 

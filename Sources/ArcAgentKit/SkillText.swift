@@ -46,6 +46,8 @@ extension ArcSkill {
         | --- | --- |
         | `list_projects` | List projects (names are what other tools take). |
         | `create_project` | Create a project. |
+        | `list_milestones` | List milestones in `project`, with id, name, description and target date. |
+        | `create_milestone` | Create a milestone; required `project` and `name`, optional `description` and `target` (YYYY-MM-DD). Use its name as a ticket's `milestone` in the same project. |
         | `list_tickets` | List tickets; filters: `project`, `status`, `priority`, `parent`, `label`, `milestone`, `query`, `include_closed`, `limit`. |
         | `get_ticket` | One ticket with description, parent, children and comments. |
         | `create_ticket` | Create a ticket; `title` plus `project` (or `parent`, which supplies the project); optional `labels`, `milestone`. |
@@ -57,6 +59,9 @@ extension ArcSkill {
         Examples:
 
         ```json
+        {"tool": "list_milestones", "arguments": {"project": "Website"}}
+        {"tool": "create_milestone", "arguments": {"project": "Website", "name": "Beta", "target": "2026-12-31"}}
+        {"tool": "create_ticket", "arguments": {"project": "Website", "title": "Beta testing", "milestone": "Beta"}}
         {"tool": "list_tickets", "arguments": {"project": "Website", "status": ["todo", "in_progress"]}}
         {"tool": "update_ticket", "arguments": {"ticket": "ARC-12", "status": "in_progress"}}
         {"tool": "add_comment", "arguments": {"ticket": "ARC-12", "body": "Parser done. Starting on the tests.", "agent": "Engineer"}}

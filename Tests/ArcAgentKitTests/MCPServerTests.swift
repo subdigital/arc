@@ -106,9 +106,9 @@ final class MCPSession: @unchecked Sendable {
 
         let list = try session.request("tools/list")
         let tools = try #require((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        #expect(tools.count == 10)
+        #expect(tools.count == 12)
         #expect(Set(tools.compactMap { $0["name"] as? String }) == [
-            "list_projects", "create_project", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
+            "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
             "add_relation", "remove_relation", "add_link",
         ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
@@ -191,6 +191,35 @@ final class MCPSession: @unchecked Sendable {
         #expect(try session.callTool("get_ticket", ["ticket": "temp-1"]).isError)
         #expect(try session.callTool("get_ticket", ["ticket": "local:temp-1"]).isError)
         #expect(try get("linear:temp-1").title == "Only imported")
+    }
+
+    @Test func milestonesCanBeCreatedListedAndAssignedOverMCP() throws {
+        let session = try MCPSession(db: temporaryDatabasePath())
+        defer { session.close() }
+        _ = try session.initialize()
+        _ = try session.callTool("create_project", ["name": "API"])
+        let created = try session.callTool("create_milestone", [
+            "project": "API", "name": "Beta", "description": "Testing", "target": "2026-12-31",
+        ])
+        #expect(!created.isError)
+        let milestone = try ArcJSON.makeDecoder().decode(MilestoneDTO.self, from: Data(created.text.utf8))
+        #expect(milestone.name == "Beta")
+        #expect(milestone.description == "Testing")
+        #expect(milestone.targetDate != nil)
+        let listed = try session.callTool("list_milestones", ["project": "api"])
+        #expect(!listed.isError)
+        #expect(try ArcJSON.makeDecoder().decode([MilestoneDTO].self, from: Data(listed.text.utf8)) == [milestone])
+        let ticket = try session.callTool("create_ticket", ["project": "API", "title": "Test", "milestone": "beta"])
+        #expect(!ticket.isError)
+        let decoded = try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(ticket.text.utf8))
+        #expect(decoded.milestone == milestone.name)
+        _ = try session.callTool("update_ticket", ["ticket": decoded.identifier, "milestone": "none"])
+        let updated = try session.callTool("update_ticket", ["ticket": decoded.identifier, "milestone": "Beta"])
+        #expect(!updated.isError)
+        #expect(try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(updated.text.utf8)).milestone == milestone.name)
+        let failure = try session.callTool("create_milestone", ["project": "API", "name": "Bad", "target": "invalid"])
+        #expect(failure.isError)
+        #expect(failure.text.contains("invalid_argument"))
     }
 
     @Test func toolErrorsAreMarkedAsErrors() throws {

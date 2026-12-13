@@ -17,7 +17,7 @@ import Testing
 
     @Test func exposesExactlyTheSpecifiedToolsAndNoDelete() {
         #expect(ArcTools.all.map(\.name) == [
-            "list_projects", "create_project", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
+            "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
             "add_relation", "remove_relation", "add_link",
         ])
         #expect(!ArcTools.all.contains { $0.name.contains("delete") })
@@ -26,7 +26,7 @@ import Testing
     @Test func labelsMilestonesRelationsAndLinksFlowThroughTools() async throws {
         let ops = try operations()
         _ = try await call("create_project", ["name": "API"], ops)
-        _ = try await ops.createMilestone(project: "API", name: "Beta")
+        _ = try await call("create_milestone", ["project": "API", "name": "Beta"], ops)
         let (_, first) = try await call("create_ticket", ["title": "A", "project": "API", "labels": ["Bug", "mobile"], "milestone": "beta"], ops)
         let created = try #require(first as? [String: Any])
         #expect((created["labels"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["Bug", "mobile"])
@@ -142,6 +142,49 @@ import Testing
         #expect(bad.isError)
         let (filter, _) = try await call("list_tickets", ["waiting_on": "none"], ops)
         #expect(filter.isError)
+    }
+
+    @Test func milestoneToolsReturnDetailsAndValidateArguments() async throws {
+        let ops = try operations()
+        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "Other"], ops)
+        let (_, empty) = try await call("list_milestones", ["project": "api"], ops)
+        #expect((empty as? [Any])?.isEmpty == true)
+
+        let (outcome, body) = try await call("create_milestone", [
+            "project": "api", "name": " Beta ", "description": "Release testing", "target": "2026-12-31",
+        ], ops)
+        #expect(!outcome.isError)
+        let milestone = try #require(body as? [String: Any])
+        #expect(milestone["id"] as? String != nil)
+        #expect(milestone["name"] as? String == "Beta")
+        #expect(milestone["description"] as? String == "Release testing")
+        #expect((milestone["targetDate"] as? String)?.hasPrefix("2026-12-31") == true)
+        let (_, listed) = try await call("list_milestones", ["project": "API"], ops)
+        #expect((listed as? [[String: Any]])?.first?["id"] as? String == milestone["id"] as? String)
+        let (_, other) = try await call("list_milestones", ["project": "Other"], ops)
+        #expect((other as? [Any])?.isEmpty == true)
+        let (_, minimal) = try await call("create_milestone", ["project": "API", "name": "Later"], ops)
+        #expect((minimal as? [String: Any])?["targetDate"] == nil)
+        #expect((minimal as? [String: Any])?["description"] as? String == "")
+
+        for (tool, arguments, code, message) in [
+            ("list_milestones", [:], "invalid_argument", "project"),
+            ("create_milestone", ["project": "API"], "invalid_argument", "name"),
+            ("list_milestones", ["project": "Missing"], "not_found", "API"),
+            ("create_milestone", ["project": "Missing", "name": "Beta"], "not_found", "Missing"),
+            ("create_milestone", ["project": "API", "name": "  "], "invalid_argument", "name"),
+            ("create_milestone", ["project": "API", "name": "Bad", "target": "2026-02-30"], "invalid_argument", "date"),
+            ("create_milestone", ["project": "API", "name": "Bad", "target": "tomorrow"], "invalid_argument", "date"),
+        ] as [(String, [String: Any], String, String)] {
+            let (failure, body) = try await call(tool, arguments, ops)
+            #expect(failure.isError)
+            let error = try #require((body as? [String: Any])?["error"] as? [String: Any])
+            #expect(error["code"] as? String == code)
+            #expect((error["message"] as? String)?.contains(message) == true)
+        }
+        let (wrongType, _) = try await call("create_milestone", ["project": "API", "name": "Bad", "target": 42], ops)
+        #expect(wrongType.isError)
     }
 
     @Test func includeClosedDefaultsToFalse() async throws {
