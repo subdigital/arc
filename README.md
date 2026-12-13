@@ -1,18 +1,26 @@
 # Arc
 
-A lightweight native macOS issue tracker for one person and their coding agents.
+A lightweight native issue tracker for the Mac and iPhone, built for one person and their coding agents.
 
 - **Projects** contain **tickets**; any ticket can have a **parent** (to any depth), so there are no separate epics, tasks or subtasks.
 - With sync off, new tickets get sequential identifiers (`ARC-1`, `ARC-2`, …) across all projects. Imported tickets keep their own key (`FIC-123`).
 - One local SQLite database is shared by the app and the `arc` command-line tool, so what an agent does shows up in the app within a couple of seconds.
 - Agents work through the `arc` CLI, an MCP server (`arc mcp`) or an installable skill.
+- An iPhone companion app joins the Mac's tracker through iCloud and keeps a full offline copy.
 
 ![arc screenshot](./meta/arc.png)
+
+<p align="center">
+  <img src="./meta/ios-list.png" width="240" alt="Arc on iPhone: tickets grouped by status">
+  <img src="./meta/ios-detail.png" width="240" alt="Arc on iPhone: a ticket's detail screen">
+  <img src="./meta/ios-board.png" width="240" alt="Arc on iPhone: the board layout">
+</p>
 
 ## Requirements
 
 - macOS 26+
 - Swift 6 toolchain (Xcode 26 or newer)
+- For the iPhone app: iOS 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you change `iOS/project.yml`
 
 ## Build and run
 
@@ -38,6 +46,20 @@ open build/Arc.app
 For continuous rebuilding, `scripts/dev.sh` watches `Sources/` and `Resources/`, updates the same `build/Arc-dev.app`, and relaunches it after each change.
 
 The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
+
+## iPhone app
+
+The iOS app lives in `iOS/` (the Xcode project, generated from `iOS/project.yml`) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.
+
+```sh
+mise run ios-build       # build for the simulator and run the UI tests
+mise run ios-device      # Development signing, install on a connected iPhone
+mise run ios-project     # regenerate iOS/ArcMobile.xcodeproj from iOS/project.yml
+```
+
+`ios-build` needs no Apple Developer account. The UI tests launch the app with `-ArcDemoTracker`, which opens a seeded demo tracker in Debug builds; use the same argument in the Xcode scheme to try the app without iCloud. Set `ARC_UI_SNAPSHOT_DIR` (as `TEST_RUNNER_ARC_UI_SNAPSHOT_DIR` for `xcodebuild`) to save the screenshots the tests take.
+
+Running against a real tracker needs the CloudKit setup below: `ios-device` reads `ARC_TEAM_ID`, `ARC_BUNDLE_ID` and `ARC_CONTAINER_ID` from `.local/signing.env`. `mise run ios-testflight` archives and uploads a build to TestFlight; it requires What to Test notes in `iOS/testflight-notes/build-N.md`.
 
 ## CloudKit and signing setup
 
