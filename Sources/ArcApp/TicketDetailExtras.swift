@@ -38,6 +38,11 @@ struct LabelsRow: View {
             }
             Spacer(minLength: 0)
         }
+        .onChange(of: app.showingLabelPicker) { _, requested in
+            guard requested else { return }
+            app.showingLabelPicker = false
+            showingPicker = true
+        }
     }
 }
 

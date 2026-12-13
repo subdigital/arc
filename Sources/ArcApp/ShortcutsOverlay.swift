@@ -20,6 +20,7 @@ struct ShortcutsOverlay: View {
             ("⌘O", "Search tickets by number, title or description"),
             ("⌘B", "Switch between list and board"),
             ("⌘.", "Copy the current ticket ID"),
+            ("⌘L", "Add or remove labels (ticket page)"),
             ("⌘←  ⌘→", "Back / forward (also ⌘[ ⌘])"),
             ("?", "Show this panel"),
             ("⌘,", "Settings"),

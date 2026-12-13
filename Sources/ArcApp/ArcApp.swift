@@ -204,6 +204,12 @@ private struct ArcCommands: Commands {
             .keyboardShortcut(".", modifiers: .command)
             .disabled(model?.ticketIDForCopy == nil)
 
+            Button("Add or Remove Labels…") {
+                model?.showingLabelPicker = true
+            }
+            .keyboardShortcut("l")
+            .disabled(model?.openTicketID == nil)
+
             Button("Copy Markdown Link") {
                 Task { await model?.copyTicketMarkdownLink() }
             }
