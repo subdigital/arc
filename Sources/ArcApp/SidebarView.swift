@@ -14,6 +14,8 @@ struct SidebarView: View {
             Section {
                 Label("All Tasks", systemImage: "tray.full")
                     .tag(SidebarSelection.allTasks)
+                Label("Waiting on Me", systemImage: "person.fill.questionmark")
+                    .tag(SidebarSelection.waitingOnMe)
                 Label("Parents", systemImage: "square.stack.3d.up")
                     .tag(SidebarSelection.parents)
                 Label("Milestones", systemImage: "flag")

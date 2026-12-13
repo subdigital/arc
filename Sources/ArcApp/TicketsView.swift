@@ -25,6 +25,7 @@ struct TicketsView: View {
     private var title: String {
         switch model.scope {
         case .allTasks: "All Tasks"
+        case .waitingOnMe: "Waiting on Me"
         case .project(let id): app.project(id: id)?.name ?? "Project"
         case .children: parentTitle ?? "Sub-tickets"
         case .milestone: milestone?.name ?? "Milestone"
@@ -79,7 +80,7 @@ struct TicketsView: View {
     private var defaultProjectID: String? {
         switch model.scope {
         case .project(let id): id
-        case .allTasks: model.settings.projectFilter.count == 1 ? model.settings.projectFilter.first : nil
+        case .allTasks, .waitingOnMe: model.settings.projectFilter.count == 1 ? model.settings.projectFilter.first : nil
         case .children: nil
         case .milestone: milestone?.projectId
         }
@@ -139,7 +140,7 @@ struct FilterBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if case .allTasks = model.scope {
+            if model.scope == .allTasks || model.scope == .waitingOnMe {
                 projectMenu
             }
             if case .children = model.scope {} else {
