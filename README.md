@@ -197,33 +197,13 @@ arc skill install --force          # overwrite a different, existing file
 
 The skill text is embedded in the `arc` binary. After editing `skills/arc/SKILL.md`, run `scripts/embed-skill.sh` to regenerate `Sources/ArcAgentKit/SkillText.swift` (a test fails if they drift apart).
 
-## Factory Director
+## Automation
 
-`scripts/factory` watches the Arc project and repository state, waking a persistent Director session when tickets change, `HEAD` moves, or tracked/untracked Git status changes. It also runs a periodic reconciliation cycle every five minutes by default, so externally resolved blockers can be detected even without a recorded change.
+Arc provides the issue tracker, CLI, MCP tools, and agent skill. Development orchestration belongs to Ficklebot; this repository no longer includes its own factory, Director roles, or Rex worker-layout wrapper.
 
-```sh
-scripts/factory
-ARC_FACTORY_RECONCILE_INTERVAL=600 scripts/factory  # reconcile every 10 minutes
-```
-
-`ARC_FACTORY_MIN_SLEEP` and `ARC_FACTORY_MAX_SLEEP` control unchanged-project polling backoff. `ARC_FACTORY_RECONCILE_INTERVAL` caps how long the Director can remain asleep between full reconciliation cycles.
+### Waiting on the user
 
 Tickets have a `waiting_on` field (currently `user` or nobody), separate from status. Agents set it to `user` when they need an answer, a decision or a review (a ticket moved to `in_review` is marked too), and the app shows a person badge on those tickets in the list and board views. It clears when you comment on the ticket in the app or the ticket is closed, and you can set or clear it from the ticket's Waiting on property or its right-click menu.
-
-The factory only wakes the Director when something is actionable: an in-progress ticket, an `in_review` ticket not yet marked as waiting on you, or an unblocked `todo` ticket, none of them waiting on you. If every open ticket is waiting on you, blocked by another ticket, or in the backlog, changes and the periodic reconcile cycle are skipped and the log says why. Answering a parked ticket makes it actionable again.
-
-At the start of each cycle, the factory prints the ticket identifiers in the active, review, ready, waiting, blocked, and backlog queues. While the cycle runs, it describes the Director's current reads, shell commands, worker status, and agent handoffs instead of only printing raw tool names. If activity goes quiet, a heartbeat says whether the Director is executing a tool, waiting for a named worker, or waiting for its next response; `ARC_FACTORY_PROGRESS_INTERVAL` controls the heartbeat interval (15 seconds by default). Press Enter during a cycle to request an immediate progress update, or type a question to steer the active Director. While sleeping, Enter forces a Director cycle regardless of Arc or Git state, and a typed question wakes the Director to answer it.
-
-Each cycle ends with a `FACTORY_STATUS:` line from the Director saying why it stopped (`picked`, `waiting_on_you`, `blocked`, or `nothing_to_do`), and the factory logs deterministic Arc counts (waiting on you, in progress, in review, todo, blocked) after each cycle and poll. When started inside Rex (`REX_SESSION` and `REX_BLOCK` set), the factory also renames the tab to match, for example `factory · idle · 2 for you · next 14:32`, or `sleeping` while there is actionable work, and restores the original name on exit. If Rex rejects a rename, the title is disabled and the factory carries on.
-
-Set `REX=1` when starting the factory from a Rex pane to show local native subagents in the Director's existing window. The Director remains the focused left pane. Workers are stacked three per column; worker 4 starts the next column, workers 5–6 stack below it, and worker 7 starts a third column. The factory moves pi-subagents' original Rex block rather than replacing it, so status, steering, resume, reconciliation, and exact-block cleanup keep their existing identity. A placement failure fails the launch instead of leaving a worker in another tab.
-
-Bounded manual Rex check:
-
-1. In a disposable Rex session, run `REX=1 scripts/factory` and wait for the sleep prompt.
-2. Enter: `Manual layout check: launch seven local scout subagents concurrently; have each sleep for 20 seconds before replying, then wait for all seven.`
-3. While they run, use `rex session inspect "$REX_SESSION" --json` from another terminal. Confirm one window contains the focused Director block plus worker columns of 3, 3, and 1.
-4. Steer or inspect one worker through pi-subagents, then let all workers finish. Confirm their exact blocks close and the Director pane remains open, unmoved, and focused.
 
 ## Importing from Linear
 
