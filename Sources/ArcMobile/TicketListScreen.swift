@@ -57,7 +57,7 @@ struct TicketListScreen: View {
 
     private var creationRequest: CreationRequest {
         switch scope {
-        case .allTasks: CreationRequest()
+        case .allTasks, .waitingOnMe: CreationRequest()
         case .project(let id): CreationRequest(projectID: id)
         case .children(let id): CreationRequest(parentID: id)
         }
@@ -137,8 +137,7 @@ private struct ScopeContent: View {
     }
 
     private var showsProject: Bool {
-        if case .allTasks = scope { return true }
-        return false
+        scope.showsProject
     }
 
     private var emptyDescription: String {
@@ -424,7 +423,7 @@ private struct FilterMenu: View {
                     Toggle(priority.displayName, isOn: membership(\.priorityFilter, priority.rawValue))
                 }
             }
-            if case .allTasks = scope, !app.projects.isEmpty {
+            if scope.showsProject, !app.projects.isEmpty {
                 Menu("Project") {
                     ForEach(app.projects) { project in
                         Toggle(project.name, isOn: membership(\.projectFilter, project.id))

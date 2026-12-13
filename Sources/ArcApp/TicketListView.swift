@@ -17,7 +17,7 @@ struct TicketListView: View {
                                 ForEach(group.rows) { row in
                                     TicketRowView(
                                         item: row,
-                                        showProject: model.scope == .allTasks,
+                                        showProject: model.scope.showsProject,
                                         isSelected: app.selectedTicketID == row.id,
                                         isChecked: app.checkedTicketIDs.contains(row.id),
                                         order: model.navigationOrder
