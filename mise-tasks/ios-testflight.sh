@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Archive the iOS app, upload it to App Store Connect, and add it to the TestFlight group"
+#MISE description="Archive the iOS app, upload it with its What to Test notes (iOS/testflight-notes/build-N.md), and add it to the TestFlight group"
 set -euo pipefail
 
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
@@ -10,6 +10,15 @@ arc_ios_configure
 : "${ARC_ASC_APP_ID:?Set ARC_ASC_APP_ID (the App Store Connect app ID) in .local/signing.env.}"
 
 build_number="${ARC_IOS_BUILD_NUMBER:-$(asc builds next-build-number --app "$ARC_ASC_APP_ID" --platform IOS --output json | python3 -c 'import json, sys; print(json.load(sys.stdin)["nextBuildNumber"])')}"
+notes="iOS/testflight-notes/build-$build_number.md"
+if [[ ! -s "$notes" ]]; then
+    echo "Write the What to Test notes for build $build_number in $notes first: what changed, and what to test." >&2
+    exit 1
+fi
+if (( $(wc -c < "$notes") > 4000 )); then
+    echo "$notes is longer than the 4,000 characters TestFlight allows." >&2
+    exit 1
+fi
 archive="$ARC_IOS_BUILD_DIR/ArcMobile.xcarchive"
 export_dir="$ARC_IOS_BUILD_DIR/export"
 options="$ARC_IOS_BUILD_DIR/ExportOptions.plist"
@@ -71,5 +80,7 @@ asc publish testflight \
     --app "$ARC_ASC_APP_ID" \
     --ipa "$ipa" \
     --group "$ARC_TESTFLIGHT_GROUP" \
+    --test-notes "$(cat "$notes")" \
+    --locale en-US \
     --wait \
     --output table
