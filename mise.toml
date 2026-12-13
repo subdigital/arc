@@ -1,3 +1,16 @@
 [tools]
 "github:rorkai/App-Store-Connect-CLI" = { version = "latest", rename_exe = "asc" }
 jq = "latest"
+
+[tasks.build]
+description = "Build and sign build/Arc-dev.app, including the CLI"
+run = "scripts/bundle.sh --debug"
+
+[tasks.test]
+description = "Run Arc's Swift test suite"
+run = "swift test"
+
+[tasks.run]
+description = "Build and open build/Arc-dev.app"
+depends = ["build"]
+run = "open build/Arc-dev.app"

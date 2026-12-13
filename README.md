@@ -17,23 +17,25 @@ A lightweight native macOS issue tracker for one person and their coding agents.
 ## Build and run
 
 ```sh
-swift build            # build everything
-swift test             # run the test suite
+mise run build         # build and sign build/Arc-dev.app, including the CLI
+mise run test          # run the Swift test suite
+mise run run           # rebuild and open build/Arc-dev.app
 ```
 
-The bundle scripts sign ad hoc by default. No Apple Developer account, certificate, or provisioning profile is needed. These builds use the local database without CloudKit:
+Both `build` and `run` refresh the same bundle. If Arc is already running, quit it before launching the new build. Point `/Applications/Arc.app` at `build/Arc-dev.app` once to make Finder and Dock launches use the latest build:
+
+```sh
+ln -sfn "$PWD/build/Arc-dev.app" /Applications/Arc.app
+```
+
+The bundle scripts sign ad hoc by default. No Apple Developer account, certificate, or provisioning profile is needed. These builds use the local database without CloudKit. For a local release build instead:
 
 ```sh
 scripts/bundle.sh      # assemble and sign build/Arc.app
 open build/Arc.app
 ```
 
-For development, `scripts/dev.sh` watches `Sources/` and `Resources/`, assembles `build/Arc-dev.app` from the latest debug build, and relaunches it after each change. Pointing `/Applications/Arc.app` at that bundle keeps Dock and Finder launches on the current development build:
-
-```sh
-ln -sfn "$PWD/build/Arc-dev.app" /Applications/Arc.app
-scripts/dev.sh
-```
+For continuous rebuilding, `scripts/dev.sh` watches `Sources/` and `Resources/`, updates the same `build/Arc-dev.app`, and relaunches it after each change.
 
 The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
 
@@ -60,7 +62,7 @@ The scripts validate the profile's team, app ID, CloudKit container, environment
 1. Install your Developer ID Application certificate and set `ARC_RELEASE_SIGNING_IDENTITY` to its name or fingerprint.
 2. Run `mise run signing-prepare`. It validates the local profile cache (default: `.local/signing/ArcDeveloperID.provisionprofile`), or copies a matching installed profile. To allow download via your locally authenticated ASC CLI, also set `ARC_RELEASE_PROFILE_NAME` to the name of your active Developer ID profile. The profile must authorize the configured app and container for Production CloudKit.
 3. Run `mise run notary-setup` to store credentials in the login keychain. It uses your configured team ID and prompts for an Apple Account email (unless `ARC_NOTARY_APPLE_ID` is set) and app-specific password. Alternatively, store credentials directly with `xcrun notarytool store-credentials` using a local App Store Connect API key. The keychain profile defaults to `ARC_NOTARY`; override it via `ARC_NOTARY_KEYCHAIN_PROFILE`.
-4. Run `mise run release`. It builds with the hardened runtime and Production CloudKit entitlements, signs the helper without CloudKit, then notarizes, staples, and verifies the app.
+4. Run `mise run build-release`. It builds with the hardened runtime and Production CloudKit entitlements, signs the helper without CloudKit, then notarizes, staples, and verifies the app.
 
 ### Two-Mac CloudKit smoke test (experimental)
 
