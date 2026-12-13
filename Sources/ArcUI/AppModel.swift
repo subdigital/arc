@@ -174,6 +174,8 @@ package final class AppModel {
     package var projectEditor: ProjectEditorRequest?
     package var error: PresentedError?
     package var picker: PickerRequest?
+    /// Set by ⌘L: opens the label picker on the open ticket page.
+    package var showingLabelPicker = false
     /// The ticket the keyboard (or a click) last targeted in a list or board.
     package var selectedTicketID: String?
     package var pendingDeletionIDs: [String] = []
