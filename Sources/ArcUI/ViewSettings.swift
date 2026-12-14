@@ -64,6 +64,16 @@ package struct ViewSettingsStore {
         self.key = key
     }
 
+    /// A store for another window, seeded with a copy of this one's settings so it starts out looking the same
+    /// but changes afterwards stay in that window.
+    package func windowLocal(id: String) -> ViewSettingsStore {
+        let local = ViewSettingsStore(defaults: defaults, key: "\(key).window.\(id)")
+        if defaults.data(forKey: local.key) == nil, let data = defaults.data(forKey: key) {
+            defaults.set(data, forKey: local.key)
+        }
+        return local
+    }
+
     private func load() -> [String: ViewSettings] {
         guard let data = defaults.data(forKey: key),
               let decoded = try? JSONDecoder().decode([String: ViewSettings].self, from: data)

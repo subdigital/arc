@@ -58,6 +58,8 @@ package final class AppModel {
     package let trackerSync: TrackerSyncSession?
     package let settingsStore: ViewSettingsStore
     package let ticketDraftStore: TicketDraftStore
+    /// Identifies this window. `"main"` is the original window and keeps the pre-multi-window storage keys.
+    package let windowID: String
 
     package var selection: SidebarSelection = .allTasks {
         didSet {
@@ -82,13 +84,14 @@ package final class AppModel {
 
     /// Restores the saved place, then keeps saving it; call once at launch.
     package func persistNavigation(in defaults: UserDefaults = .standard) {
-        if let saved = defaults.string(forKey: "navigation.selection") {
+        let selectionKey = navigationKey("selection"), pathKey = navigationKey("path")
+        if let saved = defaults.string(forKey: selectionKey) {
             switch saved {
             case "all": selection = .allTasks
             case "parents", "epics": selection = .parents
             default: if saved.hasPrefix("project:") { selection = .project(String(saved.dropFirst(8))) }
             }
-            path = (defaults.stringArray(forKey: "navigation.path") ?? []).compactMap { entry in
+            path = (defaults.stringArray(forKey: pathKey) ?? []).compactMap { entry in
                 if entry.hasPrefix("ticket:") { return .ticket(String(entry.dropFirst(7))) }
                 if entry.hasPrefix("children:") { return .children(String(entry.dropFirst(9))) }
                 if entry.hasPrefix("epic:") { return .children(String(entry.dropFirst(5))) }
@@ -98,6 +101,10 @@ package final class AppModel {
         navigationDefaults = defaults
     }
 
+    private func navigationKey(_ name: String) -> String {
+        windowID == AppModel.mainWindowID ? "navigation.\(name)" : "navigation.\(windowID).\(name)"
+    }
+
     private func saveNavigation() {
         guard let defaults = navigationDefaults else { return }
         let saved: String = switch selection {
@@ -105,13 +112,13 @@ package final class AppModel {
         case .parents: "parents"
         case .project(let id): "project:\(id)"
         }
-        defaults.set(saved, forKey: "navigation.selection")
+        defaults.set(saved, forKey: navigationKey("selection"))
         defaults.set(path.map { route in
             switch route {
             case .ticket(let id): "ticket:\(id)"
             case .children(let id): "children:\(id)"
             }
-        }, forKey: "navigation.path")
+        }, forKey: navigationKey("path"))
     }
 
     private func recordNavigation() {
@@ -186,17 +193,29 @@ package final class AppModel {
     /// Bumped to ask the visible ticket list to toggle between list and board.
     package private(set) var layoutToggleRequests = 0
 
+    package static let mainWindowID = "main"
+
     package init(
         store: ArcStore,
         trackerSync: TrackerSyncSession? = nil,
         settingsStore: ViewSettingsStore = ViewSettingsStore(),
-        ticketDraftStore: TicketDraftStore = TicketDraftStore()
+        ticketDraftStore: TicketDraftStore = TicketDraftStore(),
+        feed: ChangeFeed? = nil,
+        windowID: String = AppModel.mainWindowID
     ) {
         self.store = store
         self.trackerSync = trackerSync
         self.settingsStore = settingsStore
         self.ticketDraftStore = ticketDraftStore
-        self.feed = ChangeFeed(store: store)
+        self.feed = feed ?? ChangeFeed(store: store)
+        self.windowID = windowID
+    }
+
+    /// A model for another window: it shares the database, change feed and sync session (so edits show up in
+    /// every window), but has its own selection, navigation history, pickers and, via `settingsStore`, view settings.
+    package func makeWindowModel(windowID: String, settingsStore: ViewSettingsStore) -> AppModel {
+        AppModel(store: store, trackerSync: trackerSync, settingsStore: settingsStore,
+                 ticketDraftStore: ticketDraftStore, feed: feed, windowID: windowID)
     }
 
     package func start() {

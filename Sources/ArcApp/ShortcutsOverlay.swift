@@ -15,8 +15,8 @@ struct ShortcutsOverlay: View {
     private let sections: [Section] = [
         Section(title: "Anywhere", items: [
             ("C", "New task"),
-            ("⌘N", "New task"),
-            ("⇧⌘N", "New project"),
+            ("⌘N", "New project"),
+            ("⇧⌘N", "New window (own screen, layout and filters)"),
             ("⌘O", "Search tickets by number, title or description"),
             ("⌘B", "Switch between list and board"),
             ("⌘.", "Copy the current ticket ID"),
