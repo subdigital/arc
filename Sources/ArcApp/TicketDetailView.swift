@@ -123,7 +123,7 @@ struct TicketDetailView: View {
                 .help("Open parent task")
             }
             Spacer()
-            Text(detail.ticket.identifier)
+            Text(detail.ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .font(Theme.metaFont.monospacedDigit())
                 .foregroundStyle(Theme.textTertiary)
         }
@@ -408,7 +408,7 @@ private struct SubtaskRow: View {
     var body: some View {
         HStack(spacing: 8) {
             StatusGlyph(status: subtask.status)
-            Text(subtask.identifier)
+            Text(subtask.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .font(Theme.metaFont.monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
             Text(subtask.title)

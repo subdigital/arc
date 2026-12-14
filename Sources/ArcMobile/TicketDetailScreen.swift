@@ -117,7 +117,7 @@ struct TicketDetailScreen: View {
     private func header(_ detail: TicketDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(detail.ticket.identifier).monospacedDigit()
+                Text(detail.ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).monospacedDigit()
                 Text("·")
                 Text(detail.project.name)
                 if let parent = detail.parent {
@@ -263,7 +263,7 @@ struct TicketDetailScreen: View {
                         StatusGlyph(status: child.status)
                         Text(child.title).foregroundStyle(Theme.textPrimary).lineLimit(2)
                         Spacer()
-                        Text(child.identifier).font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
+                        Text(child.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
                     }
                 }
                 .contextMenu { TicketActions(ticket: child) }
@@ -298,7 +298,7 @@ struct TicketDetailScreen: View {
                         StatusGlyph(status: ref.status)
                         Text(ref.title).lineLimit(1)
                         Spacer()
-                        Text(ref.identifier).font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
+                        Text(ref.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
                     }
                 }
                 .swipeActions {
