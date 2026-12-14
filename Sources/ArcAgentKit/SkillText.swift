@@ -33,10 +33,29 @@ extension ArcSkill {
         4. **Leave progress notes** as comments when something worth recording happens: a decision, a finding, a blocker, a partial result. Keep them short and factual, and identify yourself with the MCP `agent` parameter or CLI `--agent` option.
         5. **Record follow-up work** as new tickets instead of silently expanding the current one. Give a ticket a `parent` for a step of the current ticket.
         6. **Ask when you are stuck on the user.** If you need an answer, a decision or something only the user can do, leave a comment that says exactly what you need, then set `waiting_on` to `user` so the ticket shows up as needing them. Do not set it for ordinary progress notes or for blockers other tickets or tools can clear.
-        7. **Finish.** Add a closing comment summarizing what changed and how it was verified, then set the status to `in_review` with `waiting_on` set to `user` (or `done` if the user told you to close it yourself).
+        7. **Finish.** Add a closing comment summarizing what changed and how it was verified, then set the status to `in_review` with `waiting_on` set to `user` (or `done` if the user told you to close it yourself). Everything the user needs to review must be reachable from the ticket (see below).
         8. **Drop unwanted work** by setting it to `canceled`. Agents cannot delete tickets through MCP.
 
         Do not create projects unless the user asks or no existing project fits. Do not change tickets you were not asked to touch.
+
+        ## Make review material reachable from the ticket
+
+        The user often reviews tickets in the Arc app on a phone, with no access to your checkout. Before you set `waiting_on` to `user`:
+
+        - **Attach or link every artifact they must read or look at.** Attach images and other files with `arc attach --file` (or the MCP `add_link`). Link documents and pull requests by URL, for a file on GitHub as a link pinned to the commit (`https://github.com/<owner>/<repo>/blob/<commit>/<path>`). A repository path alone is not enough. If the file is not pushed yet, push it or attach it.
+        - **Put the decision in the comment.** Lead with your recommendation and what you need from the user, then list open questions so each can be answered in a word or two.
+        - **Don't ask for a review with nothing to look at.** If the requested output could not be made, say what is missing and why, and leave `waiting_on` unset unless the user has to unblock it.
+
+        ## Design tickets
+
+        A ticket that asks for a design (labelled `design`, or titled or described as one) is answered with mockups first, not a document alone:
+
+        1. **Mockups.** Render the proposed screens as images the user can approve or reject: SwiftUI views (or the project's own UI framework) using the app's real components and made-up data, captured on the simulator. They are mockups, not the running app. Use a design tool such as Paper only when the ticket asks for it; if that tool is unavailable, say so and deliver rendered mockups anyway.
+        2. **Options.** When the request is ambiguous or leaves real choices open, show two or three distinct options named "Option A: ...", "Option B: ...". For a small, clear change, one design is enough.
+        3. **Doc.** Write the proposal in Markdown under the repository's `design/` folder, push it, and link it from the ticket at its commit.
+        4. **Attach** each mockup to the ticket with `arc attach --file`, then finish as above.
+
+        Don't implement the feature in a design ticket; building it is a separate ticket. If the user asks for a working prototype after approving the mockups, make that its own child ticket.
 
         ## Using the MCP tools
 
