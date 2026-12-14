@@ -15,6 +15,54 @@ import Testing
         )
     }
 
+    // MARK: Windows
+
+    @Test func windowModelsShareDataButKeepTheirOwnNavigation() throws {
+        let root = try model()
+        let first = root.makeWindowModel(windowID: "a", settingsStore: root.settingsStore)
+        let second = root.makeWindowModel(windowID: "b", settingsStore: root.settingsStore)
+        #expect(first.store === root.store && second.feed === root.feed)
+
+        first.selection = .parents
+        first.open(ticket: "t1")
+        #expect(second.selection == .allTasks && second.path.isEmpty)
+        #expect(!second.canGoBack)
+    }
+
+    @Test func eachWindowRestoresItsOwnPlace() throws {
+        let root = try model()
+        let defaults = UserDefaults(suiteName: "arc-\(UUID().uuidString)")!
+        let a = root.makeWindowModel(windowID: "a", settingsStore: root.settingsStore)
+        let b = root.makeWindowModel(windowID: "b", settingsStore: root.settingsStore)
+        a.persistNavigation(in: defaults)
+        b.persistNavigation(in: defaults)
+        a.selection = .project("p1")
+        b.selection = .parents
+        b.open(ticket: "t9")
+
+        let restoredA = root.makeWindowModel(windowID: "a", settingsStore: root.settingsStore)
+        let restoredB = root.makeWindowModel(windowID: "b", settingsStore: root.settingsStore)
+        restoredA.persistNavigation(in: defaults)
+        restoredB.persistNavigation(in: defaults)
+        #expect(restoredA.selection == .project("p1") && restoredA.path.isEmpty)
+        #expect(restoredB.selection == .parents && restoredB.path == [.ticket("t9")])
+    }
+
+    @Test func windowLocalViewSettingsStartAsACopyThenDiverge() {
+        let defaults = UserDefaults(suiteName: "arc-\(UUID().uuidString)")!
+        let shared = ViewSettingsStore(defaults: defaults)
+        shared.save(ViewSettings(layout: .board), for: .project("p"))
+
+        let one = shared.windowLocal(id: "one")
+        let two = shared.windowLocal(id: "two")
+        #expect(one.settings(for: .project("p")).layout == .board)
+
+        one.save(ViewSettings(layout: .list, showSubtasks: false), for: .project("p"))
+        #expect(two.settings(for: .project("p")).layout == .board)
+        #expect(shared.settings(for: .project("p")).layout == .board)
+        #expect(shared.windowLocal(id: "one").settings(for: .project("p")).showSubtasks == false)
+    }
+
     // MARK: History
 
     @Test func backAndForwardWalkSelectionAndPages() throws {

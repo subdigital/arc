@@ -54,11 +54,12 @@ private enum ArcAppEntryPoint {
 
 struct ArcApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    /// Owns what every window shares (database, change feed, sync); each window makes its own model from it.
     @State private var model: AppModel?
-    @State private var keyboard: AppKeyboardMonitor?
     @State private var startupError: String?
     @State private var showingDataSelectionWarning = false
     private var dataSelectionWarning: String?
+    private var persistsNavigation = true
 
     init() {
         do {
@@ -76,11 +77,8 @@ struct ArcApp: App {
                 dataSelectionWarning = launch.warning
                 _showingDataSelectionWarning = State(initialValue: launch.warning != nil)
             }
-            if model.trackerSync?.dataSelection?.current != .iCloud { model.persistNavigation() }
+            persistsNavigation = model.trackerSync?.dataSelection?.current != .iCloud
             model.start()
-            let keyboard = AppKeyboardMonitor(app: model)
-            keyboard.install()
-            _keyboard = State(initialValue: keyboard)
             _model = State(initialValue: model)
         } catch {
             _startupError = State(initialValue: (error as? ArcError)?.message ?? error.localizedDescription)
@@ -88,10 +86,12 @@ struct ArcApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Arc") {
+        // The value is the window's ID: "main" for the first window, a UUID for each ⌘⇧N window.
+        // SwiftUI restores every open window with its value on relaunch.
+        WindowGroup("Arc", for: String.self) { $windowID in
             Group {
                 if let model {
-                    MainWindow().environment(model)
+                    ArcWindow(root: model, windowID: windowID, persistsNavigation: persistsNavigation)
                         .alert("Using This Mac’s Arc Data", isPresented: $showingDataSelectionWarning) {
                             Button("OK", role: .cancel) {}
                         } message: {
@@ -103,63 +103,116 @@ struct ArcApp: App {
             }
             .frame(minWidth: 820, minHeight: 480)
             .preferredColorScheme(.dark)
+        } defaultValue: {
+            AppModel.mainWindowID
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1180, height: 760)
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("New Task") {
-                    model?.creation = CreationRequest(projectID: nil)
-                }
-                .keyboardShortcut("n")
-                Button("New Project") {
-                    model?.projectEditor = ProjectEditorRequest(mode: .create)
-                }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                Divider()
-                Button("Open Ticket…") {
-                    model?.showingSearch = true
-                }
-                .keyboardShortcut("o")
-            }
-            CommandGroup(after: .sidebar) {
-                Button("Back") { model?.navigateBack() }
-                    .keyboardShortcut("[")
-                    .disabled(!(model?.canGoBack ?? false))
-                Button("Forward") { model?.navigateForward() }
-                    .keyboardShortcut("]")
-                    .disabled(!(model?.canGoForward ?? false))
-            }
-            CommandGroup(after: .toolbar) {
-                Button("Switch Between List and Board") {
-                    model?.requestLayoutToggle()
-                }
-                .keyboardShortcut("b")
-
-                Button("Copy Ticket ID") {
-                    Task { await model?.copyTicketIdentifier() }
-                }
-                .keyboardShortcut(".", modifiers: .command)
-                .disabled(model?.ticketIDForCopy == nil)
-
-                Button("Copy Markdown Link") {
-                    Task { await model?.copyTicketMarkdownLink() }
-                }
-                .disabled(model?.ticketIDForCopy == nil)
-            }
-        }
-
-        .commands {
-            CommandGroup(replacing: .help) {
-                Button("Keyboard Shortcuts") { model?.showingShortcuts = true }
-                    .keyboardShortcut("/", modifiers: [.command, .shift])
-            }
-        }
+        .commands { ArcCommands() }
 
         Settings {
             if let model {
                 SettingsView().environment(model).preferredColorScheme(.dark)
             }
+        }
+    }
+}
+
+/// One window: its own `AppModel` (selection, history, sheets, view settings) over the shared store.
+private struct ArcWindow: View {
+    @State private var model: AppModel
+    @State private var keyboard: AppKeyboardMonitor
+
+    init(root: AppModel, windowID: String, persistsNavigation: Bool) {
+        // The first window keeps the original view-settings key; other windows start from a copy of it.
+        let settings = windowID == AppModel.mainWindowID ? root.settingsStore : root.settingsStore.windowLocal(id: windowID)
+        let model = root.makeWindowModel(windowID: windowID, settingsStore: settings)
+        if persistsNavigation { model.persistNavigation() }
+        _model = State(initialValue: model)
+        _keyboard = State(initialValue: AppKeyboardMonitor(app: model))
+    }
+
+    var body: some View {
+        MainWindow()
+            .environment(model)
+            .focusedSceneValue(model)
+            .background(WindowReader { keyboard.window = $0 })
+            .onAppear { keyboard.install() }
+            .onDisappear { keyboard.uninstall() }
+    }
+}
+
+/// Hands the hosting `NSWindow` to `onWindow` once the view is in a window.
+private struct WindowReader: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in onWindow(view?.window) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { [weak view] in onWindow(view?.window) }
+    }
+}
+
+/// Menu commands act on the window that has focus.
+private struct ArcCommands: Commands {
+    @FocusedValue(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Window") { openWindow(value: UUID().uuidString) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
+            Button("New Task") {
+                model?.creation = CreationRequest(projectID: nil)
+            }
+            .disabled(model == nil)
+            Button("New Project") {
+                model?.projectEditor = ProjectEditorRequest(mode: .create)
+            }
+            .keyboardShortcut("n")
+            .disabled(model == nil)
+            Divider()
+            Button("Open Ticket…") {
+                model?.showingSearch = true
+            }
+            .keyboardShortcut("o")
+            .disabled(model == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Back") { model?.navigateBack() }
+                .keyboardShortcut("[")
+                .disabled(!(model?.canGoBack ?? false))
+            Button("Forward") { model?.navigateForward() }
+                .keyboardShortcut("]")
+                .disabled(!(model?.canGoForward ?? false))
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Switch Between List and Board") {
+                model?.requestLayoutToggle()
+            }
+            .keyboardShortcut("b")
+            .disabled(model == nil)
+
+            Button("Copy Ticket ID") {
+                Task { await model?.copyTicketIdentifier() }
+            }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(model?.ticketIDForCopy == nil)
+
+            Button("Copy Markdown Link") {
+                Task { await model?.copyTicketMarkdownLink() }
+            }
+            .disabled(model?.ticketIDForCopy == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts") { model?.showingShortcuts = true }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
+                .disabled(model == nil)
         }
     }
 }
