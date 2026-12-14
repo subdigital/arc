@@ -95,7 +95,7 @@ struct SearchOverlay: View {
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             StatusGlyph(status: ticket.status)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-            Text(ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            TicketNumber(ticket.identifier)
                 .font(Theme.metaFont.monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 70, alignment: .leading)

@@ -59,7 +59,7 @@ struct TicketSearchList: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let status { StatusGlyph(status: status) } else { Color.clear.frame(width: 14, height: 14) }
-                Text(identifier ?? "").lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                TicketNumber(identifier ?? "")
                     .font(Theme.metaFont.monospacedDigit())
                     .foregroundStyle(Theme.textSecondary)
                     .frame(width: 58, alignment: .leading)

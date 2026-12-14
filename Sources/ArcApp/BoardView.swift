@@ -100,7 +100,7 @@ struct BoardCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                TicketNumber(ticket.identifier)
                     .font(Theme.metaFont.monospacedDigit())
                     .foregroundStyle(Theme.textSecondary)
                 if summary.isBlocked { BlockedBadge() }

@@ -263,7 +263,7 @@ private struct RelationRow: View {
     var body: some View {
         HStack(spacing: 8) {
             StatusGlyph(status: ref.status)
-            Text(ref.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).font(Theme.metaFont.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+            TicketNumber(ref.identifier).font(Theme.metaFont.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             Text(ref.title).font(Theme.rowFont).foregroundStyle(Theme.textPrimary).lineLimit(1)
             if isBlocker && ref.status.isOpen { BlockedBadge() }
             Spacer()

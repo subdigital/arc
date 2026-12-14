@@ -241,7 +241,7 @@ struct TicketRowContent: View {
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                 HStack(spacing: 6) {
-                    Text(ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).monospacedDigit()
+                    TicketNumber(ticket.identifier).monospacedDigit()
                     if showsProject { Text(summary.projectName) }
                     if summary.childCount > 0 {
                         Label("\(summary.childrenDone)/\(summary.childCount)", systemImage: "list.bullet.indent")
@@ -373,7 +373,7 @@ private struct BoardCard: View {
         let ticket = summary.ticket
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false).monospacedDigit()
+                TicketNumber(ticket.identifier).monospacedDigit()
                 if showsProject { Text(summary.projectName).lineLimit(1) }
                 Spacer()
                 if ticket.waitingOn == .user {
