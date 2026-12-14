@@ -78,7 +78,7 @@ private struct ParentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(parent.ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            TicketNumber(parent.ticket.identifier)
                 .font(Theme.metaFont.monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 52, alignment: .leading)
