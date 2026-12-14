@@ -85,7 +85,7 @@ struct TicketRowView: View {
         HStack(spacing: 8) {
             checkbox
             glyphButton(.priority) { PriorityGlyph(priority: ticket.priority) }
-            Text(ticket.identifier)
+            Text(ticket.identifier).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .font(Theme.metaFont.monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 52, alignment: .leading)
