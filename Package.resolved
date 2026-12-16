@@ -1,5 +1,5 @@
 {
-  "originHash" : "3ab8ce02bd5f3f9693881842ddcad55d205cbfebd84610f438ceb95ba8a61d06",
+  "originHash" : "94cc75b35dde9e572f4e190b6fe8bb4f05a803f965d6096678773c24c818b2f6",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "86b5096ac59ab46e66bd1f6377c604bc1dab0bc2",
         "version" : "1.5.1"
-      }
-    },
-    {
-      "identity" : "fiddlesticks",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/subdigital/fiddlesticks.git",
-      "state" : {
-        "revision" : "3db4cf0154810bb642c5fdd863569e9690e4acef",
-        "version" : "0.3.0"
       }
     },
     {
