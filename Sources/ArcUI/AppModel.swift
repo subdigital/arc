@@ -7,12 +7,14 @@ import Observation
 /// What the sidebar has selected.
 package enum SidebarSelection: Hashable, Sendable {
     case allTasks
+    case waitingOnMe
     case parents
     case project(String)
 
     package var scope: Scope? {
         switch self {
         case .allTasks: .allTasks
+        case .waitingOnMe: .waitingOnMe
         case .parents: nil
         case .project(let id): .project(id)
         }
@@ -88,6 +90,7 @@ package final class AppModel {
         if let saved = defaults.string(forKey: selectionKey) {
             switch saved {
             case "all": selection = .allTasks
+            case "waiting-on-me": selection = .waitingOnMe
             case "parents", "epics": selection = .parents
             default: if saved.hasPrefix("project:") { selection = .project(String(saved.dropFirst(8))) }
             }
@@ -109,6 +112,7 @@ package final class AppModel {
         guard let defaults = navigationDefaults else { return }
         let saved: String = switch selection {
         case .allTasks: "all"
+        case .waitingOnMe: "waiting-on-me"
         case .parents: "parents"
         case .project(let id): "project:\(id)"
         }

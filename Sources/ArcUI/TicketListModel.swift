@@ -80,6 +80,9 @@ package final class TicketListModel {
         switch scope {
         case .allTasks:
             query.projectIds = settings.projectFilter
+        case .waitingOnMe:
+            query.projectIds = settings.projectFilter
+            query.waitingOn = .user
         case .project(let id):
             query.projectIds = [id]
         case .children(let id):
@@ -105,6 +108,9 @@ package final class TicketListModel {
             var parentQuery = TicketQuery(includeClosed: true)
             switch scope {
             case .allTasks: parentQuery.projectIds = settings.projectFilter
+            case .waitingOnMe:
+                parentQuery.projectIds = settings.projectFilter
+                parentQuery.waitingOn = .user
             case .project(let id): parentQuery.projectIds = [id]
             case .children: break
             }

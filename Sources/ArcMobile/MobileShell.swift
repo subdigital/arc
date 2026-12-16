@@ -149,6 +149,7 @@ struct MobileShell: View {
     @ViewBuilder private func scopeView(_ selection: SidebarSelection) -> some View {
         switch selection {
         case .allTasks: TicketListScreen(scope: .allTasks, title: "All Tasks")
+        case .waitingOnMe: TicketListScreen(scope: .waitingOnMe, title: "Waiting on Me")
         case .parents: ParentsScreen()
         case .project(let id): TicketListScreen(scope: .project(id), title: app.project(id: id)?.name ?? "Project")
         }
@@ -168,6 +169,8 @@ private struct SidebarView: View {
             Section {
                 Label("All Tasks", systemImage: "tray.full").tag(SidebarSelection.allTasks)
                     .accessibilityIdentifier("sidebar.allTasks")
+                Label("Waiting on Me", systemImage: "person.fill.questionmark").tag(SidebarSelection.waitingOnMe)
+                    .accessibilityIdentifier("sidebar.waitingOnMe")
                 Label("Parents", systemImage: "list.bullet.indent").tag(SidebarSelection.parents)
                     .accessibilityIdentifier("sidebar.parents")
             }

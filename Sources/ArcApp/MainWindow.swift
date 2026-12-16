@@ -118,6 +118,7 @@ private struct ContentRoot: View {
     private var root: some View {
         switch app.selection {
         case .allTasks: TicketsView(scope: .allTasks, app: app).id("all")
+        case .waitingOnMe: TicketsView(scope: .waitingOnMe, app: app).id("waiting-on-me")
         case .project(let id): TicketsView(scope: .project(id), app: app).id(id)
         case .parents: ParentsOverview()
         }

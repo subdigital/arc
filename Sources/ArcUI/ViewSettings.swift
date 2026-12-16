@@ -4,12 +4,17 @@ import Foundation
 /// What the content area is showing; the key for per-entry view settings.
 package enum Scope: Hashable, Sendable {
     case allTasks
+    case waitingOnMe
     case project(String)
     case children(String)
+
+    /// Whether rows should name their project (scopes that span projects).
+    package var showsProject: Bool { self == .allTasks || self == .waitingOnMe }
 
     package var storageKey: String {
         switch self {
         case .allTasks: "all"
+        case .waitingOnMe: "waiting-on-me"
         case .project(let id): "project:\(id)"
         case .children(let id): "children:\(id)"
         }

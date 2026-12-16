@@ -52,7 +52,7 @@ private struct BoardColumnView: View {
             ScrollView {
                 LazyVStack(spacing: 6) {
                     ForEach(column.cards) { card in
-                        BoardCardView(summary: card, column: column, showProject: model.scope == .allTasks)
+                        BoardCardView(summary: card, column: column, showProject: model.scope.showsProject)
                             .id(card.id)
                     }
                     Color.clear.frame(height: 40)

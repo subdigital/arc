@@ -11,6 +11,14 @@ import Testing
 
     // MARK: Query construction
 
+    @Test func waitingOnMeQueriesTicketsWaitingOnTheUserAcrossProjects() {
+        let query = TicketListModel.query(for: .waitingOnMe, settings: ViewSettings())
+        #expect(query.waitingOn == .user)
+        #expect(query.projectIds.isEmpty)
+        #expect(Scope.waitingOnMe.showsProject)
+        #expect(Scope.waitingOnMe.storageKey != Scope.allTasks.storageKey)
+    }
+
     @Test func allTasksListsEveryTicketAcrossActiveProjects() {
         let query = TicketListModel.query(for: .allTasks, settings: ViewSettings())
         #expect(query.projectIds.isEmpty)
