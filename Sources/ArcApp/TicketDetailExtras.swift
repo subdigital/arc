@@ -53,7 +53,21 @@ struct LabelPicker: View {
     @State var selected: Set<String>
     @State private var all: [TicketLabel] = []
     @State private var text = ""
+    @State private var highlighted: Int?
     @FocusState private var focused: Bool
+
+    /// Rows reachable with the arrow keys: the matching labels, then the "Create" row when shown.
+    private var rowCount: Int { matches.count + (canCreate ? 1 : 0) }
+
+    private func moveHighlight(_ delta: Int) {
+        let count = rowCount
+        guard count > 0 else { return }
+        if let current = highlighted {
+            highlighted = min(max(current + delta, 0), count - 1)
+        } else {
+            highlighted = delta > 0 ? 0 : count - 1
+        }
+    }
 
     private var matches: [TicketLabel] {
         let query = text.trimmingCharacters(in: .whitespaces).lowercased()
@@ -74,10 +88,14 @@ struct LabelPicker: View {
                 .frame(height: 34)
                 .focused($focused)
                 .onSubmit { submit() }
+                .onKeyPress(.downArrow) { moveHighlight(1); return .handled }
+                .onKeyPress(.upArrow) { moveHighlight(-1); return .handled }
+                .onChange(of: text) { _, _ in highlighted = nil }
             Divider().overlay(Theme.border)
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(matches) { label in
+                    ForEach(Array(matches.enumerated()), id: \.element.id) { index, label in
                         Button {
                             toggle(label)
                         } label: {
@@ -89,9 +107,11 @@ struct LabelPicker: View {
                             }
                             .padding(.horizontal, 12)
                             .frame(height: 28)
+                            .background(highlighted == index ? Theme.accent.opacity(0.18) : .clear)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .id(index)
                     }
                     if canCreate {
                         Button { create() } label: {
@@ -103,11 +123,17 @@ struct LabelPicker: View {
                             .foregroundStyle(Theme.accent)
                             .padding(.horizontal, 12)
                             .frame(height: 28)
+                            .background(highlighted == matches.count ? Theme.accent.opacity(0.18) : .clear)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .id(matches.count)
                     }
                 }
+            }
+            .onChange(of: highlighted) { _, index in
+                if let index { proxy.scrollTo(index) }
+            }
             }
         }
         .frame(width: 260, height: 260)
@@ -138,7 +164,9 @@ struct LabelPicker: View {
     }
 
     private func submit() {
-        if canCreate { create() } else if let first = matches.first { toggle(first) }
+        if let index = highlighted {
+            if index < matches.count { toggle(matches[index]) } else if canCreate { create() }
+        } else if canCreate { create() } else if let first = matches.first { toggle(first) }
     }
 }
 
