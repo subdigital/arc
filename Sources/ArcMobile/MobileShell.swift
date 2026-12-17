@@ -143,6 +143,7 @@ struct MobileShell: View {
         switch route {
         case .ticket(let id): TicketDetailScreen(ticketID: id)
         case .children(let id): ChildrenScreen(parentID: id)
+        case .milestone(let id): MilestoneScreen(milestoneID: id)
         }
     }
 
@@ -150,6 +151,7 @@ struct MobileShell: View {
         switch selection {
         case .allTasks: TicketListScreen(scope: .allTasks, title: "All Tasks")
         case .parents: ParentsScreen()
+        case .milestones: MilestonesScreen()
         case .project(let id): TicketListScreen(scope: .project(id), title: app.project(id: id)?.name ?? "Project")
         }
     }
@@ -170,6 +172,8 @@ private struct SidebarView: View {
                     .accessibilityIdentifier("sidebar.allTasks")
                 Label("Parents", systemImage: "list.bullet.indent").tag(SidebarSelection.parents)
                     .accessibilityIdentifier("sidebar.parents")
+                Label("Milestones", systemImage: "flag").tag(SidebarSelection.milestones)
+                    .accessibilityIdentifier("sidebar.milestones")
             }
             Section("Projects") {
                 ForEach(app.projects) { project in

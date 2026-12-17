@@ -6,12 +6,15 @@ package enum Scope: Hashable, Sendable {
     case allTasks
     case project(String)
     case children(String)
+    /// One milestone, across the project it belongs to.
+    case milestone(String)
 
     package var storageKey: String {
         switch self {
         case .allTasks: "all"
         case .project(let id): "project:\(id)"
         case .children(let id): "children:\(id)"
+        case .milestone(let id): "milestone:\(id)"
         }
     }
 }

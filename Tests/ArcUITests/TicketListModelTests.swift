@@ -263,4 +263,32 @@ import Testing
         let progress = try await store.parentsWithProgress()
         #expect(progress.first.map { "\($0.done)/\($0.total)" } == "2/3")
     }
+
+    @Test func milestoneProgressCountsEachStatusAndSkipsCanceled() async throws {
+        let (_, store, project) = try await seeded()
+        let milestone = try await store.createMilestone(projectId: project.id, name: "Beta")
+        let empty = try await store.createMilestone(projectId: project.id, name: "Later")
+        for status in [TicketStatus.backlog, .todo, .todo, .inReview, .done, .canceled] {
+            let ticket = try await store.createTicket(NewTicket(title: "t", projectId: project.id, status: status))
+            try await store.updateTicket(id: ticket.id, TicketPatch(milestoneId: .set(milestone.id)))
+        }
+        try await store.createTicket(NewTicket(title: "elsewhere", projectId: project.id))
+        let progress = try await store.milestonesWithProgress()
+        #expect(progress.map(\.milestone.name) == ["Beta", "Later"])
+        let beta = try #require(progress.first)
+        #expect(beta.count(.backlog) == 1 && beta.count(.todo) == 2 && beta.count(.inReview) == 1 && beta.count(.done) == 1)
+        #expect(beta.total == 5 && beta.done == 1)
+        #expect(progress.last?.total == 0 && progress.last?.milestone.id == empty.id)
+    }
+
+    @Test func milestoneScopeListsOnlyThatMilestonesTickets() async throws {
+        let (_, store, project) = try await seeded()
+        let milestone = try await store.createMilestone(projectId: project.id, name: "Beta")
+        let inside = try await store.createTicket(NewTicket(title: "inside", projectId: project.id))
+        try await store.updateTicket(id: inside.id, TicketPatch(milestoneId: .set(milestone.id)))
+        try await store.createTicket(NewTicket(title: "outside", projectId: project.id))
+        let model = TicketListModel(scope: .milestone(milestone.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
+        await model.reload()
+        #expect(model.tickets.map(\.ticket.title) == ["inside"])
+    }
 }

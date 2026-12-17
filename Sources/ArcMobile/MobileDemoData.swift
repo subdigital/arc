@@ -15,9 +15,14 @@ enum MobileDemoData {
             title: "Board with drag between columns", projectId: app.id, parentId: epic.id, status: .todo, priority: .low))
         _ = try await store.createTicket(NewTicket(
             title: "Answer the sync question", projectId: app.id, status: .inReview, priority: .urgent, waitingOn: .user))
-        _ = try await store.createTicket(NewTicket(title: "Join flow", projectId: app.id, parentId: epic.id, status: .done))
+        let done = try await store.createTicket(NewTicket(title: "Join flow", projectId: app.id, parentId: epic.id, status: .done))
         _ = try await store.createTicket(NewTicket(title: "Pricing page copy", projectId: site.id, status: .backlog))
         _ = try await store.createTicket(NewTicket(title: "Fix footer links", projectId: site.id, status: .todo, priority: .medium))
+        let beta = try await store.createMilestone(projectId: app.id, name: "Beta")
+        _ = try await store.createMilestone(projectId: app.id, name: "1.0 Launch")
+        for ticket in [epic, detail, board, done] {
+            try await store.updateTicket(id: ticket.id, TicketPatch(milestoneId: .set(beta.id)))
+        }
         try await store.addRelation(from: detail.id, to: board.id, type: .blocks)
         _ = try await store.setLabels(ticketId: detail.id, names: ["mobile", "ui"])
         try await store.addComment(ticketId: detail.id, body: "Started on the property rows.", author: .agent, authorName: "Engineer")

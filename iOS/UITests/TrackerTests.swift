@@ -101,4 +101,35 @@ final class TrackerTests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["detail.headerStatus"].label.contains("Done"))
     }
+
+    @MainActor
+    func testMilestonesShowProgressAndOpenABoard() {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        let back = app.buttons["BackButton"]
+        (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
+        let entry = app.buttons["sidebar.milestones"].firstMatch.exists ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
+        entry.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Beta"].waitForExistence(timeout: 5))
+        snapshot("milestones")
+        app.staticTexts["Beta"].tap()
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["ticket.ARC-7"].exists)
+        app.buttons["layoutToggle"].tap()
+        sleep(2)
+        snapshot("milestone-board")
+    }
+
+    @MainActor
+    func testMilestonesAtLargeTextSizes() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        let back = app.buttons["BackButton"]
+        (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
+        let entry = app.buttons["sidebar.milestones"].firstMatch.exists ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
+        entry.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Beta"].waitForExistence(timeout: 5))
+        snapshot("milestones-large")
+    }
 }

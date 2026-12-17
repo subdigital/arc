@@ -7,6 +7,7 @@ struct TicketsView: View {
     @Environment(AppModel.self) private var app
     @State private var model: TicketListModel
     @State private var parentTitle: String?
+    @State private var milestone: Milestone?
 
     init(scope: Scope, app: AppModel) {
         _model = State(initialValue: TicketListModel(scope: scope, store: app.store, settingsStore: app.settingsStore))
@@ -26,6 +27,7 @@ struct TicketsView: View {
         case .allTasks: "All Tasks"
         case .project(let id): app.project(id: id)?.name ?? "Project"
         case .children: parentTitle ?? "Sub-tickets"
+        case .milestone: milestone?.name ?? "Milestone"
         }
     }
 
@@ -67,6 +69,7 @@ struct TicketsView: View {
             await model.reload()
             app.checkedTicketIDs.formIntersection(model.tickets.map(\.id))
             await loadParentTitle()
+            await loadMilestone()
         }
         .onChange(of: app.layoutToggleRequests) {
             model.settings.layout = model.settings.layout.toggled
@@ -78,11 +81,17 @@ struct TicketsView: View {
         case .project(let id): id
         case .allTasks: model.settings.projectFilter.count == 1 ? model.settings.projectFilter.first : nil
         case .children: nil
+        case .milestone: milestone?.projectId
         }
     }
 
     private var parentID: String? {
         if case .children(let id) = model.scope { id } else { nil }
+    }
+
+    private func loadMilestone() async {
+        guard case .milestone(let id) = model.scope else { return }
+        milestone = try? await app.store.milestone(id: id)
     }
 
     private func loadParentTitle() async {

@@ -108,6 +108,7 @@ private struct ContentRoot: View {
                         switch route {
                         case .ticket(let id): TicketDetailView(ticketID: id)
                         case .children(let id): TicketsView(scope: .children(id), app: app).id(id)
+                        case .milestone(let id): TicketsView(scope: .milestone(id), app: app).id(id)
                         }
                     }
             }
@@ -120,6 +121,7 @@ private struct ContentRoot: View {
         case .allTasks: TicketsView(scope: .allTasks, app: app).id("all")
         case .project(let id): TicketsView(scope: .project(id), app: app).id(id)
         case .parents: ParentsOverview()
+        case .milestones: MilestonesOverview()
         }
     }
 }
