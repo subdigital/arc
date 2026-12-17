@@ -84,6 +84,8 @@ package final class TicketListModel {
             query.projectIds = [id]
         case .children(let id):
             query.parentId = id
+        case .milestone(let id):
+            query.milestoneId = id
         }
         if !settings.showSubtasks {
             if case .children = scope {} else { query.topLevelOnly = true }
@@ -107,6 +109,8 @@ package final class TicketListModel {
             case .allTasks: parentQuery.projectIds = settings.projectFilter
             case .project(let id): parentQuery.projectIds = [id]
             case .children: break
+            case .milestone(let id):
+                if let milestone = try? await store.milestone(id: id) { parentQuery.projectIds = [milestone.projectId] }
             }
             availableParents = try await store.tickets(matching: parentQuery).filter { $0.childCount > 0 }.map(\.ticket)
             availableLabels = try await store.labels()

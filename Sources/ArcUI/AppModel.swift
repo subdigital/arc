@@ -8,12 +8,13 @@ import Observation
 package enum SidebarSelection: Hashable, Sendable {
     case allTasks
     case parents
+    case milestones
     case project(String)
 
     package var scope: Scope? {
         switch self {
         case .allTasks: .allTasks
-        case .parents: nil
+        case .parents, .milestones: nil
         case .project(let id): .project(id)
         }
     }
@@ -23,6 +24,7 @@ package enum SidebarSelection: Hashable, Sendable {
 package enum Route: Hashable, Sendable {
     case ticket(String)
     case children(String)
+    case milestone(String)
 }
 
 /// Which ticket property picker the keyboard asked for (S / P).
@@ -89,11 +91,13 @@ package final class AppModel {
             switch saved {
             case "all": selection = .allTasks
             case "parents", "epics": selection = .parents
+            case "milestones": selection = .milestones
             default: if saved.hasPrefix("project:") { selection = .project(String(saved.dropFirst(8))) }
             }
             path = (defaults.stringArray(forKey: pathKey) ?? []).compactMap { entry in
                 if entry.hasPrefix("ticket:") { return .ticket(String(entry.dropFirst(7))) }
                 if entry.hasPrefix("children:") { return .children(String(entry.dropFirst(9))) }
+                if entry.hasPrefix("milestone:") { return .milestone(String(entry.dropFirst(10))) }
                 if entry.hasPrefix("epic:") { return .children(String(entry.dropFirst(5))) }
                 return nil
             }
@@ -110,6 +114,7 @@ package final class AppModel {
         let saved: String = switch selection {
         case .allTasks: "all"
         case .parents: "parents"
+        case .milestones: "milestones"
         case .project(let id): "project:\(id)"
         }
         defaults.set(saved, forKey: navigationKey("selection"))
@@ -117,6 +122,7 @@ package final class AppModel {
             switch route {
             case .ticket(let id): "ticket:\(id)"
             case .children(let id): "children:\(id)"
+            case .milestone(let id): "milestone:\(id)"
             }
         }, forKey: navigationKey("path"))
     }
@@ -161,6 +167,7 @@ package final class AppModel {
     package var ticketIDForCopy: String? {
         switch path.last {
         case .ticket(let id), .children(let id): id
+        case .milestone: nil
         case nil: selectedTicketID
         }
     }

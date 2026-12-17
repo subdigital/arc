@@ -16,6 +16,8 @@ struct SidebarView: View {
                     .tag(SidebarSelection.allTasks)
                 Label("Parents", systemImage: "square.stack.3d.up")
                     .tag(SidebarSelection.parents)
+                Label("Milestones", systemImage: "flag")
+                    .tag(SidebarSelection.milestones)
             }
 
             Section {
