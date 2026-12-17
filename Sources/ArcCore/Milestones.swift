@@ -84,3 +84,54 @@ extension ArcStore {
         }
     }
 }
+
+/// A milestone with the number of its tickets in each status.
+public struct MilestoneProgress: Sendable, Hashable, Identifiable {
+    public var milestone: Milestone
+    public var projectName: String
+    public var counts: [TicketStatus: Int]
+
+    public var id: String { milestone.id }
+
+    public init(milestone: Milestone, projectName: String, counts: [TicketStatus: Int]) {
+        self.milestone = milestone
+        self.projectName = projectName
+        self.counts = counts
+    }
+
+    public func count(_ status: TicketStatus) -> Int { counts[status] ?? 0 }
+
+    /// Tickets that count toward progress: everything except Canceled.
+    public var total: Int { counts.filter { $0.key != .canceled }.values.reduce(0, +) }
+    public var done: Int { count(.done) }
+}
+
+extension ArcStore {
+    /// Every milestone of every active project (or of `projectId`), with per-status ticket counts.
+    public func milestonesWithProgress(projectId: String? = nil, includeArchivedProjects: Bool = false) async throws -> [MilestoneProgress] {
+        try await read { db in
+            var sql = "SELECT milestone.*, project.name AS project_name FROM milestone JOIN project ON project.id = milestone.project_id WHERE 1 = 1"
+            var arguments: [String] = []
+            if let projectId {
+                sql += " AND milestone.project_id = ?"
+                arguments.append(projectId)
+            }
+            if !includeArchivedProjects { sql += " AND project.archived_at IS NULL" }
+            sql += " ORDER BY project.name_key, milestone.sort_order, milestone.created_at"
+            let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+            let countRows = try Row.fetchAll(
+                db, sql: "SELECT milestone_id, status, COUNT(*) AS n FROM ticket WHERE milestone_id IS NOT NULL GROUP BY milestone_id, status"
+            )
+            var countsByMilestone: [String: [TicketStatus: Int]] = [:]
+            for row in countRows {
+                let id: String = row["milestone_id"]
+                guard let status = TicketStatus(rawValue: row["status"]) else { continue }
+                countsByMilestone[id, default: [:]][status] = row["n"]
+            }
+            return try rows.map { row in
+                let milestone = try Milestone(row: row)
+                return MilestoneProgress(milestone: milestone, projectName: row["project_name"], counts: countsByMilestone[milestone.id] ?? [:])
+            }
+        }
+    }
+}

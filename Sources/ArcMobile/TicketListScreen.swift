@@ -60,6 +60,7 @@ struct TicketListScreen: View {
         case .allTasks: CreationRequest()
         case .project(let id): CreationRequest(projectID: id)
         case .children(let id): CreationRequest(parentID: id)
+        case .milestone: CreationRequest()
         }
     }
 
@@ -555,6 +556,77 @@ struct ParentsScreen: View {
             if let loaded = try? await app.store.parentsWithProgress() { parents = loaded }
             hasLoaded = true
         }
+    }
+}
+
+/// One milestone's tickets, as a list or board scope.
+struct MilestoneScreen: View {
+    @Environment(AppModel.self) private var app
+    let milestoneID: String
+    @State private var title = "Milestone"
+
+    var body: some View {
+        TicketListScreen(scope: .milestone(milestoneID), title: title)
+            .task(id: app.feed.generation) {
+                if let milestone = try? await app.store.milestone(id: milestoneID) { title = milestone.name }
+            }
+    }
+}
+
+/// Every milestone with a progress bar by status.
+struct MilestonesScreen: View {
+    @Environment(AppModel.self) private var app
+    @State private var milestones: [MilestoneProgress] = []
+    @State private var hasLoaded = false
+
+    var body: some View {
+        Group {
+            if hasLoaded, milestones.isEmpty {
+                ContentUnavailableView("No Milestones", systemImage: "flag",
+                                       description: Text("Milestones you add to a project appear here."))
+            } else {
+                List {
+                    ForEach(projectNames, id: \.self) { name in
+                        Section(name) {
+                            ForEach(milestones.filter { $0.projectName == name }) { item in
+                                NavigationLink(value: Route.milestone(item.milestone.id)) { row(item) }
+                                    .listRowBackground(Theme.bgContent)
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .background(Theme.bgContent)
+        .navigationTitle("Milestones")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: app.feed.generation) {
+            if let loaded = try? await app.store.milestonesWithProgress() { milestones = loaded }
+            hasLoaded = true
+        }
+    }
+
+    private var projectNames: [String] {
+        var seen = Set<String>()
+        return milestones.map(\.projectName).filter { seen.insert($0).inserted }
+    }
+
+    private func row(_ item: MilestoneProgress) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(item.milestone.name).font(Theme.rowFont).foregroundStyle(Theme.textPrimary).lineLimit(2)
+                Spacer()
+                Text("\(item.done)/\(item.total)").font(Theme.metaFont.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+            }
+            MilestoneProgressBar(progress: item)
+            MilestoneLegend(progress: item)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.milestone.name), \(item.done) of \(item.total) done")
+        .accessibilityValue(item.summary)
     }
 }
 #endif
