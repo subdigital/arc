@@ -254,7 +254,7 @@ struct FilterBar: View {
                 Button {
                     model.settings.milestoneFilter = milestone.id
                 } label: {
-                    Label(milestone.name, systemImage: model.settings.milestoneFilter == milestone.id ? "checkmark" : "")
+                    Label("\(milestone.name) · \(model.openMilestoneCounts[milestone.id] ?? 0) left", systemImage: model.settings.milestoneFilter == milestone.id ? "checkmark" : "")
                 }
             }
         } label: {

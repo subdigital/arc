@@ -120,6 +120,20 @@ import Testing
         #expect(groups.map(\.count) == [1, 2])
     }
 
+    @Test func milestoneCountsOnlyIncludeTicketsThatAreNotClosed() async throws {
+        let (model, store, project) = try await seeded()
+        let milestone = try await store.createMilestone(projectId: project.id, name: "v1")
+        let other = try await store.createMilestone(projectId: project.id, name: "v2")
+        for status in [TicketStatus.todo, .inProgress, .done, .canceled] {
+            let ticket = try await store.createTicket(NewTicket(title: "t", projectId: project.id, status: status))
+            try await store.updateTicket(id: ticket.id, TicketPatch(milestoneId: .set(milestone.id)))
+        }
+        await model.reload()
+
+        #expect(model.openMilestoneCounts[milestone.id] == 2)
+        #expect(model.openMilestoneCounts[other.id] == nil)
+    }
+
     @Test func childrenNestUnderTheirParentOnlyInTheSameGroup() async throws {
         let (model, store, project) = try await seeded()
         let parent = try await store.createTicket(NewTicket(title: "parent", projectId: project.id))

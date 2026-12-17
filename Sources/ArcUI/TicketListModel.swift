@@ -63,6 +63,8 @@ package final class TicketListModel {
     package private(set) var availableLabels: [TicketLabel] = []
     /// Milestones of the project being viewed (project scope only).
     package private(set) var availableMilestones: [Milestone] = []
+    /// Not-yet-closed ticket counts per milestone id (project scope only).
+    package private(set) var openMilestoneCounts: [String: Int] = [:]
     package private(set) var hasLoaded = false
 
     package init(scope: Scope, store: ArcStore, settingsStore: ViewSettingsStore) {
@@ -108,13 +110,24 @@ package final class TicketListModel {
             case .project(let id): parentQuery.projectIds = [id]
             case .children: break
             }
-            availableParents = try await store.tickets(matching: parentQuery).filter { $0.childCount > 0 }.map(\.ticket)
+            let scopeTickets = try await store.tickets(matching: parentQuery)
+            availableParents = scopeTickets.filter { $0.childCount > 0 }.map(\.ticket)
+            openMilestoneCounts = Self.openCounts(by: scopeTickets)
             availableLabels = try await store.labels()
             if case .project(let id) = scope { availableMilestones = try await store.milestones(projectId: id) }
             hasLoaded = true
         } catch {
             // Keep showing the last good data; the next change tick retries.
         }
+    }
+
+    /// Number of tickets still open (not Done or Canceled) per milestone id.
+    package nonisolated static func openCounts(by summaries: [TicketSummary]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for summary in summaries where summary.ticket.status.isOpen {
+            if let id = summary.ticket.milestoneId { counts[id, default: 0] += 1 }
+        }
+        return counts
     }
 
     // MARK: Arrangement
