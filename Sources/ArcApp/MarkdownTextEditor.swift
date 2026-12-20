@@ -1,7 +1,7 @@
 import AppKit
+import ArcUI
 import SwiftUI
 import UniformTypeIdentifiers
-import ArcUI
 
 @MainActor
 enum PastedImages {
@@ -14,10 +14,10 @@ enum PastedImages {
 
     private static func image(from item: NSPasteboardItem) -> PastedImage? {
         if let value = item.string(forType: .fileURL),
-           let url = URL(string: value),
-           url.isFileURL,
-           UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
-           let data = try? Data(contentsOf: url)
+            let url = URL(string: value),
+            url.isFileURL,
+            UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+            let data = try? Data(contentsOf: url)
         {
             return PastedImage(data: data, filename: url.lastPathComponent)
         }
@@ -25,8 +25,8 @@ enum PastedImages {
             return PastedImage(data: data, filename: "pasted-image.png")
         }
         if let data = item.data(forType: .tiff),
-           let image = NSImage(data: data),
-           let png = pngData(from: image)
+            let image = NSImage(data: data),
+            let png = pngData(from: image)
         {
             return PastedImage(data: png, filename: "pasted-image.png")
         }
@@ -35,7 +35,7 @@ enum PastedImages {
 
     private static func pngData(from image: NSImage) -> Data? {
         guard let tiff = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiff)
+            let bitmap = NSBitmapImageRep(data: tiff)
         else { return nil }
         return bitmap.representation(using: .png, properties: [:])
     }
@@ -151,17 +151,17 @@ struct MarkdownTextEditor: NSViewRepresentable {
 
         private func handleClick(_ event: NSEvent) {
             guard isFocused?.wrappedValue == true,
-                  let scrollView,
-                  let textView,
-                  let window = scrollView.window,
-                  event.window === window,
-                  window.firstResponder === textView,
-                  let contentView = window.contentView
+                let scrollView,
+                let textView,
+                let window = scrollView.window,
+                event.window === window,
+                window.firstResponder === textView,
+                let contentView = window.contentView
             else { return }
 
             let location = contentView.convert(event.locationInWindow, from: nil)
             if let hitView = contentView.hitTest(location),
-               hitView === scrollView || hitView.isDescendant(of: scrollView)
+                hitView === scrollView || hitView.isDescendant(of: scrollView)
             {
                 return
             }
@@ -202,8 +202,8 @@ final class PlaceholderTextView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if modifiers == .command,
-           event.charactersIgnoringModifiers?.lowercased() == "v",
-           pasteImagesFromPasteboard()
+            event.charactersIgnoringModifiers?.lowercased() == "v",
+            pasteImagesFromPasteboard()
         {
             return true
         }

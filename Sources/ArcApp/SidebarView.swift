@@ -1,7 +1,7 @@
-import ArcCore
 import AppKit
-import SwiftUI
+import ArcCore
 import ArcUI
+import SwiftUI
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
@@ -65,7 +65,8 @@ struct SidebarView: View {
         .background(Theme.bgSidebar)
         .confirmationDialog(
             "Delete \"\(projectPendingDeletion?.name ?? "")\"?",
-            isPresented: Binding(get: { projectPendingDeletion != nil }, set: { if !$0 { projectPendingDeletion = nil } }),
+            isPresented: Binding(
+                get: { projectPendingDeletion != nil }, set: { if !$0 { projectPendingDeletion = nil } }),
             titleVisibility: .visible,
             presenting: projectPendingDeletion
         ) { project in
@@ -145,7 +146,9 @@ struct IconPicker: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { showing = true } label: {
+            Button {
+                showing = true
+            } label: {
                 HStack(spacing: 8) {
                     IconView(icon: icon, tint: tint, size: 16).frame(width: 18)
                     Text(icon.isEmpty ? "Choose icon" : "Change icon").font(Theme.rowFont)
@@ -178,7 +181,9 @@ struct IconPicker: View {
                                 .font(.system(size: 15))
                                 .foregroundStyle(icon == symbol ? Theme.accent : tint)
                                 .frame(width: 34, height: 30)
-                                .background(icon == symbol ? Theme.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                                .background(
+                                    icon == symbol ? Theme.accent.opacity(0.18) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
                         .help(symbol)
@@ -216,15 +221,20 @@ struct ProjectColorPicker: View {
     @Binding var hex: String
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.fixed(24), spacing: 8), count: 6), alignment: .leading, spacing: 8
+        ) {
             ForEach(ArcStore.colorChoices, id: \.self) { choice in
-                Button { hex = choice } label: {
+                Button {
+                    hex = choice
+                } label: {
                     Circle()
                         .fill(Color(hexString: choice))
                         .frame(width: 20, height: 20)
                         .overlay {
                             if hex.caseInsensitiveCompare(choice) == .orderedSame {
-                                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(
+                                    .white)
                             }
                         }
                         .frame(width: 24, height: 24)
@@ -300,12 +310,19 @@ struct ProjectEditorSheet: View {
             let succeeded: Bool
             switch request.mode {
             case .create:
-                if let project = await app.perform({ try await app.store.createProject(name: trimmed, color: colorHex, icon: icon.isEmpty ? nil : icon) }) {
+                if let project = await app.perform({
+                    try await app.store.createProject(name: trimmed, color: colorHex, icon: icon.isEmpty ? nil : icon)
+                }) {
                     app.selection = .project(project.id)
                     succeeded = true
-                } else { succeeded = false }
+                } else {
+                    succeeded = false
+                }
             case .rename(let project):
-                succeeded = await app.perform { try await app.store.updateProject(id: project.id, name: trimmed, color: colorHex, icon: icon) } != nil
+                succeeded =
+                    await app.perform {
+                        try await app.store.updateProject(id: project.id, name: trimmed, color: colorHex, icon: icon)
+                    } != nil
             }
             if succeeded { dismiss() }
         }

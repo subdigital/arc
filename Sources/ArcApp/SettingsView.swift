@@ -1,8 +1,8 @@
 import AppKit
 import ArcAgentKit
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
@@ -47,10 +47,14 @@ private struct AgentsPane: View {
                         }
                     }
                     if let installed {
-                        Text(installed.linkURL.path).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                        Text(installed.linkURL.path).font(.system(size: 12, design: .monospaced)).textSelection(
+                            .enabled)
                         if installed.isDirectoryOnPath {
-                            Label("\(installed.linkURL.deletingLastPathComponent().path) is on your PATH", systemImage: "checkmark")
-                                .font(Theme.metaFont).foregroundStyle(Theme.textSecondary)
+                            Label(
+                                "\(installed.linkURL.deletingLastPathComponent().path) is on your PATH",
+                                systemImage: "checkmark"
+                            )
+                            .font(Theme.metaFont).foregroundStyle(Theme.textSecondary)
                         } else {
                             Label(
                                 "\(installed.linkURL.deletingLastPathComponent().path) is not on your PATH. Add it to your shell profile.",
@@ -107,7 +111,8 @@ private struct AgentsPane: View {
                         }
                     }
                     if let skillMessage {
-                        Text(skillMessage).font(Theme.metaFont).foregroundStyle(Theme.textSecondary).textSelection(.enabled)
+                        Text(skillMessage).font(Theme.metaFont).foregroundStyle(Theme.textSecondary).textSelection(
+                            .enabled)
                     }
                 }
             } header: {
@@ -133,11 +138,12 @@ private struct AgentsPane: View {
         do {
             let result = try ArcSkill.install(force: force)
             skillNeedsForce = false
-            skillMessage = switch result.outcome {
-            case .installed: "Installed \(result.path)"
-            case .unchanged: "Already up to date: \(result.path)"
-            case .overwritten: "Overwrote \(result.path)"
-            }
+            skillMessage =
+                switch result.outcome {
+                case .installed: "Installed \(result.path)"
+                case .unchanged: "Already up to date: \(result.path)"
+                case .overwritten: "Overwrote \(result.path)"
+                }
         } catch let error as ArcError where error.code == .conflict {
             skillNeedsForce = true
             skillMessage = error.message

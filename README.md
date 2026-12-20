@@ -47,6 +47,27 @@ For continuous rebuilding, `scripts/dev.sh` watches `Sources/` and `Resources/`,
 
 The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
 
+## Swift formatting
+
+Use Apple's `swift-format`, bundled with the selected Xcode toolchain. The shared
+[`.swift-format`](.swift-format) configuration uses four-space indentation and a
+120-column target; [AGENTS.md](AGENTS.md) requires agents to use it for Swift changes.
+No additional formatter dependency is needed.
+
+```sh
+mise run format -- Sources/ArcCore/Example.swift  # format files you changed
+mise run format-check -- Sources/ArcCore/Example.swift  # strict, read-only lint
+mise run format        # format all project Swift sources
+mise run format-check  # lint all project Swift sources
+```
+
+Paths are relative to the repository root. Without mise, use `scripts/format.sh`
+and `scripts/format.sh --check` with the same paths. Commands without paths cover
+`Package.swift`, `Sources/`, `Tests/`, `iOS/`, and `scripts/`, excluding build output
+and dependencies. Project Swift sources share a formatting baseline; format and
+check touched files before finishing, and use the full check to verify the baseline.
+Use the same selected Xcode toolchain across agents to avoid formatter-version drift.
+
 ## iPhone app
 
 The iOS app lives in `iOS/` (the Xcode project, generated from `iOS/project.yml`) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.

@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct TicketTempAliasTests {
@@ -69,7 +70,8 @@ import Testing
         try await store.setSyncTrackerIDForTesting()
         let project = try await store.createProject(name: "Project")
         await #expect(throws: ArcError.self) {
-            try await store.createTicket(NewTicket(title: "Invalid waiting state", projectId: project.id, status: .done, waitingOn: .user))
+            try await store.createTicket(
+                NewTicket(title: "Invalid waiting state", projectId: project.id, status: .done, waitingOn: .user))
         }
         #expect(try await store.pool.read { try TicketTempAlias.ticketID($0, number: 1) } == nil)
         #expect(try await store.task("Valid ticket", in: project).identifier == "TEMP-1")
@@ -180,7 +182,8 @@ import Testing
         try await store.setSyncTrackerIDForTesting()
         let project = try await store.createProject(name: "Project")
         try await store.pool.write { db in
-            try db.execute(sql: "UPDATE meta SET value = ? WHERE key = 'next_temp_ticket_number'", arguments: [String(Int.max)])
+            try db.execute(
+                sql: "UPDATE meta SET value = ? WHERE key = 'next_temp_ticket_number'", arguments: [String(Int.max)])
         }
         let last = try await store.task("Last TEMP", in: project)
         #expect(last.number == Int.max)

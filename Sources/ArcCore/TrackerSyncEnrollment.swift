@@ -15,19 +15,30 @@ package struct TrackerSyncEnrollment: Sendable {
         self.init(store: store, transport: transport, lease: lease ?? .independent(), productionSmokeStore: nil)
     }
 
-    package init(productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore, transport: any TrackerSyncEnrollmentTransport,
-                 lease: TrackerSyncFence.Lease) {
-        self.init(store: productionSmokeStore.store, transport: transport, lease: lease, productionSmokeStore: productionSmokeStore)
+    package init(
+        productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore,
+        transport: any TrackerSyncEnrollmentTransport,
+        lease: TrackerSyncFence.Lease
+    ) {
+        self.init(
+            store: productionSmokeStore.store, transport: transport, lease: lease,
+            productionSmokeStore: productionSmokeStore)
     }
 
-    package init(productionStore: TrackerSyncProductionStore, transport: any TrackerSyncEnrollmentTransport,
-                 lease: TrackerSyncFence.Lease) {
-        self.init(store: productionStore.store, transport: transport, lease: lease,
-                  productionSmokeStore: nil, productionStore: productionStore)
+    package init(
+        productionStore: TrackerSyncProductionStore, transport: any TrackerSyncEnrollmentTransport,
+        lease: TrackerSyncFence.Lease
+    ) {
+        self.init(
+            store: productionStore.store, transport: transport, lease: lease,
+            productionSmokeStore: nil, productionStore: productionStore)
     }
 
-    init(store: ArcStore, transport: any TrackerSyncEnrollmentTransport, lease: TrackerSyncFence.Lease,
-         productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?, productionStore: TrackerSyncProductionStore? = nil) {
+    init(
+        store: ArcStore, transport: any TrackerSyncEnrollmentTransport, lease: TrackerSyncFence.Lease,
+        productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?,
+        productionStore: TrackerSyncProductionStore? = nil
+    ) {
         self.store = store
         self.transport = transport
         self.lease = lease
@@ -44,7 +55,8 @@ package struct TrackerSyncEnrollment: Sendable {
         try await lease.write(to: store) { db in
             guard try canBegin(db, scope: scope, joining: false) else { return }
             let seedID = UUID()
-            try Storage.begin(db, scope: scope, seedID: seedID, highWater: ArcDatabase.arcTicketNumberHighWater(db), phase: .seeding)
+            try Storage.begin(
+                db, scope: scope, seedID: seedID, highWater: ArcDatabase.arcTicketNumberHighWater(db), phase: .seeding)
             try Storage.freezeSnapshot(db, seedID: seedID)
         }
     }
@@ -54,7 +66,8 @@ package struct TrackerSyncEnrollment: Sendable {
         guard try await store.read({ try canBegin($0, scope: scope, joining: true) }) else { return }
         try await checkAccount()
         guard let seed = try await transport.seed(), seed.isComplete else {
-            throw ArcError.conflict("This tracker has not finished seeding. Wait for the source to complete before joining.")
+            throw ArcError.conflict(
+                "This tracker has not finished seeding. Wait for the source to complete before joining.")
         }
         guard expectedSeedID == nil || seed.id == expectedSeedID else {
             throw ArcError.conflict("The completed iCloud seed changed. Check for existing Arc data again.")
@@ -73,7 +86,9 @@ package struct TrackerSyncEnrollment: Sendable {
     }
 
     // Called under the worker's database lock. Local writers continue to capture into the separate outbox.
-    func resumeSeed(_ state: TrackerSyncEnrollmentStorage.State, onWork: @Sendable (TrackerSyncWorker.Work) async -> Void) async throws {
+    func resumeSeed(
+        _ state: TrackerSyncEnrollmentStorage.State, onWork: @Sendable (TrackerSyncWorker.Work) async -> Void
+    ) async throws {
         let scope = try authorizedScope()
         await onWork(.preparingUpload)
         try await checkAccount()
@@ -101,7 +116,8 @@ package struct TrackerSyncEnrollment: Sendable {
             try await checkAccount()
         }
         guard reservation.id == state.seedID, reservation.counter.highWater >= state.highWater,
-              reservation.isComplete || reservation.counter.highWater == state.highWater else {
+            reservation.isComplete || reservation.counter.highWater == state.highWater
+        else {
             throw ArcError.conflict("The cloud zone does not match this database's seed reservation.")
         }
         try await write { try TrackerSyncExchangeStorage.markCounterSeen($0) }
@@ -115,7 +131,9 @@ package struct TrackerSyncEnrollment: Sendable {
             try await checkAccount()
             let receipt = try await transport.completeSeed(reservation)
             try await checkAccount()
-            guard receipt.id == reservation.id, receipt.counter.highWater == reservation.counter.highWater, receipt.isComplete else {
+            guard receipt.id == reservation.id, receipt.counter.highWater == reservation.counter.highWater,
+                receipt.isComplete
+            else {
                 throw ArcError(.internal, "Unexpected acknowledgement for the tracker seed completion.")
             }
         }
@@ -185,7 +203,8 @@ package struct TrackerSyncEnrollment: Sendable {
     }
 
     private func acknowledge(
-        _ batch: TrackerSyncSeedBatch, for expected: [TrackerSyncStorage.Key: TrackerSyncRecordBody], permitsAbsent: Bool
+        _ batch: TrackerSyncSeedBatch, for expected: [TrackerSyncStorage.Key: TrackerSyncRecordBody],
+        permitsAbsent: Bool
     ) async throws -> (count: Int, absent: [TrackerSyncStorage.Key: TrackerSyncRecordBody], failure: (any Error)?) {
         guard batch.outcomes.keys.allSatisfy({ expected[$0] != nil }) else {
             throw ArcError.conflict("CloudKit returned an unrequested seed record receipt.")
@@ -196,7 +215,8 @@ package struct TrackerSyncEnrollment: Sendable {
         func noteFailure(_ error: any Error) throws {
             if error is CancellationError { throw error }
             // A racing conditional create may be ours (a lost reply) or a mismatch. A fresh lookup decides.
-            let retry = error as? TrackerSyncTransportError == .conditionalConflict
+            let retry =
+                error as? TrackerSyncTransportError == .conditionalConflict
                 ? TrackerSyncTransportError.retryable() : error
             failure = Self.combinedSeedUploadFailure(failure, retry)
         }
@@ -209,7 +229,9 @@ package struct TrackerSyncEnrollment: Sendable {
                 if record.key == key, record.body == body, !record.revision.isEmpty {
                     records.append(record)
                 } else {
-                    try noteFailure(ArcError.conflict("The remote \(key.kind.rawValue) \(key.id) does not match the frozen seed snapshot."))
+                    try noteFailure(
+                        ArcError.conflict(
+                            "The remote \(key.kind.rawValue) \(key.id) does not match the frozen seed snapshot."))
                 }
             case .success(.absent), nil:
                 try noteFailure(TrackerSyncTransportError.retryable())
@@ -241,7 +263,8 @@ package struct TrackerSyncEnrollment: Sendable {
                 while inFlight < Self.maximumSeedAssetsInFlight, next < pending.count, failure == nil {
                     try lease.check()
                     let (snapshot, title) = pending[next]
-                    guard group.addTaskUnlessCancelled(operation: { try await confirmFile(snapshot, title: title) }) else {
+                    guard group.addTaskUnlessCancelled(operation: { try await confirmFile(snapshot, title: title) })
+                    else {
                         throw CancellationError()
                     }
                     next += 1
@@ -268,13 +291,16 @@ package struct TrackerSyncEnrollment: Sendable {
         guard let assetTransport = transport as? any TrackerSyncAssetTransport else {
             throw ArcError.conflict("Cannot seed \(title): attachment upload is not available for this transport.")
         }
-        guard let path = snapshot.sourcePath, let data = try? AttachmentFiles.read(path, in: store.attachmentsDirectory) else {
-            throw ArcError.conflict("Cannot seed \(title): no readable local bytes. Restore the file and resume seeding.")
+        guard let path = snapshot.sourcePath, let data = try? AttachmentFiles.read(path, in: store.attachmentsDirectory)
+        else {
+            throw ArcError.conflict(
+                "Cannot seed \(title): no readable local bytes. Restore the file and resume seeding.")
         }
         let asset = TrackerSyncAsset(data: data)
         let fields = try TrackerSyncFields(snapshot.fields, kind: .attachment)
         if let expectedDigest = try fields.text("assetDigest"),
-           try expectedDigest != asset.digest || fields.attachmentSize() != asset.size {
+            try expectedDigest != asset.digest || fields.attachmentSize() != asset.size
+        {
             throw ArcError.conflict("Cannot seed \(title): the local bytes do not match the recorded asset.")
         }
         try await checkAccount()
@@ -295,7 +321,8 @@ package struct TrackerSyncEnrollment: Sendable {
 
     private func authorizedScope() throws -> TrackerSyncScope {
         let scope = transport.scope
-        let allowed = productionSmokeStore.map { $0.permits(scope, for: store) }
+        let allowed =
+            productionSmokeStore.map { $0.permits(scope, for: store) }
             ?? productionStore.map { $0.permits(scope, for: store) }
             ?? (scope.environment == "Development")
         guard allowed else {

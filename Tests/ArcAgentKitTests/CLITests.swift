@@ -1,6 +1,7 @@
-@testable import ArcCore
 import Foundation
 import Testing
+
+@testable import ArcCore
 
 @Suite struct CLITests {
     @Test func helpPrintsUsageAndExitsZero() throws {
@@ -17,7 +18,8 @@ import Testing
     @Test func everySubcommandHasHelp() throws {
         let db = temporaryDatabasePath()
         let commands: [[String]] = [
-            ["project", "list"], ["project", "create"], ["project", "update"], ["project", "archive"], ["project", "unarchive"],
+            ["project", "list"], ["project", "create"], ["project", "update"], ["project", "archive"],
+            ["project", "unarchive"],
             ["list"], ["show"], ["create"], ["update"], ["comment"], ["delete"],
         ]
         for command in commands {
@@ -80,7 +82,9 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)
         for title in ["a", "b"] { try runArc(["create", "--project", "Website", "--title", title], db: db) }
-        for title in ["c", "d", "e"] { try runArc(["create", "--project", "Website", "--title", title, "--status", "done"], db: db) }
+        for title in ["c", "d", "e"] {
+            try runArc(["create", "--project", "Website", "--title", title, "--status", "done"], db: db)
+        }
 
         let open = try runArc(["list", "--project", "Website", "--json"], db: db).jsonArray()
         #expect(open.count == 2)
@@ -99,10 +103,12 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)
         try runArc(["project", "create", "API"], db: db)
-        try runArc(["create", "--project", "Website", "--title", "Launch"], db: db)                                   // 1
-        try runArc(["create", "--project", "Website", "--title", "Footer", "--parent", "ARC-1", "--priority", "high"], db: db) // 2
-        try runArc(["create", "--parent", "2", "--title", "Footer links"], db: db)                                     // 3
-        try runArc(["create", "--project", "API", "--title", "OAuth", "--status", "in_progress"], db: db)             // 4
+        try runArc(["create", "--project", "Website", "--title", "Launch"], db: db)  // 1
+        // 2
+        try runArc(
+            ["create", "--project", "Website", "--title", "Footer", "--parent", "ARC-1", "--priority", "high"], db: db)
+        try runArc(["create", "--parent", "2", "--title", "Footer links"], db: db)  // 3
+        try runArc(["create", "--project", "API", "--title", "OAuth", "--status", "in_progress"], db: db)  // 4
 
         func identifiers(_ args: [String]) throws -> [String] {
             try runArc(["list"] + args + ["--json"], db: db).jsonArray().compactMap { $0["identifier"] as? String }
@@ -118,13 +124,16 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Launch"], db: db)
-        try runArc(["create", "--project", "Website", "--title", "Footer", "--parent", "1", "--description", "Body"], db: db)
+        try runArc(
+            ["create", "--project", "Website", "--title", "Footer", "--parent", "1", "--description", "Body"], db: db)
         try runArc(["create", "--parent", "2", "--title", "Links"], db: db)
         try runArc(["comment", "ARC-2", "hello"], db: db)
 
         let task = try runArc(["show", "ARC-2", "--json"], db: db).json()
-        for key in ["identifier", "title", "description", "status", "priority", "project", "parent",
-                    "children", "comments", "createdAt", "updatedAt", "completedAt"] {
+        for key in [
+            "identifier", "title", "description", "status", "priority", "project", "parent",
+            "children", "comments", "createdAt", "updatedAt", "completedAt",
+        ] {
             #expect(task.keys.contains(key), "missing \(key)")
         }
         #expect(task["identifier"] as? String == "ARC-2")
@@ -169,7 +178,9 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T"], db: db)
-        let updated = try runArc(["update", "arc-1", "--status", "In Progress", "--priority", "URGENT", "--json"], db: db).json()
+        let updated = try runArc(
+            ["update", "arc-1", "--status", "In Progress", "--priority", "URGENT", "--json"], db: db
+        ).json()
         #expect(updated["status"] as? String == "in_progress")
         #expect(updated["priority"] as? String == "urgent")
         let bad = try runArc(["update", "arc-1", "--status", "finished", "--json"], db: db)
@@ -228,7 +239,9 @@ import Testing
         let updated = try runArc(["update", "temp-1", "--status", "in_progress", "--json"], db: db).json()
         #expect(updated["identifier"] as? String == "ARC-42")
         #expect(updated["status"] as? String == "in_progress")
-        #expect(try runArc(["list", "--query", "temp-1", "--json"], db: db).jsonArray().map { $0["identifier"] as? String } == ["ARC-42"])
+        #expect(
+            try runArc(["list", "--query", "temp-1", "--json"], db: db).jsonArray().map { $0["identifier"] as? String }
+                == ["ARC-42"])
         let children = try runArc(["list", "--parent", "temp-1", "--json"], db: db).jsonArray()
         #expect(children.map { $0["identifier"] as? String } == ["TEMP-2"])
         #expect((children.first?["parent"] as? [String: Any])?["identifier"] as? String == "ARC-42")
@@ -262,7 +275,9 @@ import Testing
         ).json()
         #expect(created["description"] as? String == "## Notes\n- [ ] one")
 
-        let updated = try runArc(["update", "ARC-1", "--description", "-", "--json"], db: db, stdin: "Replaced *text*\n").json()
+        let updated = try runArc(
+            ["update", "ARC-1", "--description", "-", "--json"], db: db, stdin: "Replaced *text*\n"
+        ).json()
         #expect(updated["description"] as? String == "Replaced *text*")
         let stored = try runArc(["show", "1", "--json"], db: db).json()
         #expect(stored["description"] as? String == "Replaced *text*")
@@ -338,7 +353,11 @@ import Testing
         let db = temporaryDatabasePath()
         try runArc(["project", "create", "Website", "--icon", "🎸"], db: db)
         try runArc(["milestone", "create", "Website", "Beta", "--target", "2026-12-31"], db: db)
-        try runArc(["create", "--project", "Website", "--title", "A", "--label", "Bug", "--label", "mobile", "--milestone", "beta"], db: db)
+        try runArc(
+            [
+                "create", "--project", "Website", "--title", "A", "--label", "Bug", "--label", "mobile", "--milestone",
+                "beta",
+            ], db: db)
         try runArc(["create", "--project", "Website", "--title", "B"], db: db)
 
         let shown = try runArc(["show", "ARC-1", "--json"], db: db).json()
@@ -357,7 +376,9 @@ import Testing
         let cycle = try runArc(["relate", "ARC-1", "blocked_by", "ARC-2", "--json"], db: db)
         #expect(cycle.status == 1)
 
-        let linked = try runArc(["attach", "ARC-1", "--url", "https://example.com/pr/1", "--title", "PR", "--json"], db: db).json()
+        let linked = try runArc(
+            ["attach", "ARC-1", "--url", "https://example.com/pr/1", "--title", "PR", "--json"], db: db
+        ).json()
         #expect((linked["attachments"] as? [[String: Any]])?.first?["title"] as? String == "PR")
         let neither = try runArc(["attach", "ARC-1", "--json"], db: db)
         #expect(neither.status == 1)

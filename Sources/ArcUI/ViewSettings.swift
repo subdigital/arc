@@ -46,10 +46,16 @@ package struct ViewSettings: Codable, Equatable, Sendable {
     package var collapsedStatuses: Set<TicketStatus> = [.done, .canceled]
 
     package var hasActiveFilters: Bool {
-        !projectFilter.isEmpty || parentFilter != nil || !labelFilter.isEmpty || milestoneFilter != nil || !priorityFilter.isEmpty || !showSubtasks
+        !projectFilter.isEmpty || parentFilter != nil || !labelFilter.isEmpty || milestoneFilter != nil
+            || !priorityFilter.isEmpty || !showSubtasks
     }
 
-    package init(layout: TicketLayout = .list, projectFilter: Set<String> = [], parentFilter: String? = nil, labelFilter: Set<String> = [], milestoneFilter: String? = nil, priorityFilter: Set<Int> = [], showSubtasks: Bool = true, showCanceled: Bool = false, collapsedStatuses: Set<TicketStatus> = [.done, .canceled]) {
+    package init(
+        layout: TicketLayout = .list, projectFilter: Set<String> = [], parentFilter: String? = nil,
+        labelFilter: Set<String> = [], milestoneFilter: String? = nil, priorityFilter: Set<Int> = [],
+        showSubtasks: Bool = true, showCanceled: Bool = false,
+        collapsedStatuses: Set<TicketStatus> = [.done, .canceled]
+    ) {
         self.layout = layout
         self.projectFilter = projectFilter
         self.parentFilter = parentFilter
@@ -84,7 +90,7 @@ package struct ViewSettingsStore {
 
     private func load() -> [String: ViewSettings] {
         guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode([String: ViewSettings].self, from: data)
+            let decoded = try? JSONDecoder().decode([String: ViewSettings].self, from: data)
         else { return [:] }
         return decoded
     }

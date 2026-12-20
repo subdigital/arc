@@ -15,18 +15,20 @@ enum TrackerSyncDevelopmentUI {
 
         init(arguments: [String], environment: [String: String]) throws {
             guard arguments.count == 2, arguments[0] == TrackerSyncDevelopmentUI.flag,
-                  let trackerID = UUID(uuidString: arguments[1]) else {
+                let trackerID = UUID(uuidString: arguments[1])
+            else {
                 throw ArcError.invalidArgument("Usage: ArcApp \(TrackerSyncDevelopmentUI.flag) <tracker UUID>")
             }
             guard environment["ARC_SYNC_PREVIEW_SESSION"] == nil else {
                 throw ArcError.invalidArgument("Unset ARC_SYNC_PREVIEW_SESSION before opening Development sync.")
             }
             self.trackerID = trackerID
-            database = try TrackerSyncDevelopmentDatabase(trackerID: trackerID, path: environment[ArcDatabase.pathEnvironmentKey])
+            database = try TrackerSyncDevelopmentDatabase(
+                trackerID: trackerID, path: environment[ArcDatabase.pathEnvironmentKey])
             #if DEBUG
-            traceOrdering = environment["ARC_TRACKER_SYNC_TRACE_ORDERING"] == "1"
+                traceOrdering = environment["ARC_TRACKER_SYNC_TRACE_ORDERING"] == "1"
             #else
-            traceOrdering = false
+                traceOrdering = false
             #endif
         }
     }
@@ -41,7 +43,9 @@ enum TrackerSyncDevelopmentUI {
         let trackerID = invocation.trackerID
         let configuration = TrackerSyncSession.Configuration(
             mode: .development(trackerID), container: container,
-            account: { lease in try await CloudKitTrackerSyncTransport.account(in: CKContainer(identifier: container), lease: lease) },
+            account: { lease in
+                try await CloudKitTrackerSyncTransport.account(in: CKContainer(identifier: container), lease: lease)
+            },
             makeTransport: { scope, lease in
                 CloudKitTrackerSyncTransport(scope: scope, zoneName: zoneName(for: trackerID), lease: lease)
             }

@@ -13,14 +13,22 @@ struct TrackerSyncFields: Equatable {
     }
 
     enum Value: Codable, Equatable {
-        case null, text(String), number(Double), reference(Key)
+        case null
+        case text(String)
+        case number(Double)
+        case reference(Key)
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
-            if value.decodeNil() { self = .null }
-            else if let text = try? value.decode(String.self) { self = .text(text) }
-            else if let number = try? value.decode(Double.self) { self = .number(number) }
-            else { self = .reference(try value.decode(Key.self)) }
+            if value.decodeNil() {
+                self = .null
+            } else if let text = try? value.decode(String.self) {
+                self = .text(text)
+            } else if let number = try? value.decode(Double.self) {
+                self = .number(number)
+            } else {
+                self = .reference(try value.decode(Key.self))
+            }
         }
 
         func encode(to encoder: Encoder) throws {
@@ -60,11 +68,12 @@ struct TrackerSyncFields: Equatable {
 
     init(_ json: String, kind: TrackerSyncStorage.Kind) throws {
         values = try JSONDecoder().decode([String: Value].self, from: Data(json.utf8))
-        let metadata: [String] = switch kind {
-        case .project, .ticket, .comment, .milestone: ["updatedAt"]
-        case .relation: ["createdAt"]
-        default: []
-        }
+        let metadata: [String] =
+            switch kind {
+            case .project, .ticket, .comment, .milestone: ["updatedAt"]
+            case .relation: ["createdAt"]
+            default: []
+            }
         var expectedKeys = Set(Self.groups(kind).flatMap(\.keys) + metadata)
         if kind == .attachment, values["kind"] == nil { expectedKeys.subtract(Self.fileAttachment.keys) }
         guard Set(values.keys) == expectedKeys else { throw Invalid(reason: "Unexpected or missing synced fields.") }
@@ -74,7 +83,9 @@ struct TrackerSyncFields: Equatable {
         // GRDB writes SQLite timestamps as text; imports and legacy fixtures can store epoch numbers.
         for key in ["createdAt", "updatedAt", "archivedAt", "startedAt", "completedAt", "canceledAt", "targetDate"] {
             if case .text(let raw) = values[key] {
-                guard let date = Date.fromDatabaseValue(raw.databaseValue) else { throw Invalid(reason: "Invalid \(key).") }
+                guard let date = Date.fromDatabaseValue(raw.databaseValue) else {
+                    throw Invalid(reason: "Invalid \(key).")
+                }
                 values[key] = .number(date.timeIntervalSince1970)
             }
         }
@@ -94,12 +105,22 @@ struct TrackerSyncFields: Equatable {
         switch kind {
         case .project: projectGroups
         case .ticket: ticketGroups
-        case .comment: [thread, .init("body"), .init("author", "author", "authorName"), .init("createdAt"), .init("externalId")]
-        case .milestone: [.init("projectId"), .init("name"), .init("description"), .init("targetDate"), .init("sortOrder"), .init("createdAt"), .init("externalId")]
-        case .label: [.init("name", "name", "nameKey"), .init("color"), .init("description"), .init("createdAt"), .init("externalId")]
+        case .comment:
+            [thread, .init("body"), .init("author", "author", "authorName"), .init("createdAt"), .init("externalId")]
+        case .milestone:
+            [
+                .init("projectId"), .init("name"), .init("description"), .init("targetDate"), .init("sortOrder"),
+                .init("createdAt"), .init("externalId"),
+            ]
+        case .label:
+            [
+                .init("name", "name", "nameKey"), .init("color"), .init("description"), .init("createdAt"),
+                .init("externalId"),
+            ]
         case .ticketLabel: [.init("endpoints", "ticketId", "labelId")]
         case .relation: [.init("endpoints", "fromId", "toId", "type")]
-        case .attachment: [.init("ticketId"), .init("title"), .init("url"), .init("externalId"), .init("createdAt"), fileAttachment]
+        case .attachment:
+            [.init("ticketId"), .init("title"), .init("url"), .init("externalId"), .init("createdAt"), fileAttachment]
         }
     }
 
@@ -136,7 +157,9 @@ struct TrackerSyncFields: Equatable {
             guard localFields != remoteFields, localFields != baseline?.values(in: group) else { continue }
             if remoteFields == baseline?.values(in: group) {
                 merged.replace(group, with: local)
-            } else if !(group.name == "identity" && local.values["reference"] == .null && local.values["externalId"] == .null) {
+            } else if !(group.name == "identity" && local.values["reference"] == .null
+                && local.values["externalId"] == .null)
+            {
                 // Number assignment replaces an unissued reference, not a user edit.
                 try recordConflict(group, localFields)
             }
@@ -180,27 +203,31 @@ struct TrackerSyncFields: Equatable {
         guard !nameKey.isEmpty, nameKey == Reference.projectKey(name) else {
             throw Invalid(reason: "Invalid project name and name key.")
         }
-        return try Project(id: id, name: name, nameKey: nameKey, description: requiredText("description"),
-                           color: requiredText("color"), icon: text("icon"), externalId: text("externalId"),
-                           archivedAt: date("archivedAt"), createdAt: Date(timeIntervalSince1970: requiredNumber("createdAt")),
-                           updatedAt: Date(timeIntervalSince1970: requiredNumber("updatedAt")))
+        return try Project(
+            id: id, name: name, nameKey: nameKey, description: requiredText("description"),
+            color: requiredText("color"), icon: text("icon"), externalId: text("externalId"),
+            archivedAt: date("archivedAt"), createdAt: Date(timeIntervalSince1970: requiredNumber("createdAt")),
+            updatedAt: Date(timeIntervalSince1970: requiredNumber("updatedAt")))
     }
 
     func ticket(id: String, assignedNumber: Int?) throws -> Ticket {
         guard case .reference(let key) = values["reference"],
-              (try? Reference.ticketKey(key.identifier).identifier) == key.identifier else {
+            (try? Reference.ticketKey(key.identifier).identifier) == key.identifier
+        else {
             throw Invalid(reason: "Missing or invalid synced ticket reference.")
         }
         let externalId = try text("externalId")
         guard key.prefix != TicketTempAlias.prefix || externalId != nil,
-              assignedNumber == nil || (key.prefix == Reference.identifierPrefix && key.number == assignedNumber) else {
+            assignedNumber == nil || (key.prefix == Reference.identifierPrefix && key.number == assignedNumber)
+        else {
             throw Invalid(reason: "Ticket reference does not match its assignment or import identity.")
         }
         let title = try requiredText("title")
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let status = try TicketStatus(rawValue: requiredText("status")),
-              let priorityValue = try Int(exactly: requiredNumber("priority")),
-              let priority = TicketPriority(rawValue: priorityValue) else {
+            let status = try TicketStatus(rawValue: requiredText("status")),
+            let priorityValue = try Int(exactly: requiredNumber("priority")),
+            let priority = TicketPriority(rawValue: priorityValue)
+        else {
             throw Invalid(reason: "Invalid ticket title, status or priority.")
         }
         let waitingOn = try text("waitingOn")
@@ -210,22 +237,25 @@ struct TrackerSyncFields: Equatable {
         let completedAt = try date("completedAt")
         let canceledAt = try date("canceledAt")
         // The importer retains historic source timestamps; native status transitions clear old closing dates.
-        if externalId == nil && ((completedAt != nil && status != .done) || (canceledAt != nil && status != .canceled)) {
+        if externalId == nil && ((completedAt != nil && status != .done) || (canceledAt != nil && status != .canceled))
+        {
             throw Invalid(reason: "Closing timestamps do not match ticket status.")
         }
         let projectId = try requiredText("projectId")
         let parentId = try text("parentId")
         let milestoneId = try text("milestoneId")
         guard UUID(uuidString: projectId) != nil,
-              parentId == nil || parentId.flatMap(UUID.init(uuidString:)) != nil,
-              milestoneId == nil || milestoneId.flatMap(UUID.init(uuidString:)) != nil else {
+            parentId == nil || parentId.flatMap(UUID.init(uuidString:)) != nil,
+            milestoneId == nil || milestoneId.flatMap(UUID.init(uuidString:)) != nil
+        else {
             throw Invalid(reason: "Invalid ticket dependency identity.")
         }
-        return try Ticket(id: id, prefix: key.prefix, number: key.number, projectId: projectId, parentId: parentId,
-                          title: title, description: requiredText("description"), status: status, priority: priority,
-                          sortKey: requiredNumber("sortKey"), createdAt: Date(timeIntervalSince1970: requiredNumber("createdAt")),
-                          updatedAt: Date(timeIntervalSince1970: requiredNumber("updatedAt")), startedAt: date("startedAt"),
-                          completedAt: completedAt, canceledAt: canceledAt, archivedAt: date("archivedAt"), milestoneId: milestoneId,
-                          waitingOn: waitingOn.flatMap(WaitingOn.init(rawValue:)), externalId: externalId)
+        return try Ticket(
+            id: id, prefix: key.prefix, number: key.number, projectId: projectId, parentId: parentId,
+            title: title, description: requiredText("description"), status: status, priority: priority,
+            sortKey: requiredNumber("sortKey"), createdAt: Date(timeIntervalSince1970: requiredNumber("createdAt")),
+            updatedAt: Date(timeIntervalSince1970: requiredNumber("updatedAt")), startedAt: date("startedAt"),
+            completedAt: completedAt, canceledAt: canceledAt, archivedAt: date("archivedAt"), milestoneId: milestoneId,
+            waitingOn: waitingOn.flatMap(WaitingOn.init(rawValue:)), externalId: externalId)
     }
 }

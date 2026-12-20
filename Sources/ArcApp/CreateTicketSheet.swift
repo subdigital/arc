@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 struct CreateTicketSheet: View {
     @Environment(AppModel.self) private var app
@@ -54,9 +54,9 @@ struct CreateTicketSheet: View {
                 placeholder: "Add description… (Markdown)",
                 onPasteImages: stagePastedImages
             )
-                .frame(height: 110)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+            .frame(height: 110)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
 
             pills
                 .padding(.horizontal, 16)
@@ -94,7 +94,10 @@ struct CreateTicketSheet: View {
             app.ticketDraftStore.save(draft)
         }
         .task(id: parentID) {
-            guard let parentID else { parent = nil; return }
+            guard let parentID else {
+                parent = nil
+                return
+            }
             parent = try? await app.store.ticket(id: parentID)
             // A child defaults to its parent's project until another one is chosen.
             if !restoredSavedDraft, request.projectID == nil, let parent { projectID = parent.projectId }
@@ -109,13 +112,15 @@ struct CreateTicketSheet: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Circle().fill(Color(hexString: app.projects.first { $0.id == projectID }?.color ?? "#5E6AD2")).frame(width: 8, height: 8)
+                    Circle().fill(Color(hexString: app.projects.first { $0.id == projectID }?.color ?? "#5E6AD2"))
+                        .frame(width: 8, height: 8)
                     Text(projectName)
                 }
                 .modifier(Pill(isSet: true))
             }
             .pillMenu()
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.textTertiary)
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(
+                Theme.textTertiary)
             Text("New Ticket").font(.system(size: 13)).foregroundStyle(Theme.textPrimary)
             Spacer()
             Button {
@@ -137,8 +142,11 @@ struct CreateTicketSheet: View {
             Menu {
                 StatusMenuItems(current: status) { status = $0 }
             } label: {
-                HStack(spacing: 6) { StatusGlyph(status: status, size: 13); Text(status.displayName) }
-                    .modifier(Pill(isSet: true))
+                HStack(spacing: 6) {
+                    StatusGlyph(status: status, size: 13)
+                    Text(status.displayName)
+                }
+                .modifier(Pill(isSet: true))
             }
             .pillMenu()
 
@@ -258,7 +266,9 @@ struct CreateTicketSheet: View {
         }
     }
 
-    private func resolve(_ pendingImages: [PendingPastedImage], in description: String, ticketID: String) async -> String {
+    private func resolve(_ pendingImages: [PendingPastedImage], in description: String, ticketID: String) async
+        -> String
+    {
         var resolved = description
         for pending in pendingImages {
             guard resolved.contains(pending.source) else { continue }

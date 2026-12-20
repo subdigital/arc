@@ -2,6 +2,7 @@ import ArcCore
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcApp
 @testable import ArcSync
 
@@ -15,12 +16,15 @@ import Testing
         #expect(!invocation.prepareJoin)
         #expect(invocation.path == ArcDatabase.resolvePath(environment: [:]))
         for arguments in [[], prep, [flag, TrackerSyncDevelopmentUI.flag], [flag, TrackerSyncProductionSmoke.flag]] {
-            #expect(throws: ArcError.self) { try TrackerSyncProductionUI.Invocation(arguments: arguments, environment: [:]) }
+            #expect(throws: ArcError.self) {
+                try TrackerSyncProductionUI.Invocation(arguments: arguments, environment: [:])
+            }
         }
         #expect(throws: ArcError.self) {
             try TrackerSyncProductionUI.Invocation(arguments: [flag], environment: ["ARC_SYNC_PREVIEW_SESSION": ""])
         }
-        let prepared = try TrackerSyncProductionUI.Invocation(arguments: prep, environment: [ArcDatabase.pathEnvironmentKey: "/peer/arc.sqlite"])
+        let prepared = try TrackerSyncProductionUI.Invocation(
+            arguments: prep, environment: [ArcDatabase.pathEnvironmentKey: "/peer/arc.sqlite"])
         #expect(prepared.prepareJoin)
         #expect(prepared.path == "/peer/arc.sqlite")
         let id = UUID()
@@ -32,8 +36,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         let path = directory.appendingPathComponent("arc.sqlite").path
         let error = #expect(throws: ArcError.self) {
-            try TrackerSyncProductionUI.open(arguments: [TrackerSyncProductionUI.flag, "--prepare-join"],
-                                             environment: [ArcDatabase.pathEnvironmentKey: path])
+            try TrackerSyncProductionUI.open(
+                arguments: [TrackerSyncProductionUI.flag, "--prepare-join"],
+                environment: [ArcDatabase.pathEnvironmentKey: path])
         }
         #expect(error?.message.contains("Developer ID Application") == true)
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
@@ -43,7 +48,9 @@ import Testing
         let directory = try privateDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let path = directory.appendingPathComponent("arc.sqlite").path
-        let (store, session, warning) = try TrackerSyncProductionUI.openNormal(environment: [ArcDatabase.pathEnvironmentKey: path])
+        let (store, session, warning) = try TrackerSyncProductionUI.openNormal(environment: [
+            ArcDatabase.pathEnvironmentKey: path
+        ])
         #expect(store.path == path)
         #expect(session == nil)
         #expect(warning == nil)
@@ -61,7 +68,8 @@ import Testing
         let id: UUID
         if unboundPeer {
             let peer = try TrackerSyncProductionStore.createPeer(container: Self.container, in: root)
-            id = try #require(UUID(uuidString: URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent))
+            id = try #require(
+                UUID(uuidString: URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent))
         } else {
             id = UUID()
         }
@@ -71,7 +79,8 @@ import Testing
         let local = try ArcStore(path: path)
         let project = try await local.createProject(name: "Existing local project")
 
-        let launch = try TrackerSyncProductionUI.openNormal(environment: [:], defaultPath: path, defaults: defaults,
+        let launch = try TrackerSyncProductionUI.openNormal(
+            environment: [:], defaultPath: path, defaults: defaults,
             peerRoot: root, signedContainer: { Self.container })
         #expect(launch.store.path == path)
         #expect(launch.warning?.contains("Nothing was replaced") == true)
@@ -93,12 +102,15 @@ import Testing
         let directory = try privateDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = directory.appendingPathComponent("Existing", isDirectory: true)
-        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: target, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let unrelated = target.appendingPathComponent("arc.sqlite")
         try Data([7]).write(to: unrelated)
         let alias = directory.appendingPathComponent("Peers", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
-        #expect(throws: ArcError.self) { try TrackerSyncProductionStore.createPeer(container: Self.container, in: alias) }
+        #expect(throws: ArcError.self) {
+            try TrackerSyncProductionStore.createPeer(container: Self.container, in: alias)
+        }
         #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["arc.sqlite"])
         #expect(try Data(contentsOf: unrelated) == Data([7]))
     }
@@ -111,12 +123,16 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: path))
         let attachments = directory.appendingPathComponent("attachments", isDirectory: true)
         try FileManager.default.createDirectory(at: attachments, withIntermediateDirectories: false)
-        #expect(throws: ArcError.self) { try TrackerSyncProductionStore(path: path, container: Self.container, prepareJoin: true) }
+        #expect(throws: ArcError.self) {
+            try TrackerSyncProductionStore(path: path, container: Self.container, prepareJoin: true)
+        }
         #expect(!FileManager.default.fileExists(atPath: path))
         try FileManager.default.removeItem(at: attachments)
         let store = try TrackerSyncProductionStore(path: path, container: Self.container, prepareJoin: true)
         #expect(try await !store.store.isTrackerSyncEnrolled())
-        #expect(throws: ArcError.self) { try TrackerSyncProductionStore(path: path, container: Self.container, prepareJoin: true) }
+        #expect(throws: ArcError.self) {
+            try TrackerSyncProductionStore(path: path, container: Self.container, prepareJoin: true)
+        }
         let reopened = try TrackerSyncProductionStore(path: path, container: Self.container)
         guard case .preparedJoin = try await reopened.state() else {
             Issue.record("Reopening a prepared empty peer must preserve its role.")
@@ -125,14 +141,20 @@ import Testing
         let otherContainer = try TrackerSyncProductionStore(path: path, container: "wrong.container")
         await #expect(throws: ArcError.self) { try await otherContainer.state() }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("arc-rejected-\(UUID())")
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: scratch) }
         let scratchPath = scratch.appendingPathComponent("arc.sqlite").path
-        #expect(throws: ArcError.self) { try TrackerSyncProductionStore(path: scratchPath, container: Self.container, prepareJoin: true) }
+        #expect(throws: ArcError.self) {
+            try TrackerSyncProductionStore(path: scratchPath, container: Self.container, prepareJoin: true)
+        }
         #expect(!FileManager.default.fileExists(atPath: scratchPath))
     }
 
-    @Test(arguments: ["ticket_sync_preview_scope", "tracker_sync_development_ui", "tracker_sync_development_binding", "tracker_sync_production_smoke"])
+    @Test(arguments: [
+        "ticket_sync_preview_scope", "tracker_sync_development_ui", "tracker_sync_development_binding",
+        "tracker_sync_production_smoke",
+    ])
     func refusesVerificationAndPreviewBindingsEvenAtPersistentPaths(marker: String) async throws {
         let directory = try privateDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -147,8 +169,10 @@ import Testing
     }
 
     private func privateDirectory() throws -> URL {
-        let directory = URL.cachesDirectory.appendingPathComponent("arc-production-ui-test-\(UUID())", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let directory = URL.cachesDirectory.appendingPathComponent(
+            "arc-production-ui-test-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         return directory
     }
 }

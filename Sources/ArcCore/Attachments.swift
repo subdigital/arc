@@ -23,7 +23,9 @@ extension ArcStore {
 
     public func attachments(ticketId: String) async throws -> [Attachment] {
         try await read { db in
-            try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE ticket_id = ? ORDER BY created_at, rowid", arguments: [ticketId])
+            try Attachment.fetchAll(
+                db, sql: "SELECT * FROM attachment WHERE ticket_id = ? ORDER BY created_at, rowid",
+                arguments: [ticketId])
         }
     }
 
@@ -49,14 +51,19 @@ extension ArcStore {
 
     /// Copies `file` into the attachments folder and records it on the ticket.
     @discardableResult
-    public func addFile(ticketId: String, file: URL, title: String? = nil, sourceURL: String? = nil) async throws -> Attachment {
+    public func addFile(ticketId: String, file: URL, title: String? = nil, sourceURL: String? = nil) async throws
+        -> Attachment
+    {
         let ticket = try await self.ticket(id: ticketId)
         let data = try Data(contentsOf: file)
-        return try await addFile(ticketId: ticket.id, data: data, filename: file.lastPathComponent, title: title, sourceURL: sourceURL)
+        return try await addFile(
+            ticketId: ticket.id, data: data, filename: file.lastPathComponent, title: title, sourceURL: sourceURL)
     }
 
     @discardableResult
-    public func addFile(ticketId: String, data: Data, filename: String, title: String? = nil, sourceURL: String? = nil) async throws -> Attachment {
+    public func addFile(ticketId: String, data: Data, filename: String, title: String? = nil, sourceURL: String? = nil)
+        async throws -> Attachment
+    {
         let safeName = Self.safeFilename(filename)
         let id = UUID().uuidString
         let relative = "\(ticketId)/\(id)-\(safeName)"
@@ -79,7 +86,9 @@ extension ArcStore {
                 return attachment
             }
         } catch {
-            if let file = AttachmentFiles.regularFile(relative, in: directory) { try? FileManager.default.removeItem(at: file) }
+            if let file = AttachmentFiles.regularFile(relative, in: directory) {
+                try? FileManager.default.removeItem(at: file)
+            }
             throw error
         }
     }
@@ -101,11 +110,15 @@ extension ArcStore {
                 let paths = [attachment.ownedPath, attachment.cachedPath].compactMap { $0 }
                 for path in paths {
                     // An attachment removed after the snapshot still needs its bytes for the seed.
-                    guard try Bool.fetchOne(db, sql: """
-                        SELECT EXISTS (SELECT 1 FROM attachment WHERE path = ? OR id = ?)
-                            OR EXISTS (SELECT 1 FROM tracker_sync_seed_snapshot WHERE source_path = ?)
-                        """, arguments: [path, attachment.id, path]) == false,
-                          let file = AttachmentFiles.regularFile(path, in: directory) else { continue }
+                    guard
+                        try Bool.fetchOne(
+                            db,
+                            sql: """
+                                SELECT EXISTS (SELECT 1 FROM attachment WHERE path = ? OR id = ?)
+                                    OR EXISTS (SELECT 1 FROM tracker_sync_seed_snapshot WHERE source_path = ?)
+                                """, arguments: [path, attachment.id, path]) == false,
+                        let file = AttachmentFiles.regularFile(path, in: directory)
+                    else { continue }
                     try? FileManager.default.removeItem(at: file)
                 }
             }

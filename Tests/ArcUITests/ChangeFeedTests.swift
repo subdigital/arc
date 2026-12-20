@@ -1,6 +1,7 @@
 import ArcCore
 import Foundation
 import Testing
+
 @testable import ArcUI
 
 @MainActor
@@ -13,7 +14,7 @@ import Testing
         feed.start()
         defer { feed.stop() }
 
-        try await Task.sleep(for: .milliseconds(200)) // let the poller take its baseline
+        try await Task.sleep(for: .milliseconds(200))  // let the poller take its baseline
         let before = feed.generation
         let started = ContinuousClock.now
         _ = try await agent.createProject(name: "From the agent")
@@ -47,7 +48,9 @@ import Testing
 
     @Test func burstsAreCoalesced() async throws {
         let store = try ArcStore(path: temporaryDatabasePath())
-        let feed = ChangeFeed(store: store, pollInterval: .seconds(60), debounce: .milliseconds(150), listensForSystemSignals: false, isActive: { true })
+        let feed = ChangeFeed(
+            store: store, pollInterval: .seconds(60), debounce: .milliseconds(150), listensForSystemSignals: false,
+            isActive: { true })
         feed.start()
         defer { feed.stop() }
 
@@ -62,7 +65,8 @@ import Testing
         let path = temporaryDatabasePath()
         let app = try ArcStore(path: path)
         let agent = try ArcStore(path: path)
-        let feed = ChangeFeed(store: app, pollInterval: .milliseconds(100), listensForSystemSignals: false, isActive: { false })
+        let feed = ChangeFeed(
+            store: app, pollInterval: .milliseconds(100), listensForSystemSignals: false, isActive: { false })
         feed.start()
         defer { feed.stop() }
 

@@ -9,7 +9,8 @@ public enum ArcDatabase {
         if let override = environment[pathEnvironmentKey], !override.isEmpty {
             return (override as NSString).expandingTildeInPath
         }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let support =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return support.appendingPathComponent("Arc/arc.sqlite").path
     }
@@ -49,8 +50,10 @@ public enum ArcDatabase {
     }
 
     static func metaText(_ db: Database, key: String) throws -> String? {
-        guard let row = try Row.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key]) else { return nil }
-        guard case let .string(text) = try row.decode(DatabaseValue.self, forColumn: "value").storage else {
+        guard let row = try Row.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key]) else {
+            return nil
+        }
+        guard case .string(let text) = try row.decode(DatabaseValue.self, forColumn: "value").storage else {
             throw ArcError(.internal, "Invalid text metadata for \(key).")
         }
         return text
@@ -111,7 +114,8 @@ public enum ArcDatabase {
                 t.column("updated_at", .double).notNull()
                 t.column("completed_at", .double)
             }
-            try db.create(index: "ticket_project_status_sort", on: "ticket", columns: ["project_id", "status", "sort_key"])
+            try db.create(
+                index: "ticket_project_status_sort", on: "ticket", columns: ["project_id", "status", "sort_key"])
             try db.create(index: "ticket_epic", on: "ticket", columns: ["epic_id"])
             try db.create(index: "ticket_parent", on: "ticket", columns: ["parent_id"])
 
@@ -128,58 +132,63 @@ public enum ArcDatabase {
         // Tickets get a key prefix (imported tickets keep their source's key, new ones are ARC-n) and the
         // hierarchy becomes a single `parent_id` of any depth: epics turn into plain parent tickets.
         migrator.registerMigration("v2") { db in
-            try db.execute(sql: """
-                CREATE TABLE ticket_new (
-                    id TEXT NOT NULL PRIMARY KEY,
-                    prefix TEXT NOT NULL,
-                    number INTEGER NOT NULL,
-                    project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
-                    parent_id TEXT REFERENCES ticket(id) ON DELETE SET NULL,
-                    title TEXT NOT NULL,
-                    description TEXT NOT NULL DEFAULT '',
-                    status TEXT NOT NULL,
-                    priority INTEGER NOT NULL,
-                    sort_key DOUBLE NOT NULL,
-                    created_at DOUBLE NOT NULL,
-                    updated_at DOUBLE NOT NULL,
-                    completed_at DOUBLE,
-                    UNIQUE (prefix, number)
-                )
-                """)
-            try db.execute(sql: """
-                INSERT INTO ticket_new
-                    (id, prefix, number, project_id, parent_id, title, description, status, priority,
-                     sort_key, created_at, updated_at, completed_at)
-                SELECT id, 'ARC', number, project_id, COALESCE(parent_id, epic_id), title, description, status, priority,
-                       sort_key, created_at, updated_at, completed_at
-                FROM ticket
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TABLE ticket_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        prefix TEXT NOT NULL,
+                        number INTEGER NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+                        parent_id TEXT REFERENCES ticket(id) ON DELETE SET NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL,
+                        priority INTEGER NOT NULL,
+                        sort_key DOUBLE NOT NULL,
+                        created_at DOUBLE NOT NULL,
+                        updated_at DOUBLE NOT NULL,
+                        completed_at DOUBLE,
+                        UNIQUE (prefix, number)
+                    )
+                    """)
+            try db.execute(
+                sql: """
+                    INSERT INTO ticket_new
+                        (id, prefix, number, project_id, parent_id, title, description, status, priority,
+                         sort_key, created_at, updated_at, completed_at)
+                    SELECT id, 'ARC', number, project_id, COALESCE(parent_id, epic_id), title, description, status, priority,
+                           sort_key, created_at, updated_at, completed_at
+                    FROM ticket
+                    """)
             try db.execute(sql: "DROP TABLE ticket")
             try db.execute(sql: "ALTER TABLE ticket_new RENAME TO ticket")
-            try db.create(index: "ticket_project_status_sort", on: "ticket", columns: ["project_id", "status", "sort_key"])
+            try db.create(
+                index: "ticket_project_status_sort", on: "ticket", columns: ["project_id", "status", "sort_key"])
             try db.create(index: "ticket_parent", on: "ticket", columns: ["parent_id"])
         }
 
         // Timestamps like Linear's, labels, relations, milestones, attachments, comment threads, project icons,
         // and external ids so an import can be re-run without duplicating anything.
         migrator.registerMigration("v3") { db in
-            try db.execute(sql: """
-                ALTER TABLE ticket ADD COLUMN started_at DOUBLE;
-                ALTER TABLE ticket ADD COLUMN canceled_at DOUBLE;
-                ALTER TABLE ticket ADD COLUMN archived_at DOUBLE;
-                ALTER TABLE ticket ADD COLUMN milestone_id TEXT REFERENCES milestone(id) ON DELETE SET NULL;
-                ALTER TABLE ticket ADD COLUMN external_id TEXT;
-                ALTER TABLE project ADD COLUMN icon TEXT;
-                ALTER TABLE project ADD COLUMN external_id TEXT;
-                ALTER TABLE comment ADD COLUMN parent_id TEXT REFERENCES comment(id) ON DELETE CASCADE;
-                ALTER TABLE comment ADD COLUMN author_name TEXT;
-                ALTER TABLE comment ADD COLUMN updated_at DOUBLE;
-                ALTER TABLE comment ADD COLUMN external_id TEXT;
-                """)
+            try db.execute(
+                sql: """
+                    ALTER TABLE ticket ADD COLUMN started_at DOUBLE;
+                    ALTER TABLE ticket ADD COLUMN canceled_at DOUBLE;
+                    ALTER TABLE ticket ADD COLUMN archived_at DOUBLE;
+                    ALTER TABLE ticket ADD COLUMN milestone_id TEXT REFERENCES milestone(id) ON DELETE SET NULL;
+                    ALTER TABLE ticket ADD COLUMN external_id TEXT;
+                    ALTER TABLE project ADD COLUMN icon TEXT;
+                    ALTER TABLE project ADD COLUMN external_id TEXT;
+                    ALTER TABLE comment ADD COLUMN parent_id TEXT REFERENCES comment(id) ON DELETE CASCADE;
+                    ALTER TABLE comment ADD COLUMN author_name TEXT;
+                    ALTER TABLE comment ADD COLUMN updated_at DOUBLE;
+                    ALTER TABLE comment ADD COLUMN external_id TEXT;
+                    """)
             // Linear cancels carry their own date; older rows used completed_at for both closed states.
-            try db.execute(sql: """
-                UPDATE ticket SET canceled_at = completed_at, completed_at = NULL WHERE status = 'canceled'
-                """)
+            try db.execute(
+                sql: """
+                    UPDATE ticket SET canceled_at = completed_at, completed_at = NULL WHERE status = 'canceled'
+                    """)
 
             try db.create(table: "milestone") { t in
                 t.primaryKey("id", .text)
@@ -246,18 +255,27 @@ public enum ArcDatabase {
             }
             try db.create(index: "import_record_local", on: "import_record", columns: ["kind", "local_id"])
 
-            try db.execute(sql: "CREATE UNIQUE INDEX ticket_external ON ticket(external_id) WHERE external_id IS NOT NULL")
-            try db.execute(sql: "CREATE UNIQUE INDEX project_external ON project(external_id) WHERE external_id IS NOT NULL")
-            try db.execute(sql: "CREATE UNIQUE INDEX comment_external ON comment(external_id) WHERE external_id IS NOT NULL")
-            try db.execute(sql: "CREATE UNIQUE INDEX milestone_external ON milestone(external_id) WHERE external_id IS NOT NULL")
-            try db.execute(sql: "CREATE UNIQUE INDEX label_external ON label(external_id) WHERE external_id IS NOT NULL")
-            try db.execute(sql: "CREATE UNIQUE INDEX attachment_external ON attachment(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX ticket_external ON ticket(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX project_external ON project(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX comment_external ON comment(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX milestone_external ON milestone(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX label_external ON label(external_id) WHERE external_id IS NOT NULL")
+            try db.execute(
+                sql: "CREATE UNIQUE INDEX attachment_external ON attachment(external_id) WHERE external_id IS NOT NULL")
             try db.create(index: "ticket_milestone", on: "ticket", columns: ["milestone_id"])
         }
 
         // Who a ticket is waiting on (today only the user), so "needs my attention" is a field and not a convention.
         migrator.registerMigration("v4") { db in
-            try db.execute(sql: "ALTER TABLE ticket ADD COLUMN waiting_on TEXT CHECK (waiting_on IS NULL OR waiting_on IN ('user'))")
+            try db.execute(
+                sql:
+                    "ALTER TABLE ticket ADD COLUMN waiting_on TEXT CHECK (waiting_on IS NULL OR waiting_on IN ('user'))"
+            )
             try db.execute(sql: "CREATE INDEX ticket_waiting_on ON ticket(waiting_on) WHERE waiting_on IS NOT NULL")
         }
 
@@ -283,11 +301,12 @@ public enum ArcDatabase {
         }
 
         migrator.registerMigration("v7", foreignKeyChecks: .immediate) { db in
-            try db.execute(sql: """
-                DROP TABLE ticket_reference_claim;
-                ALTER TABLE ticket DROP COLUMN reference_code;
-                INSERT INTO meta (key, value) VALUES ('next_temp_ticket_number', '1');
-                """)
+            try db.execute(
+                sql: """
+                    DROP TABLE ticket_reference_claim;
+                    ALTER TABLE ticket DROP COLUMN reference_code;
+                    INSERT INTO meta (key, value) VALUES ('next_temp_ticket_number', '1');
+                    """)
             try db.create(table: "ticket_temp_alias", options: .withoutRowID) { t in
                 t.primaryKey("number", .integer).check(sql: "typeof(number) = 'integer' AND number > 0")
                 // No foreign key: a device must remember the alias even after the ticket is deleted.
@@ -297,18 +316,19 @@ public enum ArcDatabase {
             // next_ticket_number is high-water + 1, saturating at Int64.max. At that bound,
             // high-water distinguishes a still-available last number from exhaustion.
             let largestIncrementableNumber = Int64.max - 1
-            try db.execute(sql: """
-                INSERT INTO meta (key, value)
-                SELECT 'arc_ticket_number_high_water', CAST(MAX(
-                    COALESCE((SELECT MAX(1, CAST(value AS INTEGER)) - 1 FROM meta WHERE key = 'next_ticket_number'), 0),
-                    COALESCE((SELECT MAX(number) FROM ticket WHERE prefix = 'ARC' AND typeof(number) = 'integer'), 0)
-                ) AS TEXT);
-                UPDATE meta SET value = CAST(MIN(
-                    (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'arc_ticket_number_high_water'),
-                    \(largestIncrementableNumber)
-                ) + 1 AS TEXT)
-                WHERE key = 'next_ticket_number';
-                """)
+            try db.execute(
+                sql: """
+                    INSERT INTO meta (key, value)
+                    SELECT 'arc_ticket_number_high_water', CAST(MAX(
+                        COALESCE((SELECT MAX(1, CAST(value AS INTEGER)) - 1 FROM meta WHERE key = 'next_ticket_number'), 0),
+                        COALESCE((SELECT MAX(number) FROM ticket WHERE prefix = 'ARC' AND typeof(number) = 'integer'), 0)
+                    ) AS TEXT);
+                    UPDATE meta SET value = CAST(MIN(
+                        (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'arc_ticket_number_high_water'),
+                        \(largestIncrementableNumber)
+                    ) + 1 AS TEXT)
+                    WHERE key = 'next_ticket_number';
+                    """)
 
             // Imports write directly to SQLite, bypassing the allocator. Both counters must
             // remember those ARC numbers too, including after a raw update or delete.
@@ -344,11 +364,15 @@ public enum ArcDatabase {
         migrator.registerMigration("v14") { db in
             try TrackerSyncStorage.installFileCapture(db)
             for file in try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE kind = 'file'") {
-                try db.execute(sql: "UPDATE attachment SET filename = ? WHERE id = ?", arguments: [file.migratedFilename, file.id])
+                try db.execute(
+                    sql: "UPDATE attachment SET filename = ? WHERE id = ?", arguments: [file.migratedFilename, file.id])
             }
-            if let path = try String.fetchOne(db, sql: "SELECT file FROM pragma_database_list WHERE name = 'main'"), !path.isEmpty {
+            if let path = try String.fetchOne(db, sql: "SELECT file FROM pragma_database_list WHERE name = 'main'"),
+                !path.isEmpty
+            {
                 let directory = ArcStore.attachmentsDirectory(for: path)
-                for id in try String.fetchAll(db, sql: "SELECT DISTINCT ticket_id FROM attachment WHERE kind = 'file'") {
+                for id in try String.fetchAll(db, sql: "SELECT DISTINCT ticket_id FROM attachment WHERE kind = 'file'")
+                {
                     try AttachmentMarkdownMigration.rewriteLegacyPaths(db, ticketID: id, directory: directory)
                 }
             }
@@ -369,18 +393,19 @@ public enum ArcDatabase {
             UPDATE meta SET value = CAST(MIN(NEW.number, \(largestIncrementableNumber)) + 1 AS TEXT)
             WHERE key = 'next_ticket_number' AND CAST(value AS INTEGER) <= NEW.number;
             """
-        try db.execute(sql: """
-            CREATE TRIGGER ticket_arc_number_insert AFTER INSERT ON ticket
-            WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
-            BEGIN
-                \(advanceArcCounters)
-            END;
-            CREATE TRIGGER ticket_arc_number_update AFTER UPDATE OF prefix, number ON ticket
-            WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
-                AND (NEW.prefix <> OLD.prefix OR NEW.number <> OLD.number)
-            BEGIN
-                \(advanceArcCounters)
-            END;
-            """)
+        try db.execute(
+            sql: """
+                CREATE TRIGGER ticket_arc_number_insert AFTER INSERT ON ticket
+                WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
+                BEGIN
+                    \(advanceArcCounters)
+                END;
+                CREATE TRIGGER ticket_arc_number_update AFTER UPDATE OF prefix, number ON ticket
+                WHEN NEW.prefix = 'ARC' AND typeof(NEW.number) = 'integer'
+                    AND (NEW.prefix <> OLD.prefix OR NEW.number <> OLD.number)
+                BEGIN
+                    \(advanceArcCounters)
+                END;
+                """)
     }
 }

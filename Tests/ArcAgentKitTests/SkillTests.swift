@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcAgentKit
 
 @Suite struct SkillTests {
@@ -15,8 +16,9 @@ import Testing
 
     @Test func embeddedConstantMatchesFileByteForByte() throws {
         let fileData = try Data(contentsOf: Self.skillFile)
-        #expect(Data(ArcSkill.content.utf8) == fileData,
-                "SKILL.md changed: run scripts/embed-skill.sh to regenerate Sources/ArcAgentKit/SkillText.swift")
+        #expect(
+            Data(ArcSkill.content.utf8) == fileData,
+            "SKILL.md changed: run scripts/embed-skill.sh to regenerate Sources/ArcAgentKit/SkillText.swift")
     }
 
     @Test func skillHasFrontmatterAndWorkflow() {
@@ -68,7 +70,9 @@ import Testing
         let db = temporaryDatabasePath()
         let result = try runArc(["skill", "install", "--dir", directory.path], db: db)
         #expect(result.status == 0)
-        #expect(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == directory.appendingPathComponent("arc/SKILL.md").path)
+        #expect(
+            result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                == directory.appendingPathComponent("arc/SKILL.md").path)
 
         try "changed".write(to: directory.appendingPathComponent("arc/SKILL.md"), atomically: true, encoding: .utf8)
         let refused = try runArc(["skill", "install", "--dir", directory.path, "--json"], db: db)

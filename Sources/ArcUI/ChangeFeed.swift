@@ -1,12 +1,13 @@
-#if canImport(AppKit)
-import AppKit
-#else
-import UIKit
-#endif
 import ArcCore
 import Foundation
 import GRDB
 import Observation
+
+#if canImport(AppKit)
+    import AppKit
+#else
+    import UIKit
+#endif
 
 /// Tells the UI when the database changed, no matter who changed it (design.md §5):
 /// 1. commits made in this process (GRDB region observation),
@@ -59,26 +60,29 @@ package final class ChangeFeed {
         // Arc, the CLI) can post it. Tests that assert exact tick counts turn this off.
         if listensForSystemSignals {
             #if os(macOS)
-            tokens.append(DistributedNotificationCenter.default().addObserver(
-                forName: ArcChange.notificationName, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.signal() }
-            })
-            let didBecomeActive = NSApplication.didBecomeActiveNotification
+                tokens.append(
+                    DistributedNotificationCenter.default().addObserver(
+                        forName: ArcChange.notificationName, object: nil, queue: .main
+                    ) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.signal() }
+                    })
+                let didBecomeActive = NSApplication.didBecomeActiveNotification
             #else
-            // In-process writes through another store (such as the sync worker's) post this too.
-            tokens.append(NotificationCenter.default.addObserver(
-                forName: ArcChange.notificationName, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.signal() }
-            })
-            let didBecomeActive = UIApplication.didBecomeActiveNotification
+                // In-process writes through another store (such as the sync worker's) post this too.
+                tokens.append(
+                    NotificationCenter.default.addObserver(
+                        forName: ArcChange.notificationName, object: nil, queue: .main
+                    ) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.signal() }
+                    })
+                let didBecomeActive = UIApplication.didBecomeActiveNotification
             #endif
-            tokens.append(NotificationCenter.default.addObserver(
-                forName: didBecomeActive, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkNow() }
-            })
+            tokens.append(
+                NotificationCenter.default.addObserver(
+                    forName: didBecomeActive, object: nil, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.checkNow() }
+                })
         }
 
         var configuration = Configuration()
@@ -104,7 +108,7 @@ package final class ChangeFeed {
         observation = nil
         for token in tokens {
             #if os(macOS)
-            DistributedNotificationCenter.default().removeObserver(token)
+                DistributedNotificationCenter.default().removeObserver(token)
             #endif
             NotificationCenter.default.removeObserver(token)
         }
@@ -152,9 +156,9 @@ extension ChangeFeed {
     /// Whether the app is frontmost; the poll is skipped while it is not.
     package static func applicationIsActive() -> Bool {
         #if os(macOS)
-        NSApp?.isActive ?? true
+            NSApp?.isActive ?? true
         #else
-        UIApplication.shared.applicationState == .active
+            UIApplication.shared.applicationState == .active
         #endif
     }
 }

@@ -3,6 +3,7 @@ import CloudKit
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcApp
 @testable import ArcSync
 
@@ -14,13 +15,21 @@ import Testing
         let args = [TrackerSyncProductionSmoke.flag, id.uuidString]
         let invocation = try TrackerSyncProductionSmoke.Invocation(arguments: args, environment: [:])
         #expect(invocation.zoneName == "ArcTrackerProductionSmoke-\(id)")
-        for rejected in [[], [args[0]], [args[0], "not-a-uuid"], args + [TrackerSyncDevelopmentUI.flag],
-                         [TrackerSyncDevelopment.flag, id.uuidString]] {
-            #expect(throws: ArcError.self) { try TrackerSyncProductionSmoke.Invocation(arguments: rejected, environment: [:]) }
+        for rejected in [
+            [], [args[0]], [args[0], "not-a-uuid"], args + [TrackerSyncDevelopmentUI.flag],
+            [TrackerSyncDevelopment.flag, id.uuidString],
+        ] {
+            #expect(throws: ArcError.self) {
+                try TrackerSyncProductionSmoke.Invocation(arguments: rejected, environment: [:])
+            }
         }
-        for rejected in [[ArcDatabase.pathEnvironmentKey: ArcDatabase.resolvePath(environment: [:])],
-                         [ArcDatabase.pathEnvironmentKey: ""], ["ARC_SYNC_PREVIEW_SESSION": ""]] {
-            #expect(throws: ArcError.self) { try TrackerSyncProductionSmoke.Invocation(arguments: args, environment: rejected) }
+        for rejected in [
+            [ArcDatabase.pathEnvironmentKey: ArcDatabase.resolvePath(environment: [:])],
+            [ArcDatabase.pathEnvironmentKey: ""], ["ARC_SYNC_PREVIEW_SESSION": ""],
+        ] {
+            #expect(throws: ArcError.self) {
+                try TrackerSyncProductionSmoke.Invocation(arguments: args, environment: rejected)
+            }
         }
     }
 
@@ -28,9 +37,14 @@ import Testing
         let scratch = try Scratch()
         defer { scratch.remove() }
         let args = [TrackerSyncProductionSmoke.flag, scratch.id.uuidString]
-        let error = await #expect(throws: ArcError.self) { try await TrackerSyncProductionSmoke.run(arguments: args, environment: [:]) }
+        let error = await #expect(throws: ArcError.self) {
+            try await TrackerSyncProductionSmoke.run(arguments: args, environment: [:])
+        }
         #expect(error?.message.contains("Developer ID Application") == true)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.directory.path) == [TrackerSyncProductionSmokeStores.markerName])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: scratch.directory.path) == [
+                TrackerSyncProductionSmokeStores.markerName
+            ])
     }
 
     @Test func scratchRejectsMissingMarkerAndExistingDatabaseWithoutOpeningIt() async throws {
@@ -92,8 +106,12 @@ import Testing
         let store = stores.source.store
         let transport = FakeTransport(scope: scratch.scope())
         let worker = TrackerSyncWorker(store: store, transport: transport)
-        await #expect(throws: ArcError.self) { try await TrackerSyncEnrollment(store: store, transport: transport).beginSeed() }
-        await #expect(throws: ArcError.self) { try await TrackerSyncEnrollment(store: store, transport: transport).beginJoin() }
+        await #expect(throws: ArcError.self) {
+            try await TrackerSyncEnrollment(store: store, transport: transport).beginSeed()
+        }
+        await #expect(throws: ArcError.self) {
+            try await TrackerSyncEnrollment(store: store, transport: transport).beginJoin()
+        }
         await #expect(throws: ArcError.self) { try await worker.syncOnce() }
         await #expect(throws: ArcError.self) { try await worker.syncProductionSmokeOnce(for: stores.peer) }
         #expect(try await store.trackerSyncScope() == nil)
@@ -106,10 +124,14 @@ import Testing
         let stores = try scratch.open()
         let lease = TrackerSyncFence().lease()
         let alias = FakeTransport(scope: scratch.scope(account: CKCurrentUserDefaultName))
-        await #expect(throws: ArcError.self) { try await TrackerSyncProductionSmoke.runFixture(stores: stores, transport: alias, lease: lease) }
+        await #expect(throws: ArcError.self) {
+            try await TrackerSyncProductionSmoke.runFixture(stores: stores, transport: alias, lease: lease)
+        }
         #expect(try await stores.source.store.projects().isEmpty)
         let existing = FakeTransport(scope: scratch.scope(), zoneExists: true)
-        await #expect(throws: ArcError.self) { try await TrackerSyncProductionSmoke.runFixture(stores: stores, transport: existing, lease: lease) }
+        await #expect(throws: ArcError.self) {
+            try await TrackerSyncProductionSmoke.runFixture(stores: stores, transport: existing, lease: lease)
+        }
         #expect(await existing.seed() == nil)
         #expect(try await phase(of: stores.peer.store) == nil)
     }
@@ -133,7 +155,8 @@ import Testing
         let corruptStores = try corrupt.open()
         let corruptTransport = FakeTransport(scope: corrupt.scope(), corruptDownloads: true)
         await #expect(throws: ArcError.self) {
-            try await TrackerSyncProductionSmoke.runFixture(stores: corruptStores, transport: corruptTransport, lease: lease)
+            try await TrackerSyncProductionSmoke.runFixture(
+                stores: corruptStores, transport: corruptTransport, lease: lease)
         }
         #expect(await corruptTransport.downloads == 1)
         #expect(try await phase(of: corruptStores.peer.store) == "joined")
@@ -150,18 +173,23 @@ import Testing
         var marker: URL { directory.appendingPathComponent(TrackerSyncProductionSmokeStores.markerName) }
 
         init(marked: Bool = true) throws {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             if marked { try mark() }
         }
 
         func mark() throws {
-            try #require(FileManager.default.createFile(atPath: marker.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+            try #require(
+                FileManager.default.createFile(
+                    atPath: marker.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
         }
 
         func open() throws -> TrackerSyncProductionSmokeStores { try TrackerSyncProductionSmokeStores(trackerID: id) }
 
         func scope(account: String = "fixture-account") -> TrackerSyncScope {
-            .init(trackerID: id, container: "test.container", environment: TrackerSyncProductionSmokeStores.environment, account: account)
+            .init(
+                trackerID: id, container: "test.container", environment: TrackerSyncProductionSmokeStores.environment,
+                account: account)
         }
 
         func remove() { try? FileManager.default.removeItem(at: directory) }

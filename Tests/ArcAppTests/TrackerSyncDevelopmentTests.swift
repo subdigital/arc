@@ -3,6 +3,7 @@ import CloudKit
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcApp
 @testable import ArcSync
 @testable import ArcUI
@@ -13,34 +14,42 @@ import Testing
         defer { scratch.remove() }
         let arguments = [TrackerSyncDevelopment.flag, "create", scratch.id.uuidString]
         let pathKey = ArcDatabase.pathEnvironmentKey
-        for environment in [[:], [pathKey: ""], [pathKey: "tracker.sqlite"],
-                            [pathKey: ArcDatabase.resolvePath(environment: [:])],
-                            [pathKey: scratch.path, "ARC_SYNC_PREVIEW_SESSION": ""]] {
+        for environment in [
+            [:], [pathKey: ""], [pathKey: "tracker.sqlite"],
+            [pathKey: ArcDatabase.resolvePath(environment: [:])],
+            [pathKey: scratch.path, "ARC_SYNC_PREVIEW_SESSION": ""],
+        ] {
             #expect(throws: ArcError.self) {
                 try TrackerSyncDevelopment.Invocation(arguments: arguments, environment: environment)
             }
         }
         #expect(throws: ArcError.self) {
-            try TrackerSyncDevelopment.Invocation(arguments: [TrackerSyncDevelopment.flag, "sync", "not-a-uuid"],
-                                                  environment: [pathKey: scratch.path])
+            try TrackerSyncDevelopment.Invocation(
+                arguments: [TrackerSyncDevelopment.flag, "sync", "not-a-uuid"],
+                environment: [pathKey: scratch.path])
         }
-        let invocation = try TrackerSyncDevelopment.Invocation(arguments: arguments, environment: [pathKey: scratch.path])
+        let invocation = try TrackerSyncDevelopment.Invocation(
+            arguments: arguments, environment: [pathKey: scratch.path])
         #expect(invocation.zoneName == "ArcTrackerDevelopmentTest-\(scratch.id)")
         #expect(!FileManager.default.fileExists(atPath: scratch.path))
     }
 
-    @Test @MainActor func developmentUIRequiresExplicitScratchPathAndRejectsTestHostSigningBeforeCreatingStore() throws {
+    @Test @MainActor func developmentUIRequiresExplicitScratchPathAndRejectsTestHostSigningBeforeCreatingStore() throws
+    {
         let scratch = try Scratch()
         defer { scratch.remove() }
         let args = [TrackerSyncDevelopmentUI.flag, scratch.id.uuidString]
         let environment = [ArcDatabase.pathEnvironmentKey: scratch.path]
-        for rejected in [[:], [ArcDatabase.pathEnvironmentKey: ArcDatabase.resolvePath(environment: [:])],
-                         environment.merging(["ARC_SYNC_PREVIEW_SESSION": ""]) { _, new in new }] {
+        for rejected in [
+            [:], [ArcDatabase.pathEnvironmentKey: ArcDatabase.resolvePath(environment: [:])],
+            environment.merging(["ARC_SYNC_PREVIEW_SESSION": ""]) { _, new in new },
+        ] {
             #expect(throws: ArcError.self) {
                 try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: rejected)
             }
         }
-        #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).trackerID == scratch.id)
+        #expect(
+            try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).trackerID == scratch.id)
         #expect(throws: ArcError.self) { try TrackerSyncDevelopmentUI.open(arguments: args, environment: environment) }
         #expect(!FileManager.default.fileExists(atPath: scratch.path))
     }
@@ -50,14 +59,18 @@ import Testing
         defer { scratch.remove() }
         let args = [TrackerSyncDevelopmentUI.flag, scratch.id.uuidString]
         var environment = [ArcDatabase.pathEnvironmentKey: scratch.path]
-        #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering == false)
+        #expect(
+            try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering == false)
         environment["ARC_TRACKER_SYNC_TRACE_ORDERING"] = "0"
-        #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering == false)
+        #expect(
+            try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering == false)
         environment["ARC_TRACKER_SYNC_TRACE_ORDERING"] = "1"
         #if DEBUG
-        #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering)
+            #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering)
         #else
-        #expect(try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering == false)
+            #expect(
+                try TrackerSyncDevelopmentUI.Invocation(arguments: args, environment: environment).traceOrdering
+                    == false)
         #endif
         #expect(throws: ArcError.self) { try TrackerSyncDevelopmentUI.open(arguments: args, environment: environment) }
         #expect(!FileManager.default.fileExists(atPath: scratch.path))
@@ -69,7 +82,8 @@ import Testing
         let action = TrackerSyncFullDevelopment.Action.prepare
         let args = [TrackerSyncDevelopment.flag, action.rawValue, scratch.id.uuidString]
         await #expect(throws: ArcError.self) {
-            try await TrackerSyncFullDevelopment.run(action, arguments: args, environment: [ArcDatabase.pathEnvironmentKey: scratch.path])
+            try await TrackerSyncFullDevelopment.run(
+                action, arguments: args, environment: [ArcDatabase.pathEnvironmentKey: scratch.path])
         }
         #expect(!FileManager.default.fileExists(atPath: scratch.path))
     }
@@ -78,7 +92,11 @@ import Testing
         let scratch = try Scratch()
         let preview = try Scratch()
         let headless = try Scratch()
-        defer { [scratch, preview, headless].forEach { $0.remove() } }
+        defer {
+            for store in [scratch, preview, headless] {
+                store.remove()
+            }
+        }
         let scope = scratch.scope()
         let database = try scratch.database()
         let store = try database.openUIStore(container: scope.container)
@@ -99,8 +117,10 @@ import Testing
 
     @Test func cloudKitZoneIDsArePinnedToTheBoundOwnerWithoutDefaultUserFallback() throws {
         let id = UUID()
-        let scope = TrackerSyncScope(trackerID: id, container: "test.container", environment: "Development", account: "bound-account")
-        let replacement = TrackerSyncScope(trackerID: id, container: scope.container, environment: scope.environment, account: "other-account")
+        let scope = TrackerSyncScope(
+            trackerID: id, container: "test.container", environment: "Development", account: "bound-account")
+        let replacement = TrackerSyncScope(
+            trackerID: id, container: scope.container, environment: scope.environment, account: "other-account")
         let zoneName = TrackerSyncDevelopmentUI.zoneName(for: id)
         let original = CloudKitTrackerSyncTransport.boundZoneID(name: zoneName, scope: scope)
         #expect(original.zoneName == "ArcTrackerDevelopmentUI-\(id)")
@@ -114,14 +134,18 @@ import Testing
         #expect(CloudKitTrackerSyncTransport.matchesPrivateReadZone(zone, requested: zone))
         #expect(CloudKitTrackerSyncTransport.matchesPrivateReadZone(alias, requested: zone))
         #expect(!CloudKitTrackerSyncTransport.matchesPrivateReadZone(alias, requested: alias))
-        for wrongZone in [CKRecordZone.ID(zoneName: "other-zone", ownerName: CKCurrentUserDefaultName),
-                          CKRecordZone.ID(zoneName: zone.zoneName, ownerName: "other-account")] {
+        for wrongZone in [
+            CKRecordZone.ID(zoneName: "other-zone", ownerName: CKCurrentUserDefaultName),
+            CKRecordZone.ID(zoneName: zone.zoneName, ownerName: "other-account"),
+        ] {
             #expect(!CloudKitTrackerSyncTransport.matchesPrivateReadZone(wrongZone, requested: zone))
         }
     }
 
-    @Test(arguments: [("arc-number-counter", "ArcTrackerCounterV1"),
-                      ("ticket-fixture", "ArcTrackerTicketV1"), ("sha256-fixture", "ArcTrackerAssetV1")])
+    @Test(arguments: [
+        ("arc-number-counter", "ArcTrackerCounterV1"),
+        ("ticket-fixture", "ArcTrackerTicketV1"), ("sha256-fixture", "ArcTrackerAssetV1"),
+    ])
     func cloudKitPrivateReadRecordReceiptsRequireExactIdentityAndDoNotQualifyForWrites(name: String, type: String) {
         let zone = CKRecordZone.ID(zoneName: "ArcTrackerDevelopmentUI-fixture", ownerName: "bound-account")
         let aliasZone = CKRecordZone.ID(zoneName: zone.zoneName, ownerName: CKCurrentUserDefaultName)
@@ -138,9 +162,11 @@ import Testing
         #expect(!write.matches(aliasRecord, requested: requested, type: type))
         #expect(!read.matches(aliasRecord, requested: aliasID, type: type))
         #expect(!read.matches(aliasRecord, requested: requested, type: "OtherType"))
-        for wrongID in [CKRecord.ID(recordName: "other-record", zoneID: aliasZone),
-                        CKRecord.ID(recordName: name, zoneID: .init(zoneName: "other-zone", ownerName: CKCurrentUserDefaultName)),
-                        CKRecord.ID(recordName: name, zoneID: .init(zoneName: zone.zoneName, ownerName: "other-account"))] {
+        for wrongID in [
+            CKRecord.ID(recordName: "other-record", zoneID: aliasZone),
+            CKRecord.ID(recordName: name, zoneID: .init(zoneName: "other-zone", ownerName: CKCurrentUserDefaultName)),
+            CKRecord.ID(recordName: name, zoneID: .init(zoneName: zone.zoneName, ownerName: "other-account")),
+        ] {
             #expect(!read.matches(wrongID, requested: requested))
             #expect(!read.matches(CKRecord(recordType: type, recordID: wrongID), requested: requested, type: type))
         }
@@ -181,7 +207,8 @@ import Testing
 
         let zone = CounterTestTransport(scope: scope)
         let resumedDatabase = try scratch.database()
-        try await TrackerSyncDevelopment.syncOnce(database: resumedDatabase, containerIdentifier: scope.container) { boundScope in
+        try await TrackerSyncDevelopment.syncOnce(database: resumedDatabase, containerIdentifier: scope.container) {
+            boundScope in
             #expect(boundScope == scope)
             return zone
         }
@@ -191,7 +218,9 @@ import Testing
             #expect(await zone.record(for: .init(kind: .ticket, id: ticket.id)) == nil)
             #expect(try await reopened.ticket(id: ticket.id).identifier == "TEMP-1")
             await zone.publishSeedCounter()
-            try await TrackerSyncDevelopment.syncOnce(database: resumedDatabase, containerIdentifier: scope.container) { _ in zone }
+            try await TrackerSyncDevelopment.syncOnce(database: resumedDatabase, containerIdentifier: scope.container) {
+                _ in zone
+            }
         }
         let expectedNumber = role == .seed ? 1 : 2
         #expect(await zone.counter()?.highWater == expectedNumber)
@@ -216,11 +245,12 @@ import Testing
         let scope = scratch.scope()
         let store = try ArcStore(path: scratch.path)
         try await store.pool.write { db in
-            try db.execute(sql: """
-                INSERT INTO meta (key, value) VALUES
-                    ('sync_tracker_id', ?),
-                    ('tracker_sync_development_binding', json_object('container', ?, 'environment', ?, 'account', ?))
-                """, arguments: [scope.trackerID.uuidString, scope.container, scope.environment, scope.account])
+            try db.execute(
+                sql: """
+                    INSERT INTO meta (key, value) VALUES
+                        ('sync_tracker_id', ?),
+                        ('tracker_sync_development_binding', json_object('container', ?, 'environment', ?, 'account', ?))
+                    """, arguments: [scope.trackerID.uuidString, scope.container, scope.environment, scope.account])
         }
         #expect(throws: ArcError.self) { try scratch.database().boundConfiguration(container: scope.container) }
     }
@@ -271,9 +301,10 @@ import Testing
         let receiverSettings = ViewSettings(layout: .list, showSubtasks: false)
         ViewSettingsStore(defaults: sourceDefaults).save(sourceSettings, for: .project(project.id))
         ViewSettingsStore(defaults: receiverDefaults).save(receiverSettings, for: .project(project.id))
-        let sourceDraft = TicketDraft(title: "Unsubmitted source draft", details: "Keep source draft local",
-                                      pendingPastedImages: [.init(image: .init(data: Data([3, 1, 4]), filename: "draft.png"))],
-                                      projectID: project.id, parentID: ticket.id, status: .todo, priority: .none, createMore: true)
+        let sourceDraft = TicketDraft(
+            title: "Unsubmitted source draft", details: "Keep source draft local",
+            pendingPastedImages: [.init(image: .init(data: Data([3, 1, 4]), filename: "draft.png"))],
+            projectID: project.id, parentID: ticket.id, status: .todo, priority: .none, createMore: true)
         var receiverDraft = sourceDraft
         receiverDraft.title = "Unsubmitted receiver draft"
         receiverDraft.pendingPastedImages = []
@@ -291,9 +322,10 @@ import Testing
         #expect(ViewSettingsStore(defaults: receiverDefaults).settings(for: .project(project.id)) == receiverSettings)
         #expect(TicketDraftStore(defaults: sourceDefaults).load() == sourceDraft)
         #expect(TicketDraftStore(defaults: receiverDefaults).load() == receiverDraft)
-        #expect(await transport.changes(since: nil).records.allSatisfy {
-            $0.body.fields?.contains("Unsubmitted") == false && $0.body.fields?.contains("showCanceled") == false
-        })
+        #expect(
+            await transport.changes(since: nil).records.allSatisfy {
+                $0.body.fields?.contains("Unsubmitted") == false && $0.body.fields?.contains("showCanceled") == false
+            })
     }
 
     actor CounterTestTransport: TrackerSyncProductionSmoke.Transport {
@@ -339,21 +371,26 @@ import Testing
         }
 
         func changes(since token: Data?) -> TrackerSyncPage {
-            .init(records: seedComplete && token == nil ? Array(records.values) : [], token: Data(), moreComing: false,
-                  containsCounter: currentCounter != nil, completedSeedID: seedComplete ? currentSeedID : nil)
+            .init(
+                records: seedComplete && token == nil ? Array(records.values) : [], token: Data(), moreComing: false,
+                containsCounter: currentCounter != nil, completedSeedID: seedComplete ? currentSeedID : nil)
         }
 
         func record(for key: TrackerSyncStorage.Key) -> TrackerSyncRecord? { records[key] }
         func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) -> TrackerSyncSeedBatch {
-            .init(outcomes: Dictionary(uniqueKeysWithValues: keys.map { key in
-                (key, .success(records[key].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent))
-            }))
+            .init(
+                outcomes: Dictionary(
+                    uniqueKeysWithValues: keys.map { key in
+                        (key, .success(records[key].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent))
+                    }))
         }
 
         func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) -> TrackerSyncSeedBatch {
-            .init(outcomes: Dictionary(uniqueKeysWithValues: bodies.map { key, body in
-                (key, Result { .record(try save(body, for: key, expectedRevision: nil, advancing: nil)) })
-            }))
+            .init(
+                outcomes: Dictionary(
+                    uniqueKeysWithValues: bodies.map { key, body in
+                        (key, Result { .record(try save(body, for: key, expectedRevision: nil, advancing: nil)) })
+                    }))
         }
 
         func counter() -> TrackerSyncCounter? { currentCounter }
@@ -387,9 +424,13 @@ import Testing
             expectedRevision: String?,
             advancing counter: TrackerSyncCounterAdvance?
         ) throws -> TrackerSyncRecord {
-            guard records[key]?.revision == expectedRevision else { throw TrackerSyncTransportError.conditionalConflict }
+            guard records[key]?.revision == expectedRevision else {
+                throw TrackerSyncTransportError.conditionalConflict
+            }
             if let counter {
-                guard currentCounter?.revision == counter.expectedRevision else { throw TrackerSyncTransportError.conditionalConflict }
+                guard currentCounter?.revision == counter.expectedRevision else {
+                    throw TrackerSyncTransportError.conditionalConflict
+                }
                 currentCounter = .init(highWater: counter.highWater, revision: UUID().uuidString)
             }
             let record = TrackerSyncRecord(key: key, revision: UUID().uuidString, body: body)
@@ -405,7 +446,8 @@ import Testing
 
         init() throws {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("arc-tracker-development-\(id)")
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
 
         func database() throws -> TrackerSyncDevelopmentDatabase {

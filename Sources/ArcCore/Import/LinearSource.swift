@@ -89,13 +89,18 @@ struct LinearSource {
         }
         var warnings: [String] = []
         func json(_ url: URL) throws -> Any {
-            do { return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) }
-            catch { throw ArcError.invalidArgument("\(url.lastPathComponent) is not valid JSON: \(error.localizedDescription)") }
+            do { return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) } catch {
+                throw ArcError.invalidArgument(
+                    "\(url.lastPathComponent) is not valid JSON: \(error.localizedDescription)")
+            }
         }
 
         var teamName: String?
         let teamsURL = directory.appendingPathComponent("teams.json")
-        if fm.fileExists(atPath: teamsURL.path), let teams = try json(teamsURL) as? [[String: Any]] ?? ((try json(teamsURL) as? [String: Any])?["teams"] as? [[String: Any]]) {
+        if fm.fileExists(atPath: teamsURL.path),
+            let teams = try json(teamsURL) as? [[String: Any]]
+                ?? ((try json(teamsURL) as? [String: Any])?["teams"] as? [[String: Any]])
+        {
             teamName = teams.first?["name"] as? String
         }
 
@@ -117,13 +122,15 @@ struct LinearSource {
                         targetDate: (m["targetDate"] as? String).flatMap(parseDate), raw: m
                     )
                 }
-                projects.append(Project(
-                    id: id, name: name, summary: raw["summary"] as? String ?? "", description: raw["description"] as? String ?? "",
-                    color: raw["color"] as? String, icon: raw["icon"] as? String, statusType: status,
-                    createdAt: date(raw["createdAt"]), updatedAt: date(raw["updatedAt"]),
-                    completedAt: date(raw["completedAt"]), canceledAt: date(raw["canceledAt"]),
-                    milestones: milestones, raw: raw
-                ))
+                projects.append(
+                    Project(
+                        id: id, name: name, summary: raw["summary"] as? String ?? "",
+                        description: raw["description"] as? String ?? "",
+                        color: raw["color"] as? String, icon: raw["icon"] as? String, statusType: status,
+                        createdAt: date(raw["createdAt"]), updatedAt: date(raw["updatedAt"]),
+                        completedAt: date(raw["completedAt"]), canceledAt: date(raw["canceledAt"]),
+                        milestones: milestones, raw: raw
+                    ))
             }
         } else {
             warnings.append("projects.json is missing; issues will be filed under their project names only.")
@@ -131,14 +138,16 @@ struct LinearSource {
 
         var issues: [Issue] = []
         var seen = Set<String>()
-        let files = try fm.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("issues-") && $0.hasSuffix(".json") }.sorted()
+        let files = try fm.contentsOfDirectory(atPath: directory.path).filter {
+            $0.hasPrefix("issues-") && $0.hasSuffix(".json")
+        }.sorted()
         for file in files {
             guard let array = try json(directory.appendingPathComponent(file)) as? [[String: Any]] else {
                 throw ArcError.invalidArgument("\(file) must contain a JSON array of issues.")
             }
             for raw in array {
                 guard let identifier = raw["id"] as? String, let uuid = raw["uuid"] as? String ?? raw["id"] as? String,
-                      let title = raw["title"] as? String
+                    let title = raw["title"] as? String
                 else {
                     warnings.append("An issue without an id or title in \(file) was skipped.")
                     continue
@@ -172,18 +181,23 @@ struct LinearSource {
             guard let id = a["id"] as? String, let url = a["url"] as? String else { return nil }
             return Link(id: id, title: (a["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url, url: url)
         }
-        let milestone: String? = (raw["projectMilestone"] as? [String: Any])?["name"] as? String ?? raw["projectMilestone"] as? String
+        let milestone: String? =
+            (raw["projectMilestone"] as? [String: Any])?["name"] as? String ?? raw["projectMilestone"] as? String
         return Issue(
             uuid: uuid, identifier: identifier, title: title, description: raw["description"] as? String ?? "",
             statusName: raw["status"] as? String ?? "", statusType: raw["statusType"] as? String ?? "",
-            priority: ((raw["priority"] as? [String: Any])?["value"] as? NSNumber)?.intValue ?? (raw["priority"] as? NSNumber)?.intValue ?? 0,
+            priority: ((raw["priority"] as? [String: Any])?["value"] as? NSNumber)?.intValue
+                ?? (raw["priority"] as? NSNumber)?.intValue ?? 0,
             url: raw["url"] as? String, project: raw["project"] as? String, milestone: milestone,
             parentIdentifier: raw["parentId"] as? String,
-            labels: (raw["labels"] as? [Any] ?? []).compactMap { ($0 as? String) ?? ($0 as? [String: Any])?["name"] as? String },
+            labels: (raw["labels"] as? [Any] ?? []).compactMap {
+                ($0 as? String) ?? ($0 as? [String: Any])?["name"] as? String
+            },
             links: links, blocks: refs(relations["blocks"]), blockedBy: refs(relations["blockedBy"]),
             related: refs(relations["relatedTo"]), duplicateOf: refs(relations["duplicateOf"]),
             comments: comments, createdAt: date(raw["createdAt"]), updatedAt: date(raw["updatedAt"]),
-            startedAt: date(raw["startedAt"]), completedAt: date(raw["completedAt"]), canceledAt: date(raw["canceledAt"]),
+            startedAt: date(raw["startedAt"]), completedAt: date(raw["completedAt"]),
+            canceledAt: date(raw["canceledAt"]),
             archivedAt: date(raw["archivedAt"]), raw: raw
         )
     }
@@ -206,7 +220,8 @@ struct LinearSource {
 
     /// A stable fingerprint of whatever dictionary or array describes an entity.
     static func hash(_ object: Any) -> String {
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
+        let data =
+            (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -239,13 +254,19 @@ struct LinearSource {
     var embedNames: [String: String] {
         var names: [String: String] = [:]
         var texts: [String] = []
-        for issue in issues { texts.append(issue.description); texts += issue.comments.map(\.body) }
+        for issue in issues {
+            texts.append(issue.description)
+            texts += issue.comments.map(\.body)
+        }
         for text in texts where text.contains("<linear-embed") {
             let nsText = text as NSString
             for match in Self.embedPattern.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
-                guard let object = (try? JSONSerialization.jsonObject(with: Data(nsText.substring(with: match.range(at: 2)).utf8))) as? [String: Any],
-                      let url = (object["src"] as? String) ?? (object["href"] as? String),
-                      let name = object["name"] as? String ?? object["title"] as? String
+                guard
+                    let object =
+                        (try? JSONSerialization.jsonObject(with: Data(nsText.substring(with: match.range(at: 2)).utf8)))
+                        as? [String: Any],
+                    let url = (object["src"] as? String) ?? (object["href"] as? String),
+                    let name = object["name"] as? String ?? object["title"] as? String
                 else { continue }
                 names[url] = name
             }

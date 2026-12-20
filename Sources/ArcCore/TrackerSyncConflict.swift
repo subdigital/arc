@@ -3,7 +3,8 @@ import GRDB
 
 /// A durable recovery record, independent of the current project or ticket row.
 package struct TrackerSyncConflict: Encodable, Sendable {
-    private static let summaryColumns = "id, entity_kind, entity_id, entity_reference, remote_revision, field_group, reason"
+    private static let summaryColumns =
+        "id, entity_kind, entity_id, entity_reference, remote_revision, field_group, reason"
 
     private let localFields: [String: TrackerSyncFields.Value]?
 
@@ -23,7 +24,9 @@ package struct TrackerSyncConflict: Encodable, Sendable {
         remoteRevision = row["remote_revision"]
         fieldGroup = row["field_group"]
         reason = row["reason"]
-        localFields = try fields.map { try ArcJSON.makeDecoder().decode([String: TrackerSyncFields.Value].self, from: Data($0.utf8)) }
+        localFields = try fields.map {
+            try ArcJSON.makeDecoder().decode([String: TrackerSyncFields.Value].self, from: Data($0.utf8))
+        }
     }
 
     package static func list(path: String = ArcDatabase.resolvePath()) throws -> [Self] {
@@ -37,9 +40,12 @@ package struct TrackerSyncConflict: Encodable, Sendable {
     package static func detail(id: Int64, path: String = ArcDatabase.resolvePath()) throws -> Self {
         try read(path: path) { db in
             guard try db.tableExists("tracker_sync_conflict"),
-                  let row = try Row.fetchOne(db, sql: """
-                      SELECT \(summaryColumns), local_fields FROM tracker_sync_conflict WHERE id = ?
-                      """, arguments: [id]) else {
+                let row = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT \(summaryColumns), local_fields FROM tracker_sync_conflict WHERE id = ?
+                        """, arguments: [id])
+            else {
                 throw ArcError.notFound("Sync conflict \(id) not found.")
             }
             return try Self(row, fields: row["local_fields"] as String)

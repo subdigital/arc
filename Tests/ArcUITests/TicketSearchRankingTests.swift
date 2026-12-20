@@ -1,6 +1,7 @@
 import ArcCore
 import Foundation
 import Testing
+
 @testable import ArcUI
 
 @Suite struct TicketSearchRankingTests {
@@ -30,11 +31,12 @@ import Testing
     @Test func titleMatchesOutrankDescriptionMatches() async throws {
         let store = try ArcStore(path: temporaryDatabasePath())
         let project = try await store.createProject(name: "Search")
-        let inDescription = try await store.createTicket(NewTicket(
-            title: "Crash on launch",
-            description: "Happens after the keyboard shortcut overlay opens.",
-            projectId: project.id
-        ))
+        let inDescription = try await store.createTicket(
+            NewTicket(
+                title: "Crash on launch",
+                description: "Happens after the keyboard shortcut overlay opens.",
+                projectId: project.id
+            ))
         let inTitle = try await store.createTicket(NewTicket(title: "Overlay for search", projectId: project.id))
 
         let results = try await search("overlay", in: store)

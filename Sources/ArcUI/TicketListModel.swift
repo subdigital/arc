@@ -95,7 +95,8 @@ package final class TicketListModel {
         if !settings.showSubtasks {
             if case .children = scope {} else { query.topLevelOnly = true }
         }
-        if case .children = scope {} else {
+        if case .children = scope {
+        } else {
             query.parentId = settings.parentFilter
         }
         query.priorities = Set(settings.priorityFilter.compactMap(TicketPriority.init(rawValue:)))
@@ -212,8 +213,8 @@ package final class TicketListModel {
     package func boardNeighbor(of id: String?, columnOffset: Int) -> String? {
         let columns = boardColumns
         guard let id,
-              let columnIndex = columns.firstIndex(where: { $0.cards.contains { $0.id == id } }),
-              let row = columns[columnIndex].cards.firstIndex(where: { $0.id == id })
+            let columnIndex = columns.firstIndex(where: { $0.cards.contains { $0.id == id } }),
+            let row = columns[columnIndex].cards.firstIndex(where: { $0.id == id })
         else { return neighbor(of: id, offset: 1) }
         var target = columnIndex + columnOffset
         while columns.indices.contains(target) {

@@ -23,7 +23,9 @@ package struct TrackerSyncWorker: Sendable {
         productionStore = nil
     }
 
-    package init(productionStore: TrackerSyncProductionStore, transport: any TrackerSyncTransport, lease: TrackerSyncFence.Lease) {
+    package init(
+        productionStore: TrackerSyncProductionStore, transport: any TrackerSyncTransport, lease: TrackerSyncFence.Lease
+    ) {
         store = productionStore.store
         self.productionStore = productionStore
         self.transport = transport
@@ -69,13 +71,15 @@ package struct TrackerSyncWorker: Sendable {
                 await onStatus(.retrying)
                 let serverDelay = retryAfter.flatMap { $0.isFinite ? $0 : nil } ?? 0
                 delay = .seconds(max(backoff, serverDelay))
-                Self.logger.info("Sync pass will retry in \(max(backoff, serverDelay), privacy: .public) s: iCloud asked to retry")
+                Self.logger.info(
+                    "Sync pass will retry in \(max(backoff, serverDelay), privacy: .public) s: iCloud asked to retry")
                 backoff = min(backoff * 2, 60)
             } catch let error as ArcError where error.code == .databaseBusy {
                 // Another process (the arc CLI, an agent) held the database past the busy timeout.
                 await onStatus(.retrying)
                 delay = .seconds(backoff)
-                Self.logger.info("Sync pass will retry in \(backoff, privacy: .public) s: \(error.message, privacy: .public)")
+                Self.logger.info(
+                    "Sync pass will retry in \(backoff, privacy: .public) s: \(error.message, privacy: .public)")
                 backoff = min(backoff * 2, 60)
             } catch {
                 if !(error is CancellationError) {
@@ -104,9 +108,11 @@ package struct TrackerSyncWorker: Sendable {
         }
     }
 
-    private func requireAllowedScope(productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?) async throws {
+    private func requireAllowedScope(productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore?) async throws
+    {
         let scope = transport.scope
-        let allowed = productionSmokeStore.map { productionStore == nil && $0.permits(scope, for: store) }
+        let allowed =
+            productionSmokeStore.map { productionStore == nil && $0.permits(scope, for: store) }
             ?? productionStore.map { $0.permits(scope, for: store) }
             ?? (scope.environment != TrackerSyncProductionStore.environment)
         guard allowed else {
@@ -118,10 +124,13 @@ package struct TrackerSyncWorker: Sendable {
     }
 
     private func acquireDatabaseLock() throws -> Int32 {
-        let path = URL(fileURLWithPath: store.path).resolvingSymlinksInPath().standardizedFileURL.path + ".tracker-sync.lock"
+        let path =
+            URL(fileURLWithPath: store.path).resolvingSymlinksInPath().standardizedFileURL.path + ".tracker-sync.lock"
         // Use a sidecar rather than opening the SQLite file, which has its own process-scoped locks.
         let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw ArcError(.internal, "Could not open tracker sync worker lock (errno \(errno)).") }
+        guard descriptor >= 0 else {
+            throw ArcError(.internal, "Could not open tracker sync worker lock (errno \(errno)).")
+        }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let code = errno
             close(descriptor)
@@ -132,7 +141,8 @@ package struct TrackerSyncWorker: Sendable {
     }
 
     private func exchange(
-        productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore? = nil, onWork: @Sendable (Work) async -> Void = { _ in }
+        productionSmokeStore: TrackerSyncProductionSmokeStores.ScratchStore? = nil,
+        onWork: @Sendable (Work) async -> Void = { _ in }
     ) async throws -> String? {
         try await checkAccount()
         let scope = transport.scope
@@ -146,9 +156,11 @@ package struct TrackerSyncWorker: Sendable {
                 throw ArcError.invalidArgument("This transport cannot resume tracker enrollment.")
             }
             if enrollment.phase == .seeding {
-                try await TrackerSyncEnrollment(store: store, transport: enrollmentTransport, lease: lease,
-                                                productionSmokeStore: productionSmokeStore,
-                                                productionStore: productionStore).resumeSeed(enrollment, onWork: onWork)
+                try await TrackerSyncEnrollment(
+                    store: store, transport: enrollmentTransport, lease: lease,
+                    productionSmokeStore: productionSmokeStore,
+                    productionStore: productionStore
+                ).resumeSeed(enrollment, onWork: onWork)
                 return nil
             }
             await onWork(.downloading)
@@ -166,9 +178,12 @@ package struct TrackerSyncWorker: Sendable {
             try await applyInbox()
         }
         let keys = try await store.read { db in
-            try Row.fetchAll(db, sql: """
-                SELECT entity_kind, entity_id FROM tracker_sync_outbox ORDER BY generation
-                """).map { TrackerSyncStorage.Key(kind: $0["entity_kind"], id: $0["entity_id"]) }
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT entity_kind, entity_id FROM tracker_sync_outbox ORDER BY generation
+                    """
+            ).map { TrackerSyncStorage.Key(kind: $0["entity_kind"], id: $0["entity_id"]) }
         }
         for key in keys {
             try lease.check()
@@ -208,7 +223,9 @@ package struct TrackerSyncWorker: Sendable {
             }
             switch confirmation {
             case .confirmed:
-                try await lease.traceOperation("record-upload") { try await upload(.init(kind: .attachment, id: file.id)) }
+                try await lease.traceOperation("record-upload") {
+                    try await upload(.init(kind: .attachment, id: file.id))
+                }
             case .missingSource:
                 missingTitle = missingTitle ?? file.title
             case .superseded:
@@ -231,10 +248,13 @@ package struct TrackerSyncWorker: Sendable {
             try await checkAccount()
             if let current {
                 guard current.key == key else { throw ArcError(.internal, "Mismatched tracker sync record identity.") }
-                let verifyReadd = edgeReadds.contains(key) && current.body.replacesTombstone != nil && current.body.fields != nil
+                let verifyReadd =
+                    edgeReadds.contains(key) && current.body.replacesTombstone != nil && current.body.fields != nil
                 try await write { db in
                     try TrackerSyncExchangeStorage.refreshLookup(db, current)
-                    if verifyReadd { try TrackerSyncExchangeStorage.discardSupersededEdgeTombstones(db, current: current) }
+                    if verifyReadd {
+                        try TrackerSyncExchangeStorage.discardSupersededEdgeTombstones(db, current: current)
+                    }
                 }
                 if verifyReadd { verifiedReadds[key] = current.revision }
             } else if try await store.read({ try Storage.baseline($0, for: key) != nil }) {
@@ -243,7 +263,9 @@ package struct TrackerSyncWorker: Sendable {
         }
         let confirmations = verifiedReadds
         try await checkAccount()
-        try await write(committing: "inbox-apply") { try TrackerSyncMaterialization.apply($0, confirmedEdgeReadds: confirmations) }
+        try await write(committing: "inbox-apply") {
+            try TrackerSyncMaterialization.apply($0, confirmedEdgeReadds: confirmations)
+        }
     }
 
     private func receivePages(since cursor: Data?) async throws {
@@ -279,9 +301,11 @@ package struct TrackerSyncWorker: Sendable {
     }
 
     private func upload(_ key: TrackerSyncStorage.Key) async throws {
-        guard try await store.read({ db in
-            try !TrackerSyncExchangeStorage.hasInbox(db, for: key) && Storage.pendingChange(db, for: key) != nil
-        }) else { return }
+        guard
+            try await store.read({ db in
+                try !TrackerSyncExchangeStorage.hasInbox(db, for: key) && Storage.pendingChange(db, for: key) != nil
+            })
+        else { return }
 
         // A race may change the ticket, the counter, or both; reread the UUID before every retry.
         for _ in 0..<4 {
@@ -312,22 +336,28 @@ package struct TrackerSyncWorker: Sendable {
                 advance = counterAdvance
                 assignedNumber = counterAdvance.highWater
                 if let originalFields = fields {
-                    fields = try await store.read { try TrackerSyncExchangeStorage.numberingFields($0, originalFields, with: counterAdvance.highWater) }
+                    fields = try await store.read {
+                        try TrackerSyncExchangeStorage.numberingFields(
+                            $0, originalFields, with: counterAdvance.highWater)
+                    }
                 }
             }
             try await checkAccount()
             let operationID = try await write { db in
                 try TrackerSyncExchangeStorage.prepareUpload(
-                    db, key: key, generation: snapshot.generation, expectedRevision: current?.revision, assigningNumber: snapshot.needsNumber
+                    db, key: key, generation: snapshot.generation, expectedRevision: current?.revision,
+                    assigningNumber: snapshot.needsNumber
                 )
             }
             guard let operationID else { continue }
-            let body = TrackerSyncRecordBody(operationID: operationID, fields: fields, assignedArcNumber: assignedNumber,
-                                             replacesTombstone: snapshot.replacesTombstone)
+            let body = TrackerSyncRecordBody(
+                operationID: operationID, fields: fields, assignedArcNumber: assignedNumber,
+                replacesTombstone: snapshot.replacesTombstone)
             try lease.check()
             let saved: TrackerSyncRecord
             do {
-                saved = try await transport.save(body, for: key, expectedRevision: current?.revision, advancing: advance)
+                saved = try await transport.save(
+                    body, for: key, expectedRevision: current?.revision, advancing: advance)
             } catch TrackerSyncTransportError.conditionalConflict {
                 continue
             }
@@ -336,7 +366,10 @@ package struct TrackerSyncWorker: Sendable {
                 throw ArcError(.internal, "Unexpected acknowledgement for tracker sync record \(key.id).")
             }
             do {
-                guard try await write(committing: "record-ack-transaction", { try TrackerSyncExchangeStorage.acknowledge($0, saved) }) else {
+                guard
+                    try await write(
+                        committing: "record-ack-transaction", { try TrackerSyncExchangeStorage.acknowledge($0, saved) })
+                else {
                     guard key.kind.isEdge, saved.body.fields == nil else {
                         throw ArcError(.internal, "Unexpected acknowledgement for tracker sync record \(key.id).")
                     }
@@ -359,12 +392,15 @@ package struct TrackerSyncWorker: Sendable {
     ) throws -> UploadSnapshot? {
         let baseline = try TrackerSyncStorage.baseline(db, for: key)
         guard current?.revision == baseline?.revision,
-              try !TrackerSyncMaterialization.isCascadeDeleted(db, key),
-              try !TrackerSyncExchangeStorage.hasInbox(db, for: key),
-              let row = try Row.fetchOne(db, sql: """
-                SELECT generation, fields, replaces_tombstone, json_type(fields, '$.reference') AS reference_type
-                FROM tracker_sync_outbox WHERE entity_kind = ? AND entity_id = ?
-                """, arguments: [key.kind, key.id]) else { return nil }
+            try !TrackerSyncMaterialization.isCascadeDeleted(db, key),
+            try !TrackerSyncExchangeStorage.hasInbox(db, for: key),
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT generation, fields, replaces_tombstone, json_type(fields, '$.reference') AS reference_type
+                    FROM tracker_sync_outbox WHERE entity_kind = ? AND entity_id = ?
+                    """, arguments: [key.kind, key.id])
+        else { return nil }
         var fields: String? = row["fields"]
         var replacesTombstone: String?
         if fields != nil, let current {
@@ -376,11 +412,15 @@ package struct TrackerSyncWorker: Sendable {
             }
         }
         let unnumbered = key.kind == .ticket && row["reference_type"] as String? == "null"
-        let localNumber: Int? = key.kind == .ticket ? try Int.fetchOne(db, sql: """
-            SELECT json_extract(?1, '$.reference.number')
-            WHERE json_extract(?1, '$.reference.prefix') = 'ARC' AND json_type(?1, '$.reference.number') = 'integer'
-              AND json_extract(?1, '$.reference.number') > 0
-            """, arguments: [fields]) : nil
+        let localNumber: Int? =
+            key.kind == .ticket
+            ? try Int.fetchOne(
+                db,
+                sql: """
+                    SELECT json_extract(?1, '$.reference.number')
+                    WHERE json_extract(?1, '$.reference.prefix') = 'ARC' AND json_type(?1, '$.reference.number') = 'integer'
+                      AND json_extract(?1, '$.reference.number') > 0
+                    """, arguments: [fields]) : nil
         let remoteNumber = current?.body.assignedArcNumber
         if unnumbered, current != nil, let ticketFields = fields {
             guard let remoteNumber else { return nil }
@@ -388,8 +428,9 @@ package struct TrackerSyncWorker: Sendable {
         } else if let remoteNumber, fields != nil, remoteNumber != localNumber {
             return nil
         }
-        return UploadSnapshot(generation: row["generation"], fields: fields, assignedNumber: remoteNumber ?? localNumber,
-                              needsNumber: unnumbered && current == nil, replacesTombstone: replacesTombstone)
+        return UploadSnapshot(
+            generation: row["generation"], fields: fields, assignedNumber: remoteNumber ?? localNumber,
+            needsNumber: unnumbered && current == nil, replacesTombstone: replacesTombstone)
     }
 
     private func nextNumber() async throws -> TrackerSyncCounterAdvance? {
@@ -401,10 +442,13 @@ package struct TrackerSyncWorker: Sendable {
             highWater = counter.highWater
         } else {
             guard allowInitialCounterCreation,
-                  try await store.read({ try !TrackerSyncExchangeStorage.counterWasSeen($0) }) else { return nil }
+                try await store.read({ try !TrackerSyncExchangeStorage.counterWasSeen($0) })
+            else { return nil }
             highWater = try await store.read { try ArcDatabase.arcTicketNumberHighWater($0) }
         }
-        guard highWater >= 0, highWater < Int.max else { throw ArcError.conflict("No permanent ARC ticket numbers remain.") }
+        guard highWater >= 0, highWater < Int.max else {
+            throw ArcError.conflict("No permanent ARC ticket numbers remain.")
+        }
         return TrackerSyncCounterAdvance(highWater: highWater + 1, expectedRevision: counter?.revision)
     }
 
@@ -412,7 +456,9 @@ package struct TrackerSyncWorker: Sendable {
         try await lease.checkAccount(using: transport)
     }
 
-    private func write<T: Sendable>(committing name: StaticString? = nil, _ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
+    private func write<T: Sendable>(
+        committing name: StaticString? = nil, _ body: @escaping @Sendable (Database) throws -> T
+    ) async throws -> T {
         let scope = transport.scope
         return try await lease.write(to: store, committing: name) { db in
             guard try TrackerSyncExchangeStorage.boundScope(db) == scope else {

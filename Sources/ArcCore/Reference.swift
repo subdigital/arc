@@ -24,7 +24,9 @@ public enum Reference {
         if parts.count == 2 {
             prefix = parts[0].uppercased()
             digits = parts[1]
-            guard let first = prefix.first, first.isLetter, prefix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            guard let first = prefix.first, first.isLetter,
+                prefix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+            else {
                 throw invalidReference(reference)
             }
         } else {
@@ -53,7 +55,8 @@ public enum Reference {
             .split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         if parts.count == 2 {
             guard let namespace = TempNamespace(rawValue: parts[0].lowercased()),
-                  let key = try? ticketKey(String(parts[1])), key.prefix == TicketTempAlias.prefix else {
+                let key = try? ticketKey(String(parts[1])), key.prefix == TicketTempAlias.prefix
+            else {
                 throw invalidReference(reference)
             }
             return TicketLookup(key: key, namespace: namespace)
@@ -62,7 +65,9 @@ public enum Reference {
     }
 
     private static func invalidReference(_ reference: String) -> ArcError {
-        ArcError.invalidArgument("'\(reference)' is not a ticket reference. Use an identifier like ARC-12, FIC-7, or TEMP-1 (local:TEMP-1 or linear:TEMP-1 to disambiguate), or a bare number for ARC tickets.")
+        ArcError.invalidArgument(
+            "'\(reference)' is not a ticket reference. Use an identifier like ARC-12, FIC-7, or TEMP-1 (local:TEMP-1 or linear:TEMP-1 to disambiguate), or a bare number for ARC tickets."
+        )
     }
 
     /// `In Progress`, `in-progress`, `in_progress` → `.inProgress`.
@@ -105,6 +110,6 @@ public enum Reference {
     }
 }
 
-private extension Character {
-    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
+extension Character {
+    fileprivate var isASCIIDigit: Bool { ("0"..."9").contains(self) }
 }

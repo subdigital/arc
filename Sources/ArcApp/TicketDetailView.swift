@@ -1,7 +1,7 @@
 import ArcCore
 import ArcMarkdown
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 struct TicketDetailView: View {
     @Environment(AppModel.self) private var app
@@ -57,9 +57,9 @@ struct TicketDetailView: View {
                 return .handled
             }
             if press.characters.lowercased() == "v",
-               press.modifiers == .command,
-               !isEditingDescription,
-               !isEditingText
+                press.modifiers == .command,
+                !isEditingDescription,
+                !isEditingText
             {
                 let images = PastedImages.read()
                 guard !images.isEmpty else { return .ignored }
@@ -79,7 +79,7 @@ struct TicketDetailView: View {
             if !titleFocused { titleDraft = loaded.ticket.title }
             if !isEditingDescription { descriptionDraft = loaded.ticket.description }
         } catch let error as ArcError where error.code == .notFound {
-            app.goBack() // deleted elsewhere
+            app.goBack()  // deleted elsewhere
         } catch {
             app.present(error)
         }
@@ -186,7 +186,11 @@ struct TicketDetailView: View {
                 resolveImage: app.markdownAttachmentResolver,
                 imageRevision: detail.attachments.hashValue,
                 onSourceChange: { updated in
-                    Task { await app.perform { try await app.store.updateTicket(id: ticketID, TicketPatch(description: updated)) } }
+                    Task {
+                        await app.perform {
+                            try await app.store.updateTicket(id: ticketID, TicketPatch(description: updated))
+                        }
+                    }
                 }
             )
             .contentShape(Rectangle())
@@ -278,7 +282,8 @@ struct TicketDetailView: View {
                     SubtaskRow(subtask: child)
                 }
                 HStack(spacing: 8) {
-                    Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).frame(width: 14)
+                    Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).frame(
+                        width: 14)
                     TextField("Add sub-ticket…", text: $newSubtask)
                         .textFieldStyle(.plain)
                         .font(Theme.rowFont)
@@ -298,7 +303,8 @@ struct TicketDetailView: View {
         newSubtask = ""
         Task {
             await app.perform {
-                try await app.store.createTicket(NewTicket(title: title, projectId: detail.ticket.projectId, parentId: detail.ticket.id))
+                try await app.store.createTicket(
+                    NewTicket(title: title, projectId: detail.ticket.projectId, parentId: detail.ticket.id))
             }
         }
     }
@@ -311,11 +317,17 @@ struct TicketDetailView: View {
             Text("Comments").font(Theme.headerFont).foregroundStyle(Theme.textPrimary)
             ForEach(threads(detail.comments), id: \.root.id) { thread in
                 VStack(alignment: .leading, spacing: 8) {
-                    CommentView(comment: thread.root, imageRevision: imageRevision) { replyingTo = thread.root.id; replyDraft = "" }
+                    CommentView(comment: thread.root, imageRevision: imageRevision) {
+                        replyingTo = thread.root.id
+                        replyDraft = ""
+                    }
                     if !thread.replies.isEmpty || replyingTo == thread.root.id {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(thread.replies) { reply in
-                                CommentView(comment: reply, imageRevision: imageRevision) { replyingTo = thread.root.id; replyDraft = "" }
+                                CommentView(comment: reply, imageRevision: imageRevision) {
+                                    replyingTo = thread.root.id
+                                    replyDraft = ""
+                                }
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 if replyingTo == thread.root.id {
@@ -324,7 +336,9 @@ struct TicketDetailView: View {
                             }
                         }
                         .padding(.leading, 22)
-                        .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2).padding(.leading, 6) }
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(Theme.border).frame(width: 2).padding(.leading, 6)
+                        }
                     }
                 }
             }
@@ -333,7 +347,10 @@ struct TicketDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(10)
                     .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(commentFocused ? Theme.accent : Theme.border, lineWidth: 1))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(
+                            commentFocused ? Theme.accent : Theme.border, lineWidth: 1)
+                    )
                     .focused($commentFocused)
                     .accessibilityLabel("New comment (Markdown)")
                 Button("Comment") { postComment() }
@@ -351,7 +368,10 @@ struct TicketDetailView: View {
         func rootID(of comment: Comment) -> String {
             var current = comment
             var hops = 0
-            while let parent = current.parentId, let next = byID[parent], hops < 50 { current = next; hops += 1 }
+            while let parent = current.parentId, let next = byID[parent], hops < 50 {
+                current = next
+                hops += 1
+            }
             return current.id
         }
         var replies: [String: [Comment]] = [:]
@@ -385,7 +405,11 @@ struct TicketDetailView: View {
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         replyDraft = ""
         replyingTo = nil
-        Task { await app.perform { try await app.store.addComment(ticketId: ticketID, body: body, author: .user, parentId: root.id) } }
+        Task {
+            await app.perform {
+                try await app.store.addComment(ticketId: ticketID, body: body, author: .user, parentId: root.id)
+            }
+        }
     }
 
     private func postComment() {
@@ -393,7 +417,9 @@ struct TicketDetailView: View {
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         commentDraft = ""
         Task {
-            if await app.perform({ try await app.store.addComment(ticketId: ticketID, body: body, author: .user) }) == nil {
+            if await app.perform({ try await app.store.addComment(ticketId: ticketID, body: body, author: .user) })
+                == nil
+            {
                 commentDraft = body
             }
         }
@@ -458,7 +484,9 @@ private struct CommentView: View {
                         (comment.author == .agent ? Theme.accent.opacity(0.16) : Theme.bgSelected),
                         in: Capsule()
                     )
-                    .accessibilityLabel(comment.authorName.map { "Written by \($0)" } ?? (comment.author == .agent ? "Written by an agent" : "Written by you"))
+                    .accessibilityLabel(
+                        comment.authorName.map { "Written by \($0)" }
+                            ?? (comment.author == .agent ? "Written by an agent" : "Written by you"))
                 Text(comment.createdAt.formatted(.relative(presentation: .named)))
                     .font(Theme.metaFont)
                     .foregroundStyle(Theme.textTertiary)
@@ -585,7 +613,9 @@ private struct PropertiesPanel: View {
                                 Button {
                                     Task { await setMilestone(milestone.id) }
                                 } label: {
-                                    Label(milestone.name, systemImage: milestone.id == ticket.milestoneId ? "checkmark" : "")
+                                    Label(
+                                        milestone.name,
+                                        systemImage: milestone.id == ticket.milestoneId ? "checkmark" : "")
                                 }
                             }
                         } label: {

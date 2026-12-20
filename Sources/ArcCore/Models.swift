@@ -242,7 +242,8 @@ public struct Attachment: Codable, FetchableRecord, PersistableRecord, Sendable,
 
     public static func referenceID(from url: URL) -> String? {
         guard url.scheme == "arc", url.host == "attachment", url.user == nil, url.password == nil,
-              url.port == nil, url.query == nil, url.fragment == nil else { return nil }
+            url.port == nil, url.query == nil, url.fragment == nil
+        else { return nil }
         let id = String(url.path.dropFirst())
         guard UUID(uuidString: id) != nil, url.path == "/\(id)" else { return nil }
         return id

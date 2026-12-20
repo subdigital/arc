@@ -7,7 +7,8 @@ struct RelateCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "relate",
         abstract: "Relate two tickets.",
-        discussion: "Examples: arc relate ARC-3 blocks ARC-4, arc relate ARC-3 blocked_by FIC-9, arc relate ARC-3 related ARC-8, arc relate ARC-3 duplicate_of ARC-2."
+        discussion:
+            "Examples: arc relate ARC-3 blocks ARC-4, arc relate ARC-3 blocked_by FIC-9, arc relate ARC-3 related ARC-8, arc relate ARC-3 duplicate_of ARC-2."
     )
     @OptionGroup var global: GlobalOptions
     @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
@@ -21,7 +22,8 @@ struct RelateCommand: AsyncParsableCommand {
 }
 
 struct UnrelateCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "unrelate", abstract: "Remove a relation between two tickets.")
+    static let configuration = CommandConfiguration(
+        commandName: "unrelate", abstract: "Remove a relation between two tickets.")
     @OptionGroup var global: GlobalOptions
     @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
     @Argument(help: "blocks, blocked_by, related, duplicate_of or duplicated_by.") var relation: String
@@ -69,7 +71,9 @@ struct MilestoneCommand: AsyncParsableCommand {
         @Argument(help: "The project name.") var project: String
 
         func run() async throws {
-            try await CLI.execute(global, render: HumanFormat.milestones) { [project] in try await $0.listMilestones(project: project) }
+            try await CLI.execute(global, render: HumanFormat.milestones) { [project] in
+                try await $0.listMilestones(project: project)
+            }
         }
     }
 
@@ -87,13 +91,19 @@ struct MilestoneCommand: AsyncParsableCommand {
                 let formatter = ISO8601DateFormatter()
                 formatter.formatOptions = [.withFullDate]
                 guard let parsed = formatter.date(from: target) else {
-                    try CLI.fail(ArcError.invalidArgument("'\(target)' is not a date like 2026-12-31."), json: global.json)
+                    try CLI.fail(
+                        ArcError.invalidArgument("'\(target)' is not a date like 2026-12-31."), json: global.json)
                 }
                 date = parsed
             }
-            try await CLI.execute(global, render: { (m: MilestoneDTO) in "Created milestone \(m.name)" }) { [project, name, description, date] in
-                try await $0.createMilestone(project: project, name: name, description: description, targetDate: date)
-            }
+            try await CLI.execute(
+                global,
+                render: { (m: MilestoneDTO) in "Created milestone \(m.name)" },
+                { [project, name, description, date] in
+                    try await $0.createMilestone(
+                        project: project, name: name, description: description, targetDate: date)
+                }
+            )
         }
     }
 }

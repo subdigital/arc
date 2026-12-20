@@ -9,8 +9,8 @@ public enum MarkdownSource {
         guard let range = task.range else { return nil }
         var bytes = Array(source.utf8)
         guard range.lowerBound >= 0, range.upperBound <= bytes.count, range.count == 3,
-              bytes[range.lowerBound] == UInt8(ascii: "["),
-              bytes[range.upperBound - 1] == UInt8(ascii: "]")
+            bytes[range.lowerBound] == UInt8(ascii: "["),
+            bytes[range.upperBound - 1] == UInt8(ascii: "]")
         else { return nil }
 
         let mark = bytes[range.lowerBound + 1]

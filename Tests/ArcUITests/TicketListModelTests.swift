@@ -1,6 +1,7 @@
 import ArcCore
 import Foundation
 import Testing
+
 @testable import ArcUI
 
 @MainActor
@@ -112,7 +113,8 @@ import Testing
     private func seeded() async throws -> (TicketListModel, ArcStore, Project) {
         let store = try ArcStore(path: temporaryDatabasePath())
         let project = try await store.createProject(name: "Website")
-        let model = TicketListModel(scope: .project(project.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
+        let model = TicketListModel(
+            scope: .project(project.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
         return (model, store, project)
     }
 
@@ -146,7 +148,8 @@ import Testing
         let (model, store, project) = try await seeded()
         let parent = try await store.createTicket(NewTicket(title: "parent", projectId: project.id))
         let sameGroup = try await store.createTicket(NewTicket(title: "child todo", parentId: parent.id))
-        let otherGroup = try await store.createTicket(NewTicket(title: "child done", parentId: parent.id, status: .done))
+        let otherGroup = try await store.createTicket(
+            NewTicket(title: "child done", parentId: parent.id, status: .done))
         await model.reload()
 
         let todo = try #require(model.listGroups.first { $0.status == .todo })
@@ -257,7 +260,8 @@ import Testing
         let epic = try await store.createTicket(NewTicket(title: "Epic", projectId: project.id))
         try await store.createTicket(NewTicket(title: "in epic", projectId: project.id, parentId: epic.id))
         try await store.createTicket(NewTicket(title: "outside", projectId: project.id))
-        let model = TicketListModel(scope: .children(epic.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
+        let model = TicketListModel(
+            scope: .children(epic.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
         await model.reload()
         #expect(model.tickets.map(\.ticket.title) == ["in epic"])
     }
@@ -266,7 +270,8 @@ import Testing
         let (_, store, project) = try await seeded()
         let epic = try await store.createTicket(NewTicket(title: "Epic", projectId: project.id))
         for status in [TicketStatus.done, .done, .todo, .canceled] {
-            try await store.createTicket(NewTicket(title: "t", projectId: project.id, parentId: epic.id, status: status))
+            try await store.createTicket(
+                NewTicket(title: "t", projectId: project.id, parentId: epic.id, status: status))
         }
         let progress = try await store.parentsWithProgress()
         #expect(progress.first.map { "\($0.done)/\($0.total)" } == "2/3")
@@ -284,7 +289,8 @@ import Testing
         let progress = try await store.milestonesWithProgress()
         #expect(progress.map(\.milestone.name) == ["Beta", "Later"])
         let beta = try #require(progress.first)
-        #expect(beta.count(.backlog) == 1 && beta.count(.todo) == 2 && beta.count(.inReview) == 1 && beta.count(.done) == 1)
+        #expect(
+            beta.count(.backlog) == 1 && beta.count(.todo) == 2 && beta.count(.inReview) == 1 && beta.count(.done) == 1)
         #expect(beta.total == 5 && beta.done == 1)
         #expect(progress.last?.total == 0 && progress.last?.milestone.id == empty.id)
     }
@@ -295,7 +301,8 @@ import Testing
         let inside = try await store.createTicket(NewTicket(title: "inside", projectId: project.id))
         try await store.updateTicket(id: inside.id, TicketPatch(milestoneId: .set(milestone.id)))
         try await store.createTicket(NewTicket(title: "outside", projectId: project.id))
-        let model = TicketListModel(scope: .milestone(milestone.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
+        let model = TicketListModel(
+            scope: .milestone(milestone.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
         await model.reload()
         #expect(model.tickets.map(\.ticket.title) == ["inside"])
     }

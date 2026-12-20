@@ -1,11 +1,15 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct HierarchyTests {
     private func failure(_ body: () async throws -> Void) async -> ArcError? {
-        do { try await body(); return nil } catch { return error as? ArcError }
+        do {
+            try await body()
+            return nil
+        } catch { return error as? ArcError }
     }
 
     @Test func childDefaultsToParentsProject() async throws {
@@ -92,10 +96,11 @@ import Testing
         let project = try await store.createProject(name: "A")
         let now = Date().timeIntervalSince1970
         try await store.pool.write { db in
-            try db.execute(sql: """
-                INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at)
-                VALUES ('imported', 'FIC', 123, ?, 'Imported', 'todo', 0, 0, ?, ?)
-                """, arguments: [project.id, now, now])
+            try db.execute(
+                sql: """
+                    INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at)
+                    VALUES ('imported', 'FIC', 123, ?, 'Imported', 'todo', 0, 0, ?, ?)
+                    """, arguments: [project.id, now, now])
         }
         let fic = try await store.resolveTicket("fic-123")
         #expect(fic.identifier == "FIC-123")
@@ -116,10 +121,11 @@ import Testing
         let now = Date().timeIntervalSince1970
         func insert(_ id: String, _ prefix: String, _ number: Int) async throws {
             try await store.pool.write { db in
-                try db.execute(sql: """
-                    INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 't', 'todo', 0, 0, ?, ?)
-                    """, arguments: [id, prefix, number, project.id, now, now])
+                try db.execute(
+                    sql: """
+                        INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, 't', 'todo', 0, 0, ?, ?)
+                        """, arguments: [id, prefix, number, project.id, now, now])
             }
         }
         try await insert("1", "FIC", 1)
@@ -131,7 +137,8 @@ import Testing
 
     @Test func migrationTurnsEpicsIntoParentsAndKeepsData() async throws {
         let path = temporaryDatabasePath()
-        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 
         // Build a database as the previous release left it: migrator stopped after v1.
         var v1 = DatabaseMigrator()
@@ -142,18 +149,32 @@ import Testing
         try v1.migrate(queue, upTo: "v1")
         let t = 1_800_000_000.0
         try await queue.write { db in
-            try db.execute(sql: "INSERT INTO project (id, name, name_key, color, created_at, updated_at) VALUES ('p', 'P', 'p', '#fff', ?, ?)", arguments: [t, t])
-            func ticket(_ id: String, _ number: Int, _ kind: String, epic: String? = nil, parent: String? = nil, status: String = "todo") throws {
-                try db.execute(sql: """
-                    INSERT INTO ticket (id, number, kind, project_id, epic_id, parent_id, title, status, priority, sort_key, created_at, updated_at, completed_at)
-                    VALUES (?, ?, ?, 'p', ?, ?, ?, ?, 2, ?, ?, ?, ?)
-                    """, arguments: [id, number, kind, epic, parent, "T\(number)", status, Double(number), t, t, status == "done" ? t : nil])
+            try db.execute(
+                sql:
+                    "INSERT INTO project (id, name, name_key, color, created_at, updated_at) VALUES ('p', 'P', 'p', '#fff', ?, ?)",
+                arguments: [t, t])
+            func ticket(
+                _ id: String, _ number: Int, _ kind: String, epic: String? = nil, parent: String? = nil,
+                status: String = "todo"
+            ) throws {
+                try db.execute(
+                    sql: """
+                        INSERT INTO ticket (id, number, kind, project_id, epic_id, parent_id, title, status, priority, sort_key, created_at, updated_at, completed_at)
+                        VALUES (?, ?, ?, 'p', ?, ?, ?, ?, 2, ?, ?, ?, ?)
+                        """,
+                    arguments: [
+                        id, number, kind, epic, parent, "T\(number)", status, Double(number), t, t,
+                        status == "done" ? t : nil,
+                    ])
             }
             try ticket("epic", 1, "epic")
             try ticket("task", 2, "task", epic: "epic", status: "done")
             try ticket("sub", 3, "subtask", parent: "task")
             try ticket("loose", 4, "task")
-            try db.execute(sql: "INSERT INTO comment (id, ticket_id, body, author, created_at) VALUES ('c', 'sub', 'hi', 'agent', ?)", arguments: [t])
+            try db.execute(
+                sql:
+                    "INSERT INTO comment (id, ticket_id, body, author, created_at) VALUES ('c', 'sub', 'hi', 'agent', ?)",
+                arguments: [t])
             try db.execute(sql: "UPDATE meta SET value = '5' WHERE key = 'next_ticket_number'")
         }
         try queue.close()

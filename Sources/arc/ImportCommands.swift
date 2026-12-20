@@ -28,7 +28,8 @@ struct ImportCommand: AsyncParsableCommand {
         @Flag(name: .long, help: "Do not download Linear-hosted uploads.") var noDownload = false
         @Flag(name: .long, help: "Remove everything a previous import created instead of importing.") var reset = false
         @Flag(name: .long, help: "Confirm --reset.") var yes = false
-        @Option(help: "Project name for issues that have none in Linear (default: the team's name).") var unassignedProject: String?
+        @Option(help: "Project name for issues that have none in Linear (default: the team's name).")
+        var unassignedProject: String?
 
         func run() async throws {
             do {
@@ -36,15 +37,19 @@ struct ImportCommand: AsyncParsableCommand {
                 let report: LinearImportReport
                 if reset {
                     guard yes || dryRun else {
-                        throw ArcError.invalidArgument("Refusing to remove imported data without --yes (or use --dry-run to preview).")
+                        throw ArcError.invalidArgument(
+                            "Refusing to remove imported data without --yes (or use --dry-run to preview).")
                     }
                     report = try await LinearImporter.reset(store: store, dryRun: dryRun)
                 } else {
                     guard let folder else { throw ArcError.invalidArgument("Give the export folder to import.") }
                     let directory = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
-                    report = try await LinearImporter.run(store: store, options: LinearImportOptions(
-                        directory: directory, dryRun: dryRun, force: force, downloadFiles: !noDownload, unassignedProjectName: unassignedProject
-                    ))
+                    report = try await LinearImporter.run(
+                        store: store,
+                        options: LinearImportOptions(
+                            directory: directory, dryRun: dryRun, force: force, downloadFiles: !noDownload,
+                            unassignedProjectName: unassignedProject
+                        ))
                 }
                 if !report.dryRun { ArcChange.post() }
                 if global.json {
@@ -66,23 +71,35 @@ struct ImportReportDTO: Codable {
     struct Counts: Codable {
         var created: Int, updated: Int, unchanged: Int, editedLocally: Int, removed: Int
         init(_ counts: ImportCounts) {
-            created = counts.created; updated = counts.updated; unchanged = counts.unchanged
-            editedLocally = counts.editedLocally; removed = counts.removed
+            created = counts.created
+            updated = counts.updated
+            unchanged = counts.unchanged
+            editedLocally = counts.editedLocally
+            removed = counts.removed
         }
     }
     var dryRun: Bool
     var succeeded: Bool
-    var projects: Counts, milestones: Counts, labels: Counts, tickets: Counts, comments: Counts, attachments: Counts, relations: Counts
+    var projects: Counts, milestones: Counts, labels: Counts, tickets: Counts, comments: Counts, attachments: Counts,
+        relations: Counts
     var filesDownloaded: Int, filesFailed: Int, verifiedTickets: Int
     var warnings: [String]
     var errors: [String]
 
     init(_ report: LinearImportReport) {
-        dryRun = report.dryRun; succeeded = report.succeeded
-        projects = .init(report.projects); milestones = .init(report.milestones); labels = .init(report.labels)
-        tickets = .init(report.tickets); comments = .init(report.comments); attachments = .init(report.attachments)
+        dryRun = report.dryRun
+        succeeded = report.succeeded
+        projects = .init(report.projects)
+        milestones = .init(report.milestones)
+        labels = .init(report.labels)
+        tickets = .init(report.tickets)
+        comments = .init(report.comments)
+        attachments = .init(report.attachments)
         relations = .init(report.relations)
-        filesDownloaded = report.filesDownloaded; filesFailed = report.filesFailed; verifiedTickets = report.verifiedTickets
-        warnings = report.warnings; errors = report.errors
+        filesDownloaded = report.filesDownloaded
+        filesFailed = report.filesFailed
+        verifiedTickets = report.verifiedTickets
+        warnings = report.warnings
+        errors = report.errors
     }
 }

@@ -56,14 +56,18 @@ struct CommandLineToolInstaller {
 
     func isOnPath(_ directory: URL) -> Bool {
         let target = directory.standardizedFileURL.path
-        return pathVariable.split(separator: ":").contains { URL(fileURLWithPath: String($0)).standardizedFileURL.path == target }
+        return pathVariable.split(separator: ":").contains {
+            URL(fileURLWithPath: String($0)).standardizedFileURL.path == target
+        }
     }
 
     /// Where an installed link currently points, if `arc` is already linked in one of the candidates.
     func existingInstall() -> Installed? {
         for directory in candidateDirectories {
             let link = directory.appendingPathComponent("arc")
-            if let destination = try? fileManager.destinationOfSymbolicLink(atPath: link.path), destination == source?.path {
+            if let destination = try? fileManager.destinationOfSymbolicLink(atPath: link.path),
+                destination == source?.path
+            {
                 return Installed(linkURL: link, isDirectoryOnPath: isOnPath(directory))
             }
         }
@@ -86,7 +90,7 @@ struct CommandLineToolInstaller {
                 try fileManager.createSymbolicLink(at: link, withDestinationURL: source)
                 return Installed(linkURL: link, isDirectoryOnPath: isOnPath(directory))
             } catch {
-                continue // not writable: try the next directory
+                continue  // not writable: try the next directory
             }
         }
         throw blocker ?? InstallError.noWritableDirectory

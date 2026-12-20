@@ -1,7 +1,7 @@
 import AppKit
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 // MARK: - Labels
 
@@ -16,7 +16,9 @@ struct LabelsRow: View {
         HStack(spacing: 6) {
             ForEach(labels) { label in
                 LabelChip(label: label) {
-                    Task { await app.perform { try await app.store.removeLabel(ticketId: ticketID, labelId: label.id) } }
+                    Task {
+                        await app.perform { try await app.store.removeLabel(ticketId: ticketID, labelId: label.id) }
+                    }
                 }
             }
             Button {
@@ -88,8 +90,14 @@ struct LabelPicker: View {
                 .frame(height: 34)
                 .focused($focused)
                 .onSubmit { submit() }
-                .onKeyPress(.downArrow) { moveHighlight(1); return .handled }
-                .onKeyPress(.upArrow) { moveHighlight(-1); return .handled }
+                .onKeyPress(.downArrow) {
+                    moveHighlight(1)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    moveHighlight(-1)
+                    return .handled
+                }
                 .onChange(of: text) { _, _ in highlighted = nil }
             Divider().overlay(Theme.border)
             ScrollViewReader { proxy in
@@ -103,7 +111,9 @@ struct LabelPicker: View {
                                     Circle().fill(Color(hexString: label.color)).frame(width: 9, height: 9)
                                     Text(label.name).font(Theme.rowFont).foregroundStyle(Theme.textPrimary)
                                     Spacer()
-                                    if selected.contains(label.id) { Image(systemName: "checkmark").font(.system(size: 11)) }
+                                    if selected.contains(label.id) {
+                                        Image(systemName: "checkmark").font(.system(size: 11))
+                                    }
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(height: 28)
@@ -114,7 +124,9 @@ struct LabelPicker: View {
                             .id(index)
                         }
                         if canCreate {
-                            Button { create() } label: {
+                            Button {
+                                create()
+                            } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "plus").font(.system(size: 11))
                                     Text("Create “\(text.trimmingCharacters(in: .whitespaces))”").font(Theme.rowFont)
@@ -229,7 +241,11 @@ struct RelationsSection: View {
                 Spacer()
                 Menu {
                     ForEach(RelationChoice.allCases) { choice in
-                        Button { adding = choice } label: { Label(choice.title, systemImage: choice.symbol) }
+                        Button {
+                            adding = choice
+                        } label: {
+                            Label(choice.title, systemImage: choice.symbol)
+                        }
                     }
                 } label: {
                     Label("Add relation", systemImage: "plus").font(Theme.metaFont)
@@ -273,23 +289,25 @@ struct RelationsSection: View {
     }
 
     private func add(_ choice: RelationChoice, _ other: String) async {
-        let (from, to, type): (String, String, RelationType) = switch choice {
-        case .blocks: (ticket.id, other, .blocks)
-        case .blockedBy: (other, ticket.id, .blocks)
-        case .related: (ticket.id, other, .related)
-        case .duplicateOf: (ticket.id, other, .duplicate)
-        }
+        let (from, to, type): (String, String, RelationType) =
+            switch choice {
+            case .blocks: (ticket.id, other, .blocks)
+            case .blockedBy: (other, ticket.id, .blocks)
+            case .related: (ticket.id, other, .related)
+            case .duplicateOf: (ticket.id, other, .duplicate)
+            }
         await app.perform { try await app.store.addRelation(from: from, to: to, type: type) }
     }
 
     private func remove(_ kind: RelationKind, _ other: String) async {
-        let (from, to, type): (String, String, RelationType) = switch kind {
-        case .blocks: (ticket.id, other, .blocks)
-        case .blockedBy: (other, ticket.id, .blocks)
-        case .related: (ticket.id, other, .related)
-        case .duplicateOf: (ticket.id, other, .duplicate)
-        case .duplicatedBy: (other, ticket.id, .duplicate)
-        }
+        let (from, to, type): (String, String, RelationType) =
+            switch kind {
+            case .blocks: (ticket.id, other, .blocks)
+            case .blockedBy: (other, ticket.id, .blocks)
+            case .related: (ticket.id, other, .related)
+            case .duplicateOf: (ticket.id, other, .duplicate)
+            case .duplicatedBy: (other, ticket.id, .duplicate)
+            }
         await app.perform { try await app.store.removeRelation(from: from, to: to, type: type) }
     }
 }
@@ -350,8 +368,16 @@ struct AttachmentsSection: View {
                 }
                 Spacer()
                 Menu {
-                    Button { addingLink = true } label: { Label("Add link…", systemImage: "link") }
-                    Button { chooseFiles() } label: { Label("Add file…", systemImage: "paperclip") }
+                    Button {
+                        addingLink = true
+                    } label: {
+                        Label("Add link…", systemImage: "link")
+                    }
+                    Button {
+                        chooseFiles()
+                    } label: {
+                        Label("Add file…", systemImage: "paperclip")
+                    }
                 } label: {
                     Label("Attach", systemImage: "plus").font(Theme.metaFont)
                 }

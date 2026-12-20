@@ -24,7 +24,8 @@ package enum TicketSearchRanking {
         let classified = summaries.enumerated().map { index, summary in
             (index: index, result: classify(summary, query: query))
         }
-        return classified
+        return
+            classified
             .sorted { lhs, rhs in
                 lhs.result.match == rhs.result.match ? lhs.index < rhs.index : lhs.result.match < rhs.result.match
             }

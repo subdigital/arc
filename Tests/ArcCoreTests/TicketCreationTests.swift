@@ -1,10 +1,14 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct TicketCreationTests {
     private func failure(_ body: () async throws -> Void) async -> ArcError? {
-        do { try await body(); return nil } catch { return error as? ArcError }
+        do {
+            try await body()
+            return nil
+        } catch { return error as? ArcError }
     }
 
     @Test func defaultsAndSequentialNumbersAcrossProjects() async throws {

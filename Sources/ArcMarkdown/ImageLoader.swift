@@ -44,7 +44,7 @@ public actor ImageLoader {
             var request = URLRequest(url: url)
             request.timeoutInterval = 15
             guard let (data, response) = try? await session.data(for: request),
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
+                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
             else { return nil }
             return data
         default:

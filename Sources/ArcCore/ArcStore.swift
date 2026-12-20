@@ -13,9 +13,10 @@ public final class ArcStore: Sendable {
     ]
 
     /// The colors offered in the project editor: the automatic ones first, then a few more.
-    public static let colorChoices = projectColors + [
-        "#E5548C", "#8FD14F", "#A0714F", "#95A2B3",
-    ]
+    public static let colorChoices =
+        projectColors + [
+            "#E5548C", "#8FD14F", "#A0714F", "#95A2B3",
+        ]
 
     /// Opens the store at `path`, or at `ARC_DB_PATH` / the default location when `path` is nil.
     public init(path: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) throws {
@@ -51,7 +52,9 @@ public final class ArcStore: Sendable {
         try await read { db in try Self.resolveProject(db, reference) }
     }
 
-    public func createProject(name: String, description: String = "", color: String? = nil, icon: String? = nil) async throws -> Project {
+    public func createProject(name: String, description: String = "", color: String? = nil, icon: String? = nil)
+        async throws -> Project
+    {
         let timestamp = now()
         return try await write { db in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -76,8 +79,10 @@ public final class ArcStore: Sendable {
         }
     }
 
-        /// `icon` is an emoji or SF Symbol name; an empty string clears it.
-    public func updateProject(id: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil) async throws -> Project {
+    /// `icon` is an emoji or SF Symbol name; an empty string clears it.
+    public func updateProject(
+        id: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil
+    ) async throws -> Project {
         let timestamp = now()
         return try await write { db in
             var project = try Self.requireProject(db, id: id)
@@ -113,7 +118,11 @@ public final class ArcStore: Sendable {
     public func deleteProject(id: String) async throws {
         let attachments = try await write { db in
             _ = try Self.requireProject(db, id: id)
-            let attachments = try Attachment.fetchAll(db, sql: "SELECT attachment.* FROM attachment JOIN ticket ON ticket.id = attachment.ticket_id WHERE project_id = ?", arguments: [id])
+            let attachments = try Attachment.fetchAll(
+                db,
+                sql:
+                    "SELECT attachment.* FROM attachment JOIN ticket ON ticket.id = attachment.ticket_id WHERE project_id = ?",
+                arguments: [id])
             try db.execute(sql: "DELETE FROM project WHERE id = ?", arguments: [id])
             return attachments
         }
@@ -137,7 +146,8 @@ public final class ArcStore: Sendable {
             return project
         }
         let names = try String.fetchAll(db, sql: "SELECT name FROM project ORDER BY name_key")
-        let listing = names.isEmpty ? "There are no projects yet." : "Existing projects: \(names.joined(separator: ", "))."
+        let listing =
+            names.isEmpty ? "There are no projects yet." : "Existing projects: \(names.joined(separator: ", "))."
         throw ArcError.notFound("Project '\(reference)' not found. \(listing)")
     }
 

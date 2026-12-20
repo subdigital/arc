@@ -1,7 +1,8 @@
 import ArcMarkdown
-@testable import ArcCore
 import Foundation
 import Testing
+
+@testable import ArcCore
 @testable import ArcUI
 
 @MainActor
@@ -275,13 +276,19 @@ import Testing
         let imported = try await app.store.createTicket(NewTicket(title: "Imported", projectId: project.id))
         let importedTemp = try await app.store.createTicket(NewTicket(title: "Imported TEMP", projectId: project.id))
         try await app.store.write { db in
-            try db.execute(sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:fic' WHERE id = ?", arguments: [imported.id])
-            try db.execute(sql: "UPDATE ticket SET prefix = 'TEMP', number = 7, external_id = 'test:temp' WHERE id = ?", arguments: [importedTemp.id])
+            try db.execute(
+                sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:fic' WHERE id = ?",
+                arguments: [imported.id])
+            try db.execute(
+                sql: "UPDATE ticket SET prefix = 'TEMP', number = 7, external_id = 'test:temp' WHERE id = ?",
+                arguments: [importedTemp.id])
         }
         try await enroll(app.store)
         let temporary = try await app.store.createTicket(NewTicket(title: "Offline", projectId: project.id))
 
-        for (reference, id) in [("1", arc.id), ("fic-7", imported.id), ("temp-7", importedTemp.id), ("temp-1", temporary.id)] {
+        for (reference, id) in [
+            ("1", arc.id), ("fic-7", imported.id), ("temp-7", importedTemp.id), ("temp-1", temporary.id),
+        ] {
             await app.open(ticketIdentifier: reference)
             #expect(app.path.last == .ticket(id))
         }
@@ -299,10 +306,11 @@ import Testing
         let local = try await app.store.createTicket(NewTicket(title: "Local", projectId: project.id))
         let imported = UUID().uuidString
         try await app.store.write { db in
-            try db.execute(sql: """
-                INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
-                VALUES (?, 'TEMP', 1, ?, 'Imported', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
-                """, arguments: [imported, project.id])
+            try db.execute(
+                sql: """
+                    INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
+                    VALUES (?, 'TEMP', 1, ?, 'Imported', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
+                    """, arguments: [imported, project.id])
         }
         await app.reload()
         for id in [local.id, imported] {
@@ -372,7 +380,8 @@ import Testing
         let otherApp = try model()
         let otherProject = try await otherApp.store.createProject(name: "B")
         try await enroll(otherApp.store)
-        let otherTarget = try await otherApp.store.createTicket(NewTicket(title: "Unrelated", projectId: otherProject.id))
+        let otherTarget = try await otherApp.store.createTicket(
+            NewTicket(title: "Unrelated", projectId: otherProject.id))
         #expect(otherTarget.identifier == "TEMP-1")
         let url = try #require(originalURL)
         let destination = try #require(MarkdownLinker.ticketDestination(from: url))
@@ -401,7 +410,8 @@ import Testing
 
     private func enroll(_ store: ArcStore) async throws {
         try await store.write { db in
-            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+            try db.execute(
+                sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
         }
     }
 

@@ -67,7 +67,10 @@ package final class AppModel {
 
     package var selection: SidebarSelection = .allTasks {
         didSet {
-            if selection != oldValue { path = []; checkedTicketIDs = [] }
+            if selection != oldValue {
+                path = []
+                checkedTicketIDs = []
+            }
             recordNavigation()
         }
     }
@@ -88,7 +91,8 @@ package final class AppModel {
 
     /// Restores the saved place, then keeps saving it; call once at launch.
     package func persistNavigation(in defaults: UserDefaults = .standard) {
-        let selectionKey = navigationKey("selection"), pathKey = navigationKey("path")
+        let selectionKey = navigationKey("selection")
+        let pathKey = navigationKey("path")
         if let saved = defaults.string(forKey: selectionKey) {
             switch saved {
             case "all": selection = .allTasks
@@ -114,21 +118,23 @@ package final class AppModel {
 
     private func saveNavigation() {
         guard let defaults = navigationDefaults else { return }
-        let saved: String = switch selection {
-        case .allTasks: "all"
-        case .waitingOnMe: "waiting-on-me"
-        case .parents: "parents"
-        case .milestones: "milestones"
-        case .project(let id): "project:\(id)"
-        }
-        defaults.set(saved, forKey: navigationKey("selection"))
-        defaults.set(path.map { route in
-            switch route {
-            case .ticket(let id): "ticket:\(id)"
-            case .children(let id): "children:\(id)"
-            case .milestone(let id): "milestone:\(id)"
+        let saved: String =
+            switch selection {
+            case .allTasks: "all"
+            case .waitingOnMe: "waiting-on-me"
+            case .parents: "parents"
+            case .milestones: "milestones"
+            case .project(let id): "project:\(id)"
             }
-        }, forKey: navigationKey("path"))
+        defaults.set(saved, forKey: navigationKey("selection"))
+        defaults.set(
+            path.map { route in
+                switch route {
+                case .ticket(let id): "ticket:\(id)"
+                case .children(let id): "children:\(id)"
+                case .milestone(let id): "milestone:\(id)"
+                }
+            }, forKey: navigationKey("path"))
     }
 
     private func recordNavigation() {
@@ -227,8 +233,9 @@ package final class AppModel {
     /// A model for another window: it shares the database, change feed and sync session (so edits show up in
     /// every window), but has its own selection, navigation history, pickers and, via `settingsStore`, view settings.
     package func makeWindowModel(windowID: String, settingsStore: ViewSettingsStore) -> AppModel {
-        AppModel(store: store, trackerSync: trackerSync, settingsStore: settingsStore,
-                 ticketDraftStore: ticketDraftStore, feed: feed, windowID: windowID)
+        AppModel(
+            store: store, trackerSync: trackerSync, settingsStore: settingsStore,
+            ticketDraftStore: ticketDraftStore, feed: feed, windowID: windowID)
     }
 
     package func start() {
@@ -258,7 +265,8 @@ package final class AppModel {
             projects = allProjects.filter { !$0.isArchived }
             archivedProjects = allProjects.filter(\.isArchived)
             let references = try await store.ticketReferenceIndex()
-            markdownTickets = MarkdownTicketIndex(idsByIdentifier: references.idsByIdentifier, identifiersByID: references.identifiersByID)
+            markdownTickets = MarkdownTicketIndex(
+                idsByIdentifier: references.idsByIdentifier, identifiersByID: references.identifiersByID)
             hasLoaded = true
 
             // A selected project that was deleted or archived elsewhere falls back to All Tasks.
@@ -361,7 +369,7 @@ package final class AppModel {
     /// Ticks every row between the anchor and `id` (inclusive), in display order.
     package func checkRange(to id: String, order: [String]) {
         guard let anchor = selectionAnchor ?? selectedTicketID,
-              let from = order.firstIndex(of: anchor), let to = order.firstIndex(of: id)
+            let from = order.firstIndex(of: anchor), let to = order.firstIndex(of: id)
         else { return toggleChecked(id) }
         checkedTicketIDs.formUnion(order[min(from, to)...max(from, to)])
         selectionAnchor = anchor
@@ -391,7 +399,9 @@ package final class AppModel {
         let succeeded = ids.count - failures.count
         if succeeded > 0 { showToast("\(done) \(succeeded) \(succeeded == 1 ? "ticket" : "tickets")") }
         if let first = failures.first {
-            present(ArcError.invalidArgument(failures.count == 1 ? first : "\(failures.count) tickets could not be changed. \(first)"))
+            present(
+                ArcError.invalidArgument(
+                    failures.count == 1 ? first : "\(failures.count) tickets could not be changed. \(first)"))
         }
     }
 
@@ -441,7 +451,8 @@ package final class AppModel {
 
     package func copyTicketMarkdownLink(to pasteboard: TextPasteboard = .general) async {
         guard let id = ticketIDForCopy,
-              let ticket = await perform({ try await store.ticket(id: id) }) else { return }
+            let ticket = await perform({ try await store.ticket(id: id) })
+        else { return }
         guard let link = MarkdownLinker.ticketMarkdownLink(id: ticket.id) else {
             present(ArcError.invalidArgument("Ticket \(ticket.identifier) does not have a UUID for a Markdown link."))
             return
@@ -482,7 +493,10 @@ package struct CreationRequest: Identifiable {
     /// Set when the form was reopened by "Create more": the toggle starts on.
     package var createMore = false
 
-    package init(projectID: String? = nil, parentID: String? = nil, status: TicketStatus = .todo, priority: TicketPriority = .none, createMore: Bool = false) {
+    package init(
+        projectID: String? = nil, parentID: String? = nil, status: TicketStatus = .todo,
+        priority: TicketPriority = .none, createMore: Bool = false
+    ) {
         self.projectID = projectID
         self.parentID = parentID
         self.status = status
@@ -492,7 +506,10 @@ package struct CreationRequest: Identifiable {
 }
 
 package struct ProjectEditorRequest: Identifiable {
-    package enum Mode { case create, rename(Project) }
+    package enum Mode {
+        case create
+        case rename(Project)
+    }
     package let id = UUID()
     package var mode: Mode
 

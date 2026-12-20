@@ -5,7 +5,9 @@ import Foundation
 enum AttachmentFiles {
     static func components(_ relativePath: String) -> [String]? {
         let components = relativePath.components(separatedBy: "/")
-        guard !relativePath.utf8.contains(0), components.allSatisfy({ !["", ".", ".."].contains($0) }) else { return nil }
+        guard !relativePath.utf8.contains(0), components.allSatisfy({ !["", ".", ".."].contains($0) }) else {
+            return nil
+        }
         return components
     }
 
@@ -20,7 +22,9 @@ enum AttachmentFiles {
         var info = stat()
         if lstat(url.path, &info) != 0 {
             guard allowingMissing, errno == ENOENT else { return nil }
-        } else if info.st_mode & S_IFMT != S_IFDIR { return nil }
+        } else if info.st_mode & S_IFMT != S_IFDIR {
+            return nil
+        }
         for (index, component) in components.enumerated() {
             url.appendPathComponent(component, isDirectory: index < components.count - 1)
             if lstat(url.path, &info) != 0 {
@@ -33,7 +37,9 @@ enum AttachmentFiles {
     }
 
     static func read(_ relativePath: String, in root: URL) throws -> Data {
-        guard let components = components(relativePath), let filename = components.last else { throw CocoaError(.fileReadInvalidFileName) }
+        guard let components = components(relativePath), let filename = components.last else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
         var directory = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard directory >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
         defer { close(directory) }
@@ -47,16 +53,23 @@ enum AttachmentFiles {
         guard descriptor >= 0 else { throw CocoaError(.fileReadNoSuchFile) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw CocoaError(.fileReadNoSuchFile) }
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
         return try handle.readToEnd() ?? Data()
     }
 
     @discardableResult
     static func store(_ data: Data, at relativePath: String, in root: URL) throws -> URL {
-        guard let file = location(relativePath, in: root, allowingMissing: true) else { throw CocoaError(.fileWriteInvalidFileName) }
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        guard location(relativePath, in: root, allowingMissing: true) != nil else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard let file = location(relativePath, in: root, allowingMissing: true) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        guard location(relativePath, in: root, allowingMissing: true) != nil else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
         try data.write(to: file, options: .atomic)
         let handle = try FileHandle(forWritingTo: file)
         try handle.synchronize()
@@ -75,8 +88,9 @@ extension Attachment {
 
     var ownedPath: String? {
         guard let path, let components = AttachmentFiles.components(path), components.count == 2,
-              components[0] == ticketId, UUID(uuidString: ticketId) != nil, UUID(uuidString: id) != nil,
-              components[1].hasPrefix("\(id)-") || components[1].hasPrefix("\(id.prefix(8))-") else { return nil }
+            components[0] == ticketId, UUID(uuidString: ticketId) != nil, UUID(uuidString: id) != nil,
+            components[1].hasPrefix("\(id)-") || components[1].hasPrefix("\(id.prefix(8))-")
+        else { return nil }
         return path
     }
 

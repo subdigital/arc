@@ -65,8 +65,8 @@ public actor HighlightSwiftHighlighter: CodeHighlighter {
 
     public func highlight(_ code: String, language: String?) async -> AttributedString? {
         guard isAvailable,
-              let language = language?.trimmingCharacters(in: .whitespaces).lowercased(), !language.isEmpty,
-              !code.isEmpty
+            let language = language?.trimmingCharacters(in: .whitespaces).lowercased(), !language.isEmpty,
+            !code.isEmpty
         else { return nil }
         let key = Key(language: language, code: code)
         if let cached = cache[key] { return cached }
@@ -76,7 +76,7 @@ public actor HighlightSwiftHighlighter: CodeHighlighter {
             let response = try await highlight.request(code, mode: .languageAlias(language), colors: colors)
             result = response.isUndefined ? nil : response.attributedText
         } catch {
-            result = nil // unknown language or highlight.js failure: show plain
+            result = nil  // unknown language or highlight.js failure: show plain
         }
         cache[key] = .some(result)
         return result

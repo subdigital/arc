@@ -10,12 +10,14 @@ struct ListCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "Only tickets in this project (name).") var project: String?
     @Option(name: .long, help: "Only this status, e.g. todo or \"In Progress\". Repeatable.") var status: [String] = []
-    @Option(name: .long, help: "Only this priority: none, urgent, high, medium, low. Repeatable.") var priority: [String] = []
+    @Option(name: .long, help: "Only this priority: none, urgent, high, medium, low. Repeatable.") var priority:
+        [String] = []
     @Option(help: "Only direct children of this ticket. \(CLI.ticketReferenceHelp)") var parent: String?
     @Option(name: .long, help: "Only tickets with this label. Repeatable.") var label: [String] = []
     @Option(help: "Only tickets in this milestone (needs --project).") var milestone: String?
     @Option(name: .long, help: "Only tickets waiting on the user: user.") var waitingOn: String?
-    @Option(help: "Search title, description and identifier; an exact TEMP reference looks up the local ticket.") var query: String?
+    @Option(help: "Search title, description and identifier; an exact TEMP reference looks up the local ticket.")
+    var query: String?
     @Flag(name: .long, help: "Include Done and Canceled tickets.") var all = false
     @Option(help: "Return at most this many tickets.") var limit: Int?
 
@@ -48,7 +50,8 @@ struct CreateCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "create",
         abstract: "Create a ticket.",
-        discussion: "A project is required unless --parent is given; the new ticket then defaults to its parent's project."
+        discussion:
+            "A project is required unless --parent is given; the new ticket then defaults to its parent's project."
     )
     @OptionGroup var global: GlobalOptions
     @Option(name: [.short, .long], help: "The title.") var title: String
@@ -89,7 +92,8 @@ struct UpdateCommand: AsyncParsableCommand {
     @Option(help: "none, urgent, high, medium or low.") var priority: String?
     @Option(help: "Move to this project (name).") var project: String?
     @Option(help: "The parent ticket, or none. \(CLI.ticketReferenceHelp)") var parent: String?
-    @Option(name: .long, help: "Replace the labels with these (repeatable; new ones are created).") var label: [String] = []
+    @Option(name: .long, help: "Replace the labels with these (repeatable; new ones are created).") var label:
+        [String] = []
     @Flag(name: .long, help: "Remove all labels.") var clearLabels = false
     @Option(help: "A milestone of the project (name), or none.") var milestone: String?
     @Option(name: .long, help: "Who the ticket is waiting on: user, or none to clear.") var waitingOn: String?
@@ -116,7 +120,8 @@ struct CommentCommand: AsyncParsableCommand {
     )
     @OptionGroup var global: GlobalOptions
     @Argument(help: ArgumentHelp(CLI.ticketReferenceHelp)) var ticket: String
-    @Option(name: .long, help: "The specific agent posting the comment, such as Director, Engineer, or QA.") var agent: String?
+    @Option(name: .long, help: "The specific agent posting the comment, such as Director, Engineer, or QA.") var agent:
+        String?
     @Argument(help: "The Markdown comment. Use - to read it from stdin.") var body: String
 
     func run() async throws {

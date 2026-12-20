@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// Keyboard handling shared by the list and the board: arrows / J / K move the selection,
 /// Return opens, S and P open pickers, ⌘⌫ asks to delete.
@@ -53,8 +53,10 @@ struct TicketKeyboardNavigation: ViewModifier {
         switch press.key {
         case .downArrow: return select(model.neighbor(of: id, offset: 1))
         case .upArrow: return select(model.neighbor(of: id, offset: -1))
-        case .leftArrow where model.settings.layout == .board: return select(model.boardNeighbor(of: id, columnOffset: -1))
-        case .rightArrow where model.settings.layout == .board: return select(model.boardNeighbor(of: id, columnOffset: 1))
+        case .leftArrow where model.settings.layout == .board:
+            return select(model.boardNeighbor(of: id, columnOffset: -1))
+        case .rightArrow where model.settings.layout == .board:
+            return select(model.boardNeighbor(of: id, columnOffset: 1))
         case .return:
             if let id { app.open(ticket: id) }
             return .handled

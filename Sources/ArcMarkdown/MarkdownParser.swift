@@ -74,7 +74,7 @@ public enum MarkdownParser {
         /// Finds `[ ]`/`[x]` after the item's list marker, as UTF-8 offsets.
         func checkboxRange(of item: ListItem) -> Range<Int>? {
             guard let start = item.range?.lowerBound,
-                  start.line >= 1, start.line <= lineStarts.count
+                start.line >= 1, start.line <= lineStarts.count
             else { return nil }
             var index = lineStarts[start.line - 1] + start.column - 1
             guard index >= 0, index < bytes.count else { return nil }
@@ -82,9 +82,9 @@ public enum MarkdownParser {
             while index < bytes.count, bytes[index] != 0x20, bytes[index] != 0x09, bytes[index] != 0x0A { index += 1 }
             while index < bytes.count, bytes[index] == 0x20 || bytes[index] == 0x09 { index += 1 }
             guard index + 3 <= bytes.count,
-                  bytes[index] == UInt8(ascii: "["),
-                  [UInt8(ascii: " "), UInt8(ascii: "x"), UInt8(ascii: "X")].contains(bytes[index + 1]),
-                  bytes[index + 2] == UInt8(ascii: "]")
+                bytes[index] == UInt8(ascii: "["),
+                [UInt8(ascii: " "), UInt8(ascii: "x"), UInt8(ascii: "X")].contains(bytes[index + 1]),
+                bytes[index + 2] == UInt8(ascii: "]")
             else { return nil }
             return index..<(index + 3)
         }
@@ -170,11 +170,17 @@ public enum MarkdownParser {
             case let image as Image:
                 run(image.plainText, intent: intent)
             case let emphasis as Emphasis:
-                for child in emphasis.children { append(child, intent: intent.union(.emphasized), link: link, to: &output) }
+                for child in emphasis.children {
+                    append(child, intent: intent.union(.emphasized), link: link, to: &output)
+                }
             case let strong as Strong:
-                for child in strong.children { append(child, intent: intent.union(.stronglyEmphasized), link: link, to: &output) }
+                for child in strong.children {
+                    append(child, intent: intent.union(.stronglyEmphasized), link: link, to: &output)
+                }
             case let strike as Strikethrough:
-                for child in strike.children { append(child, intent: intent.union(.strikethrough), link: link, to: &output) }
+                for child in strike.children {
+                    append(child, intent: intent.union(.strikethrough), link: link, to: &output)
+                }
             case let anchor as Link:
                 let destination = anchor.destination.flatMap { URL(string: $0) } ?? link
                 for child in anchor.children { append(child, intent: intent, link: destination, to: &output) }

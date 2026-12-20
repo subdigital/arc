@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcMarkdown
 
 @Suite struct MarkdownLinkerTests {
@@ -13,9 +14,15 @@ import Testing
             for block in blocks {
                 switch block {
                 case .paragraph(let text), .heading(_, let text): found += linkRuns(text)
-                case .list(let list): list.items.forEach { visit($0.blocks) }
+                case .list(let list):
+                    for item in list.items {
+                        visit(item.blocks)
+                    }
                 case .quote(let inner): visit(inner)
-                case .table(let table): (table.header + table.rows.flatMap { $0 }).forEach { found += linkRuns($0) }
+                case .table(let table):
+                    for cell in table.header + table.rows.flatMap({ $0 }) {
+                        found += linkRuns(cell)
+                    }
                 default: break
                 }
             }
@@ -33,19 +40,22 @@ import Testing
     }
 
     private func linked(_ source: String, identifiers: Set<String>, urls: Bool = true) -> [(String, URL)] {
-        let index = MarkdownTicketIndex(idsByIdentifier: Dictionary(uniqueKeysWithValues: identifiers.map { ($0, UUID().uuidString) }))
+        let index = MarkdownTicketIndex(
+            idsByIdentifier: Dictionary(uniqueKeysWithValues: identifiers.map { ($0, UUID().uuidString) }))
         return links(MarkdownLinker.link(MarkdownParser.parse(source), tickets: index, detectURLs: urls))
     }
 
     @Test func importedPrefixesAreLinkedToo() {
         let result = linked("Duplicate of fic-123, not FIC-9 or ARC-1.", identifiers: ["FIC-123", "ARC-1"])
         #expect(result.map(\.0) == ["fic-123", "ARC-1"])
-        #expect(result.allSatisfy { if case .id = MarkdownLinker.ticketDestination(from: $0.1) { true } else { false } })
+        #expect(
+            result.allSatisfy { if case .id = MarkdownLinker.ticketDestination(from: $0.1) { true } else { false } })
     }
 
     @Test func legacyTicketURLsStillNavigate() {
         let result = linked("[Imported](arc://ticket/fic-7) and [local](arc://ticket/7)", known: [])
-        #expect(result.map { MarkdownLinker.ticketDestination(from: $0.1) } == [.reference("FIC-7"), .reference("ARC-7")])
+        #expect(
+            result.map { MarkdownLinker.ticketDestination(from: $0.1) } == [.reference("FIC-7"), .reference("ARC-7")])
         #expect(MarkdownLinker.ticketDestination(from: URL(string: "https://example.com/FIC-1")!) == nil)
     }
 
@@ -112,7 +122,8 @@ import Testing
     }
 
     @Test func bareURLsBecomeLinksWithoutTrailingPunctuation() {
-        let result = linked("Visit https://example.com/path?q=1. Also (https://example.com/a_(b)) and http://x.org, ok", known: [])
+        let result = linked(
+            "Visit https://example.com/path?q=1. Also (https://example.com/a_(b)) and http://x.org, ok", known: [])
         #expect(result.map(\.0) == ["https://example.com/path?q=1", "https://example.com/a_(b)", "http://x.org"])
         #expect(linked("see https://example.com", known: [], urls: false).isEmpty)
     }

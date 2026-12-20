@@ -21,7 +21,8 @@ enum TrackerSyncProductionUI {
             prepareJoin = arguments == [flag, prepareFlag]
             if prepareJoin {
                 guard let path = environment[ArcDatabase.pathEnvironmentKey], path.hasPrefix("/") else {
-                    throw ArcError.invalidArgument("Set ARC_DB_PATH to a new, absolute peer database path before using \(prepareFlag).")
+                    throw ArcError.invalidArgument(
+                        "Set ARC_DB_PATH to a new, absolute peer database path before using \(prepareFlag).")
                 }
             }
             path = ArcDatabase.resolvePath(environment: environment)
@@ -33,7 +34,8 @@ enum TrackerSyncProductionUI {
     ) throws -> (ArcStore, TrackerSyncSession) {
         let invocation = try Invocation(arguments: arguments, environment: environment)
         let container = try TrackerSyncProductionSigning.container(for: "Production sync")
-        let productionStore = try TrackerSyncProductionStore(path: invocation.path, container: container, prepareJoin: invocation.prepareJoin)
+        let productionStore = try TrackerSyncProductionStore(
+            path: invocation.path, container: container, prepareJoin: invocation.prepareJoin)
         return (productionStore.store, session(for: productionStore))
     }
 
@@ -42,7 +44,8 @@ enum TrackerSyncProductionUI {
         defaultPath: String = ArcDatabase.resolvePath(environment: [:]), defaults: UserDefaults = .standard,
         peerRoot: URL = TrackerSyncProductionSetup.defaultPeerRoot,
         signedContainer: () throws -> String = { try TrackerSyncProductionSigning.container(for: "iCloud Sync") },
-        makeSession: @MainActor (TrackerSyncProductionStore, TrackerSyncDataSelection?, URL) -> TrackerSyncSession = session
+        makeSession: @MainActor (TrackerSyncProductionStore, TrackerSyncDataSelection?, URL) -> TrackerSyncSession =
+            session
     ) throws -> (store: ArcStore, session: TrackerSyncSession?, warning: String?) {
         let hasOverride = !(environment[ArcDatabase.pathEnvironmentKey] ?? "").isEmpty
         let path = hasOverride ? ArcDatabase.resolvePath(environment: environment) : defaultPath
@@ -60,8 +63,10 @@ enum TrackerSyncProductionUI {
         return (production.store, makeSession(production, selection, peerRoot), selection?.warning)
     }
 
-    @MainActor static func session(for production: TrackerSyncProductionStore, dataSelection: TrackerSyncDataSelection? = nil,
-                                   peerRoot: URL = TrackerSyncProductionSetup.defaultPeerRoot) -> TrackerSyncSession {
+    @MainActor static func session(
+        for production: TrackerSyncProductionStore, dataSelection: TrackerSyncDataSelection? = nil,
+        peerRoot: URL = TrackerSyncProductionSetup.defaultPeerRoot
+    ) -> TrackerSyncSession {
         TrackerSyncProductionSessions.session(for: production, dataSelection: dataSelection, peerRoot: peerRoot)
     }
 

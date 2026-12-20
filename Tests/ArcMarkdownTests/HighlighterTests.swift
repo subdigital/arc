@@ -1,30 +1,32 @@
 import Foundation
 import Testing
-#if canImport(AppKit)
-import AppKit
-#else
-import UIKit
-#endif
+
 @testable import ArcMarkdown
+
+#if canImport(AppKit)
+    import AppKit
+#else
+    import UIKit
+#endif
 
 @Suite struct HighlighterTests {
     #if canImport(AppKit)
-    private func colors(_ text: AttributedString) -> Set<NSColor> {
-        Set(text.runs.compactMap { $0.appKit.foregroundColor })
-    }
+        private func colors(_ text: AttributedString) -> Set<NSColor> {
+            Set(text.runs.compactMap { $0.appKit.foregroundColor })
+        }
     #else
-    private func colors(_ text: AttributedString) -> Set<UIColor> {
-        Set(text.runs.compactMap { $0.uiKit.foregroundColor })
-    }
+        private func colors(_ text: AttributedString) -> Set<UIColor> {
+            Set(text.runs.compactMap { $0.uiKit.foregroundColor })
+        }
     #endif
 
     @Test func swiftProducesSeveralColoredRuns() async throws {
         let highlighter = HighlightSwiftHighlighter()
         let code = """
-        // greeting
-        let message = "hello"
-        func add(_ a: Int, _ b: Int) -> Int { return a + b }
-        """
+            // greeting
+            let message = "hello"
+            func add(_ a: Int, _ b: Int) -> Int { return a + b }
+            """
         let result = try #require(await highlighter.highlight(code, language: "swift"))
         #expect(String(result.characters).trimmingCharacters(in: .whitespacesAndNewlines) == code)
         #expect(result.runs.count > 5)

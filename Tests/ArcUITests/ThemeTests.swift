@@ -1,6 +1,7 @@
 import ArcMarkdown
 import SwiftUI
 import Testing
+
 @testable import ArcUI
 
 @Suite struct ThemeTests {
@@ -15,9 +16,9 @@ import Testing
 
     @Test func rowsMeetThePlatformMinimumHeight() {
         #if os(macOS)
-        #expect(Theme.rowHeight == 32)
+            #expect(Theme.rowHeight == 32)
         #else
-        #expect(Theme.rowHeight >= 44)
+            #expect(Theme.rowHeight >= 44)
         #endif
     }
 }

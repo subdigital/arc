@@ -105,7 +105,8 @@ package struct PriorityGlyph: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.22).fill(Theme.urgent)
                     VStack(spacing: size * 0.08) {
-                        RoundedRectangle(cornerRadius: 0.5).fill(Theme.bgContent).frame(width: size * 0.14, height: size * 0.36)
+                        RoundedRectangle(cornerRadius: 0.5).fill(Theme.bgContent).frame(
+                            width: size * 0.14, height: size * 0.36)
                         Circle().fill(Theme.bgContent).frame(width: size * 0.16, height: size * 0.16)
                     }
                 }

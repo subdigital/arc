@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// A multiline composer with enough height to remain readable inside a ScrollView.
 /// Return inserts a newline; Command-Return submits via the button's shortcut.
@@ -47,9 +47,11 @@ struct MultilineTextEditor: View {
                     .padding(.vertical, 8)
                     .fixedSize(horizontal: false, vertical: true)
                     .hidden()
-                    .background(GeometryReader { proxy in
-                        Color.clear.onChange(of: proxy.size.height, initial: true) { _, h in contentHeight = h }
-                    })
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear.onChange(of: proxy.size.height, initial: true) { _, h in contentHeight = h }
+                        }
+                    )
                     .accessibilityHidden(true)
             }
             .overlay(alignment: .topLeading) {

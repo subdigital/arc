@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct TrackerSyncLocalBackupTests {
@@ -14,7 +15,7 @@ import Testing
             try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
         }
         let ticket = try await store.task("Only in the WAL", in: project)
-        let payload = Data((0 ..< 600_000).map { UInt8(truncatingIfNeeded: $0) })
+        let payload = Data((0..<600_000).map { UInt8(truncatingIfNeeded: $0) })
         let file = try await store.addFile(ticketId: ticket.id, data: payload, filename: "Attachment.bin")
         let path = try #require(file.path)
         _ = try AttachmentFiles.store(Data(), at: "linear/cache/empty.bin", in: store.attachmentsDirectory)
@@ -33,13 +34,18 @@ import Testing
         #expect(receipt.attachmentFileCount == 2)
         let directoryEntries = try Set(FileManager.default.contentsOfDirectory(atPath: receipt.directory.path))
         let header = try Data(contentsOf: receipt.database, options: .mappedIfSafe)
-        #expect(Array(header[18 ... 19]) == [1, 1])
+        #expect(Array(header[18...19]) == [1, 1])
         #expect(directoryEntries == ["arc.sqlite", "attachments"])
         #expect(try Fixture.ticketTitles(in: receipt.database) == [ticket.title])
-        #expect(try Fixture.readDatabase(receipt.database) { try String.fetchOne($0, sql: "SELECT path FROM attachment") } == path)
+        #expect(
+            try Fixture.readDatabase(receipt.database) { try String.fetchOne($0, sql: "SELECT path FROM attachment") }
+                == path)
         #expect(try Data(contentsOf: receipt.attachments.appendingPathComponent(path)) == payload)
         #expect(try Data(contentsOf: receipt.attachments.appendingPathComponent("linear/cache/empty.bin")).isEmpty)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: receipt.attachments.appendingPathComponent("empty").path).isEmpty)
+        #expect(
+            try FileManager.default.contentsOfDirectory(
+                atPath: receipt.attachments.appendingPathComponent("empty").path
+            ).isEmpty)
         #expect(try Fixture.permissions(of: receipt.attachments.appendingPathComponent(path)) == 0o600)
         let original = try #require(store.fileURL(for: file))
         try Data([0]).write(to: original)
@@ -87,7 +93,10 @@ import Testing
             try Data([1, 0]).write(to: file)
         }
 
-        #expect(throws: ArcError.conflict("The backup could not verify the local bytes for 'File.bin'. Restore the attachment and try again.")) {
+        #expect(
+            throws: ArcError.conflict(
+                "The backup could not verify the local bytes for 'File.bin'. Restore the attachment and try again.")
+        ) {
             try fixture.backUp()
         }
         try fixture.expectNothingPublished()
@@ -175,8 +184,9 @@ import Testing
         #expect(throws: ArcError.self) { try fixture.backUp() }
         #expect(try Data(contentsOf: fixture.backupRoot) == Data([7]))
         try FileManager.default.removeItem(at: fixture.backupRoot)
-        try FileManager.default.createDirectory(at: fixture.backupRoot, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o755])
+        try FileManager.default.createDirectory(
+            at: fixture.backupRoot, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o755])
         #expect(throws: ArcError.self) { try fixture.backUp() }
         try fixture.expectNothingPublished()
     }

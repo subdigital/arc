@@ -11,7 +11,10 @@ package struct TicketDraft: Codable, Equatable {
     package var priority: TicketPriority
     package var createMore: Bool
 
-    package init(title: String, details: String, pendingPastedImages: [PendingPastedImage], projectID: String? = nil, parentID: String? = nil, status: TicketStatus, priority: TicketPriority, createMore: Bool) {
+    package init(
+        title: String, details: String, pendingPastedImages: [PendingPastedImage], projectID: String? = nil,
+        parentID: String? = nil, status: TicketStatus, priority: TicketPriority, createMore: Bool
+    ) {
         self.title = title
         self.details = details
         self.pendingPastedImages = pendingPastedImages

@@ -1,5 +1,5 @@
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// All keyboard shortcuts, grouped. Opened with `?`; Esc (or `?` again) closes it.
 struct ShortcutsOverlay: View {
@@ -13,38 +13,46 @@ struct ShortcutsOverlay: View {
     }
 
     private let sections: [Section] = [
-        Section(title: "Anywhere", items: [
-            ("C", "New task"),
-            ("⌘N", "New project"),
-            ("⇧⌘N", "New window (own screen, layout and filters)"),
-            ("⌘O", "Search tickets by number, title or description"),
-            ("⌘B", "Switch between list and board"),
-            ("⌘.", "Copy the current ticket ID"),
-            ("⌘L", "Add or remove labels (ticket page)"),
-            ("⌘←  ⌘→", "Back / forward (also ⌘[ ⌘])"),
-            ("?", "Show this panel"),
-            ("⌘,", "Settings"),
-        ]),
-        Section(title: "List and board", items: [
-            ("↑ ↓  or  K J", "Move selection"),
-            ("← →", "Move between board columns"),
-            ("↩", "Open the selected ticket"),
-            ("X", "Tick / untick the row (multi-select)"),
-            ("⇧ click", "Tick a range of rows"),
-            ("S", "Change status (all ticked rows)"),
-            ("P", "Change priority (all ticked rows)"),
-            ("⌘⌫", "Delete (asks first)"),
-            ("Esc", "Clear the selection"),
-        ]),
-        Section(title: "Ticket page", items: [
-            ("Esc", "Go back"),
-            ("⌘↩", "Post comment"),
-            ("⌘⌫", "Delete (asks first)"),
-        ]),
-        Section(title: "New ticket form", items: [
-            ("⌘↩", "Create"),
-            ("Esc", "Cancel"),
-        ]),
+        Section(
+            title: "Anywhere",
+            items: [
+                ("C", "New task"),
+                ("⌘N", "New project"),
+                ("⇧⌘N", "New window (own screen, layout and filters)"),
+                ("⌘O", "Search tickets by number, title or description"),
+                ("⌘B", "Switch between list and board"),
+                ("⌘.", "Copy the current ticket ID"),
+                ("⌘L", "Add or remove labels (ticket page)"),
+                ("⌘←  ⌘→", "Back / forward (also ⌘[ ⌘])"),
+                ("?", "Show this panel"),
+                ("⌘,", "Settings"),
+            ]),
+        Section(
+            title: "List and board",
+            items: [
+                ("↑ ↓  or  K J", "Move selection"),
+                ("← →", "Move between board columns"),
+                ("↩", "Open the selected ticket"),
+                ("X", "Tick / untick the row (multi-select)"),
+                ("⇧ click", "Tick a range of rows"),
+                ("S", "Change status (all ticked rows)"),
+                ("P", "Change priority (all ticked rows)"),
+                ("⌘⌫", "Delete (asks first)"),
+                ("Esc", "Clear the selection"),
+            ]),
+        Section(
+            title: "Ticket page",
+            items: [
+                ("Esc", "Go back"),
+                ("⌘↩", "Post comment"),
+                ("⌘⌫", "Delete (asks first)"),
+            ]),
+        Section(
+            title: "New ticket form",
+            items: [
+                ("⌘↩", "Create"),
+                ("Esc", "Cancel"),
+            ]),
     ]
 
     var body: some View {
@@ -84,7 +92,7 @@ struct ShortcutsOverlay: View {
             if press.key == .escape || press.characters == "?" {
                 close()
             }
-            return .handled // modal: nothing underneath should see keys
+            return .handled  // modal: nothing underneath should see keys
         }
         .accessibilityAddTraits(.isModal)
     }

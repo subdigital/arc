@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct QueryTests {
@@ -7,12 +8,12 @@ import Testing
         let store: ArcStore
         let website: Project
         let api: Project
-        let epic: Ticket      // ARC-1 (website), parent of ARC-2
-        let linked: Ticket    // ARC-2 website, child of ARC-1, in progress, high
-        let plain: Ticket     // ARC-3 website, todo
-        let done: Ticket      // ARC-4 website, done
-        let sub: Ticket       // ARC-5 child of ARC-2
-        let apiTask: Ticket   // ARC-6 api, todo, urgent
+        let epic: Ticket  // ARC-1 (website), parent of ARC-2
+        let linked: Ticket  // ARC-2 website, child of ARC-1, in progress, high
+        let plain: Ticket  // ARC-3 website, todo
+        let done: Ticket  // ARC-4 website, done
+        let sub: Ticket  // ARC-5 child of ARC-2
+        let apiTask: Ticket  // ARC-6 api, todo, urgent
     }
 
     private func fixture() async throws -> Fixture {
@@ -20,14 +21,17 @@ import Testing
         let website = try await store.createProject(name: "Website")
         let api = try await store.createProject(name: "API")
         let epic = try await store.task("Launch", in: website)
-        let linked = try await store.createTicket(NewTicket(
-            title: "Build footer", description: "uses OAuth", projectId: website.id, parentId: epic.id,
-            status: .inProgress, priority: .high))
+        let linked = try await store.createTicket(
+            NewTicket(
+                title: "Build footer", description: "uses OAuth", projectId: website.id, parentId: epic.id,
+                status: .inProgress, priority: .high))
         let plain = try await store.task("Write copy", in: website)
         let done = try await store.task("Old thing", in: website, status: .done)
         let sub = try await store.child("Footer links", of: linked)
         let apiTask = try await store.createTicket(NewTicket(title: "Add OAuth", projectId: api.id, priority: .urgent))
-        return Fixture(store: store, website: website, api: api, epic: epic, linked: linked, plain: plain, done: done, sub: sub, apiTask: apiTask)
+        return Fixture(
+            store: store, website: website, api: api, epic: epic, linked: linked, plain: plain, done: done, sub: sub,
+            apiTask: apiTask)
     }
 
     private func numbers(_ f: Fixture, _ query: TicketQuery) async throws -> [Int] {

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 struct CLIResult {
@@ -39,8 +40,11 @@ func ticketReferenceFixture(path: String) async throws -> ArcStore {
     _ = try await store.createTicket(NewTicket(title: "Legacy ARC", projectId: project.id))
     let imported = try await store.createTicket(NewTicket(title: "Imported", projectId: project.id))
     try await store.write { db in
-        try db.execute(sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:import' WHERE id = ?", arguments: [imported.id])
-        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+        try db.execute(
+            sql: "UPDATE ticket SET prefix = 'FIC', number = 7, external_id = 'test:import' WHERE id = ?",
+            arguments: [imported.id])
+        try db.execute(
+            sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
     }
     return store
 }
@@ -52,10 +56,11 @@ func collidingTempReferences(path: String) async throws -> (ArcStore, Ticket, St
     let local = try await store.createTicket(NewTicket(title: "Local", projectId: project.id))
     let importedID = UUID().uuidString
     try await store.write { db in
-        try db.execute(sql: """
-            INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
-            VALUES (?, 'TEMP', 1, ?, 'Linear', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
-            """, arguments: [importedID, project.id])
+        try db.execute(
+            sql: """
+                INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
+                VALUES (?, 'TEMP', 1, ?, 'Linear', 'todo', 0, 0, 1, 1, 'linear:issue:fixture')
+                """, arguments: [importedID, project.id])
     }
     return (store, local, importedID)
 }
@@ -63,7 +68,9 @@ func collidingTempReferences(path: String) async throws -> (ArcStore, Ticket, St
 /// Runs the built `arc` binary against an isolated database.
 @discardableResult
 /// Change notifications are suppressed unless `notify` is true, so parallel tests do not wake each other's listeners.
-func runArc(_ arguments: [String], db: String, stdin: String? = nil, home: String? = nil, notify: Bool = false) throws -> CLIResult {
+func runArc(_ arguments: [String], db: String, stdin: String? = nil, home: String? = nil, notify: Bool = false) throws
+    -> CLIResult
+{
     let process = Process()
     process.executableURL = arcExecutableURL
     process.arguments = arguments
@@ -77,10 +84,12 @@ func runArc(_ arguments: [String], db: String, stdin: String? = nil, home: Strin
     let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("arc-run-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: scratch) }
-    let outURL = scratch.appendingPathComponent("stdout"), errURL = scratch.appendingPathComponent("stderr")
+    let outURL = scratch.appendingPathComponent("stdout")
+    let errURL = scratch.appendingPathComponent("stderr")
     FileManager.default.createFile(atPath: outURL.path, contents: nil)
     FileManager.default.createFile(atPath: errURL.path, contents: nil)
-    let out = try FileHandle(forWritingTo: outURL), err = try FileHandle(forWritingTo: errURL)
+    let out = try FileHandle(forWritingTo: outURL)
+    let err = try FileHandle(forWritingTo: errURL)
     let input = Pipe()
     process.standardOutput = out
     process.standardError = err

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct ReferenceTests {
@@ -35,7 +36,9 @@ import Testing
         } catch {}
     }
 
-    @Test(arguments: [("none", TicketPriority.none), ("Urgent", .urgent), ("HIGH", .high), ("medium", .medium), ("low", .low)])
+    @Test(arguments: [
+        ("none", TicketPriority.none), ("Urgent", .urgent), ("HIGH", .high), ("medium", .medium), ("low", .low),
+    ])
     func priorities(input: String, expected: TicketPriority) throws {
         #expect(try Reference.priority(input) == expected)
     }
@@ -69,9 +72,13 @@ import Testing
         if deletePromotedTicket { try await store.deleteTicket(id: local.id) }
         let other = try await store.task("Unrelated", in: project)
         try await store.write { db in
-            try db.execute(sql: "UPDATE ticket SET number = 1, external_id = 'linear:issue:fixture' WHERE id = ?", arguments: [other.id])
+            try db.execute(
+                sql: "UPDATE ticket SET number = 1, external_id = 'linear:issue:fixture' WHERE id = ?",
+                arguments: [other.id])
         }
-        let conflict = ArcError.conflict("Ticket reference TEMP-1 matches both a local alias and an imported key. Use local:TEMP-1 or linear:TEMP-1.")
+        let conflict = ArcError.conflict(
+            "Ticket reference TEMP-1 matches both a local alias and an imported key. Use local:TEMP-1 or linear:TEMP-1."
+        )
         await #expect(throws: conflict) { try await store.resolveTicket("temp-1") }
         await #expect(throws: conflict) { try await store.ticketDetail(reference: "temp-1") }
         #expect(try await store.tickets(matching: TicketQuery(text: "temp-1")).isEmpty)

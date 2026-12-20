@@ -24,7 +24,8 @@ enum FileDownloader {
                     if manager.fileExists(atPath: item.destination.path) {
                         cached += 1
                     } else {
-                        try manager.createDirectory(at: item.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try manager.createDirectory(
+                            at: item.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try manager.moveItem(at: item.file, to: item.destination)
                         if item.prefetched { cached += 1 } else { downloaded += 1 }
                     }
@@ -38,17 +39,24 @@ enum FileDownloader {
 
     /// The cache key for a hosted upload: its URL without the query (signed links carry a changing token).
     static func key(for urlString: String) -> String {
-        let stable = urlString.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? urlString
+        let stable =
+            urlString.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init)
+            ?? urlString
         return SHA256.hash(data: Data(stable.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16).description
     }
 
     /// `prefetched` may contain files laid out like `cache` (`<key>/<filename>`) that were saved while a signed link was still valid.
-    static func download(urls: [String], names: [String: String], into staging: URL, cache: URL, prefetched: URL) async -> Result {
+    static func download(urls: [String], names: [String: String], into staging: URL, cache: URL, prefetched: URL) async
+        -> Result
+    {
         var result = Result()
         let fm = FileManager.default
         var pending: [(url: String, item: Result.StagedFile)] = []
         for urlString in urls {
-            guard let url = URL(string: urlString) else { result.failed.append(urlString); continue }
+            guard let url = URL(string: urlString) else {
+                result.failed.append(urlString)
+                continue
+            }
             let digest = key(for: urlString)
             let urlName = ArcStore.safeFilename(url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent)
             // Prefer the file's real name (from the embed that mentions it) so it keeps its extension.
@@ -103,9 +111,11 @@ enum FileDownloader {
         request.timeoutInterval = 60
         for attempt in 0..<2 {
             if let (data, response) = try? await URLSession.shared.data(for: request),
-               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode)
+            {
                 do {
-                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.createDirectory(
+                        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try data.write(to: destination, options: .atomic)
                     return destination
                 } catch { return nil }

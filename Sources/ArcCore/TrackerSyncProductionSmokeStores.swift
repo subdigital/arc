@@ -12,13 +12,9 @@ package struct TrackerSyncProductionSmokeStores {
         package let store: ArcStore
         fileprivate let trackerID: UUID
 
-        fileprivate init(store: ArcStore, trackerID: UUID) {
-            self.store = store
-            self.trackerID = trackerID
-        }
-
         func permits(_ scope: TrackerSyncScope, for store: ArcStore) -> Bool {
-            store === self.store && scope.environment == TrackerSyncProductionSmokeStores.environment && scope.trackerID == trackerID
+            store === self.store && scope.environment == TrackerSyncProductionSmokeStores.environment
+                && scope.trackerID == trackerID
         }
     }
 
@@ -27,7 +23,8 @@ package struct TrackerSyncProductionSmokeStores {
     package let peer: ScratchStore
 
     package static func directory(for trackerID: UUID) -> URL {
-        TrackerSyncScratchDirectory.root.appendingPathComponent("arc-tracker-production-smoke-\(trackerID.uuidString)", isDirectory: true)
+        TrackerSyncScratchDirectory.root.appendingPathComponent(
+            "arc-tracker-production-smoke-\(trackerID.uuidString)", isDirectory: true)
     }
 
     package init(trackerID: UUID) throws {
@@ -35,9 +32,12 @@ package struct TrackerSyncProductionSmokeStores {
         let marker = directory.appendingPathComponent(Self.markerName)
         var info = stat()
         guard try FileManager.default.contentsOfDirectory(atPath: directory.path) == [Self.markerName],
-              lstat(marker.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
-              info.st_nlink == 1, info.st_mode & 0o077 == 0, info.st_size == 0 else {
-            throw ArcError.invalidArgument("Production smoke requires a fresh disposable directory containing only a private empty \(Self.markerName) marker.")
+            lstat(marker.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+            info.st_nlink == 1, info.st_mode & 0o077 == 0, info.st_size == 0
+        else {
+            throw ArcError.invalidArgument(
+                "Production smoke requires a fresh disposable directory containing only a private empty \(Self.markerName) marker."
+            )
         }
 
         self.trackerID = trackerID
@@ -49,11 +49,13 @@ package struct TrackerSyncProductionSmokeStores {
     private static func createStore(in directory: URL, name: String, trackerID: UUID) throws -> ScratchStore {
         let child = directory.appendingPathComponent(name, isDirectory: true)
         guard mkdir(child.path, S_IRWXU) == 0 else {
-            throw ArcError.invalidArgument("Could not claim a fresh Production smoke directory (errno \(errno)). Use a new tracker UUID.")
+            throw ArcError.invalidArgument(
+                "Could not claim a fresh Production smoke directory (errno \(errno)). Use a new tracker UUID.")
         }
         let store = try TrackerSyncScratchDirectory(directory: child).createFreshStore()
         try store.pool.write { db in
-            try db.execute(sql: "INSERT INTO meta (key, value) VALUES (?, ?)", arguments: [databaseMarker, trackerID.uuidString])
+            try db.execute(
+                sql: "INSERT INTO meta (key, value) VALUES (?, ?)", arguments: [databaseMarker, trackerID.uuidString])
         }
         return ScratchStore(store: store, trackerID: trackerID)
     }

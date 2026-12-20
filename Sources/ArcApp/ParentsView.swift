@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// The Parents sidebar entry: tickets that have children, grouped by project, with progress.
 struct ParentsOverview: View {
@@ -39,7 +39,8 @@ struct ParentsOverview: View {
                             } header: {
                                 HStack {
                                     Text(group.project).font(Theme.headerFont).foregroundStyle(Theme.textPrimary)
-                                    Text("\(group.parents.count)").font(Theme.metaFont).foregroundStyle(Theme.textSecondary)
+                                    Text("\(group.parents.count)").font(Theme.metaFont).foregroundStyle(
+                                        Theme.textSecondary)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 14)
@@ -108,7 +109,9 @@ private struct ParentRow: View {
             Button("Delete…", role: .destructive) { app.pendingDeletion = parent.ticket.id }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(parent.ticket.identifier), \(parent.ticket.title), \(parent.done) of \(parent.total) done")
+        .accessibilityLabel(
+            "\(parent.ticket.identifier), \(parent.ticket.title), \(parent.done) of \(parent.total) done"
+        )
         .accessibilityAddTraits(.isButton)
     }
 }

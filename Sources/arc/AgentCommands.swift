@@ -30,7 +30,8 @@ struct SkillCommand: AsyncParsableCommand {
     struct Install: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install the Arc skill (SKILL.md) for coding agents.",
-            discussion: "Writes <dir>/arc/SKILL.md; <dir> defaults to ~/.claude/skills. An existing, different file is kept unless --force."
+            discussion:
+                "Writes <dir>/arc/SKILL.md; <dir> defaults to ~/.claude/skills. An existing, different file is kept unless --force."
         )
         @OptionGroup var global: GlobalOptions
         @Option(help: "The skills directory to install into.") var dir: String?
@@ -38,7 +39,9 @@ struct SkillCommand: AsyncParsableCommand {
 
         func run() async throws {
             do {
-                let directory = dir.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+                let directory = dir.map {
+                    URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
+                }
                 let result = try ArcSkill.install(into: directory, force: force)
                 if global.json {
                     print(try ArcJSON.string(result))

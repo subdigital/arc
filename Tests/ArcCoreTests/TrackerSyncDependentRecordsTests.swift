@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite(.timeLimit(.minutes(1))) struct TrackerSyncDependentRecordsTests {
@@ -14,7 +15,8 @@ import Testing
         let secondWriter = try ArcStore(path: source.path)
         await #expect(throws: ArcError.self) {
             try await secondWriter.pool.write { db in
-                try db.execute(sql: "UPDATE comment SET body = 'Not committed' WHERE id = ?", arguments: [graph.reply.id])
+                try db.execute(
+                    sql: "UPDATE comment SET body = 'Not committed' WHERE id = ?", arguments: [graph.reply.id])
                 try db.execute(sql: "DELETE FROM project WHERE id = ?", arguments: [graph.project.id])
                 throw ArcError.conflict("Rollback fixture")
             }
@@ -43,8 +45,12 @@ import Testing
         let (source, receiver, cloud) = try await replicas()
         let graph = try await createGraph(source)
         try await source.write { db in
-            try db.execute(sql: "UPDATE comment SET external_id = 'linear:comment:fixture' WHERE id = ?", arguments: [graph.reply.id])
-            try db.execute(sql: "UPDATE attachment SET external_id = 'linear:link:fixture' WHERE id = ?", arguments: [graph.link.id])
+            try db.execute(
+                sql: "UPDATE comment SET external_id = 'linear:comment:fixture' WHERE id = ?",
+                arguments: [graph.reply.id])
+            try db.execute(
+                sql: "UPDATE attachment SET external_id = 'linear:link:fixture' WHERE id = ?",
+                arguments: [graph.link.id])
         }
         let symmetric = key(.relation, [graph.first.id, graph.second.id].sorted().joined(separator: ":") + ":related")
         let original = try #require(try await source.read { try TrackerSyncStorage.pendingChange($0, for: symmetric) })
@@ -63,8 +69,12 @@ import Testing
         try await sync(receiver, cloud)
         #expect(await cloud.saved.filter { $0.key == symmetric }.count == 1)
         #expect(await cloud.saved.first { $0.key == symmetric }?.body.fields?.contains(receiverRelation.id) == false)
-        #expect(try await receiver.read { try String.fetchAll($0, sql: "SELECT id FROM relation WHERE type = 'related'") } == [receiverRelation.id])
-        #expect(try await source.read { try String.fetchAll($0, sql: "SELECT id FROM relation WHERE type = 'related'") } == oldIDs)
+        #expect(
+            try await receiver.read { try String.fetchAll($0, sql: "SELECT id FROM relation WHERE type = 'related'") }
+                == [receiverRelation.id])
+        #expect(
+            try await source.read { try String.fetchAll($0, sql: "SELECT id FROM relation WHERE type = 'related'") }
+                == oldIDs)
 
         _ = try await source.addRelation(from: graph.first.id, to: graph.second.id, type: .duplicate)
         _ = try await receiver.addRelation(from: graph.second.id, to: graph.first.id, type: .duplicate)
@@ -78,23 +88,31 @@ import Testing
             try db.execute(sql: "UPDATE attachment SET title = 'Cloud title' WHERE id = ?", arguments: [graph.link.id])
         }
         try await receiver.write { db in
-            try db.execute(sql: "UPDATE attachment SET url = 'https://example.org/' WHERE id = ?", arguments: [graph.link.id])
+            try db.execute(
+                sql: "UPDATE attachment SET url = 'https://example.org/' WHERE id = ?", arguments: [graph.link.id])
         }
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         try await sync(source, cloud)
         for store in [source, receiver] {
-            let reply = try #require(try await store.comments(ticketId: graph.first.id).first { $0.id == graph.reply.id })
-            #expect(reply.body == "Cloud body" && reply.parentId == graph.comment.id && reply.externalId == "linear:comment:fixture")
+            let reply = try #require(
+                try await store.comments(ticketId: graph.first.id).first { $0.id == graph.reply.id })
+            #expect(
+                reply.body == "Cloud body" && reply.parentId == graph.comment.id
+                    && reply.externalId == "linear:comment:fixture")
             let link = try #require(try await store.attachments(ticketId: graph.first.id).first)
-            #expect(link.title == "Cloud title" && link.url == "https://example.org/" && link.externalId == "linear:link:fixture")
+            #expect(
+                link.title == "Cloud title" && link.url == "https://example.org/"
+                    && link.externalId == "linear:link:fixture")
             let milestone = try await store.milestone(id: graph.milestone.id)
             #expect(milestone.name == "Cloud milestone" && milestone.description == "Peer description")
             let labels = try await store.labels(ticketId: graph.first.id)
             #expect(labels.map(\.name) == ["Cloud label"] && labels.map(\.color) == ["#654321"])
             let relations = try await store.relations(ticketId: graph.first.id)
             #expect(relations.related.map(\.id) == [graph.second.id])
-            #expect(relations.duplicateOf.map(\.id) == [graph.second.id] && relations.duplicatedBy.map(\.id) == [graph.second.id])
+            #expect(
+                relations.duplicateOf.map(\.id) == [graph.second.id]
+                    && relations.duplicatedBy.map(\.id) == [graph.second.id])
             #expect(try await store.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
         }
         let conflicts = try TrackerSyncConflict.list(path: receiver.path)
@@ -116,7 +134,10 @@ import Testing
         await cloud.setPageSize(1)
         try await sync(receiver, cloud)
         #expect(try await receiver.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox") } == 7)
-        #expect(try await receiver.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_blocked = 1") } == 0)
+        #expect(
+            try await receiver.read {
+                try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_blocked = 1")
+            } == 0)
         try receiver.pool.close()
         let reopened = try ArcStore(path: receiver.path)
         for record in records.reversed() where !earlier.contains(record.key.kind) {
@@ -124,7 +145,9 @@ import Testing
         }
         try await sync(reopened, cloud)
         #expect(try await reopened.ticket(id: graph.first.id).milestoneId == graph.milestone.id)
-        #expect(try await reopened.comments(ticketId: graph.first.id).first { $0.id == graph.reply.id }?.parentId == graph.comment.id)
+        #expect(
+            try await reopened.comments(ticketId: graph.first.id).first { $0.id == graph.reply.id }?.parentId
+                == graph.comment.id)
         #expect(try await reopened.labels(ticketId: graph.first.id).map(\.id) == [graph.label.id])
         #expect(try await reopened.attachments(ticketId: graph.first.id).map(\.id) == [graph.link.id])
         #expect(try await reopened.relations(ticketId: graph.first.id).related.map(\.id) == [graph.second.id])
@@ -139,13 +162,17 @@ import Testing
         try await sync(receiver, cloud)
         _ = try await receiver.updateMilestone(id: graph.milestone.id, description: "Offline milestone")
         _ = try await receiver.updateComment(id: graph.reply.id, body: "Offline reply")
-        let newReply = try await receiver.addComment(ticketId: graph.first.id, body: "New offline reply", author: .agent, parentId: graph.reply.id)
+        let newReply = try await receiver.addComment(
+            ticketId: graph.first.id, body: "New offline reply", author: .agent, parentId: graph.reply.id)
         _ = try await receiver.addRelation(from: graph.second.id, to: graph.first.id, type: .blocks)
         _ = try await receiver.addLink(ticketId: graph.first.id, title: "Offline link", url: "https://example.org/")
         try await receiver.write { db in
-            try db.execute(sql: "UPDATE attachment SET title = 'Offline title' WHERE id = ?", arguments: [graph.link.id])
+            try db.execute(
+                sql: "UPDATE attachment SET title = 'Offline title' WHERE id = ?", arguments: [graph.link.id])
         }
-        let stale = await cloud.saved.filter { [.milestone, .comment, .attachment, .relation, .ticketLabel].contains($0.key.kind) }
+        let stale = await cloud.saved.filter {
+            [.milestone, .comment, .attachment, .relation, .ticketLabel].contains($0.key.kind)
+        }
         _ = await cloud.publish(key(.project, graph.project.id), fields: nil)
         try await sync(receiver, cloud)
         try receiver.pool.close()
@@ -157,7 +184,8 @@ import Testing
         #expect(conflicts.contains { $0.entityId == newReply.id && $0.reason == "ticket_delete" })
         #expect(conflicts.contains { $0.entityId == graph.reply.id })
         for conflict in conflicts {
-            #expect(try TrackerSyncConflict.detail(id: conflict.id, path: reopened.path).localFieldsJSON().isEmpty == false)
+            #expect(
+                try TrackerSyncConflict.detail(id: conflict.id, path: reopened.path).localFieldsJSON().isEmpty == false)
         }
         #expect(try await reopened.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
         #expect(try await reopened.comments(ticketId: graph.first.id).isEmpty)
@@ -174,11 +202,14 @@ import Testing
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         _ = try await receiver.updateTicket(id: graph.first.id, TicketPatch(title: "Keep local title"))
-        _ = try await receiver.updateTicket(id: graph.second.id, TicketPatch(description: "Keep local description", milestoneId: .set(graph.milestone.id)))
+        _ = try await receiver.updateTicket(
+            id: graph.second.id,
+            TicketPatch(description: "Keep local description", milestoneId: .set(graph.milestone.id)))
         let firstKey = key(.ticket, graph.first.id)
         let original = try #require(await cloud.storedRecord(for: firstKey))
         _ = await cloud.publish(key(.milestone, graph.milestone.id), fields: nil)
-        _ = await cloud.publish(firstKey, fields: original.body.fields, assignedArcNumber: original.body.assignedArcNumber)
+        _ = await cloud.publish(
+            firstKey, fields: original.body.fields, assignedArcNumber: original.body.assignedArcNumber)
         try await sync(receiver, cloud)
         let first = try await receiver.ticket(id: graph.first.id)
         let second = try await receiver.ticket(id: graph.second.id)
@@ -202,7 +233,8 @@ import Testing
         let acceptedTicket = try #require(await cloud.storedRecord(for: ticketKey))
         let movedMilestone = try patch(acceptedMilestone.body.fields, ["projectId": destination.id])
         let movedTicket = try patch(acceptedTicket.body.fields, ["projectId": destination.id])
-        _ = await cloud.publish(ticketKey, fields: movedTicket, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
+        _ = await cloud.publish(
+            ticketKey, fields: movedTicket, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
         _ = await cloud.publish(milestoneKey, fields: movedMilestone)
         _ = try await source.createProject(name: "Unrelated")
         try await sync(source, cloud)
@@ -211,14 +243,20 @@ import Testing
         #expect(try await receiver.ticket(id: graph.first.id).projectId == graph.project.id)
         #expect(try await receiver.ticket(id: graph.first.id).milestoneId == graph.milestone.id)
         #expect(try await receiver.projects().contains { $0.name == "Unrelated" })
-        #expect(try await receiver.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_issue IS NOT NULL AND apply_blocked = 0") } == 2)
+        #expect(
+            try await receiver.read {
+                try Int.fetchOne(
+                    $0,
+                    sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_issue IS NOT NULL AND apply_blocked = 0")
+            } == 2)
 
         let unassigned = try patch(acceptedTicket.body.fields, ["milestoneId": NSNull()])
         _ = await cloud.publish(ticketKey, fields: unassigned, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
         try await sync(receiver, cloud)
         #expect(try await receiver.milestone(id: graph.milestone.id).projectId == destination.id)
         #expect(try await receiver.ticket(id: graph.first.id).milestoneId == nil)
-        _ = await cloud.publish(ticketKey, fields: movedTicket, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
+        _ = await cloud.publish(
+            ticketKey, fields: movedTicket, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
         try await sync(receiver, cloud)
         #expect(try await receiver.ticket(id: graph.first.id).milestoneId == graph.milestone.id)
     }
@@ -227,7 +265,8 @@ import Testing
         let (source, receiver, cloud) = try await replicas()
         let graph = try await createGraph(source)
         let membershipKey = key(.ticketLabel, "\(graph.first.id):\(graph.label.id)")
-        let relationKey = key(.relation, [graph.first.id, graph.second.id].sorted().joined(separator: ":") + ":related")
+        let relationKey = key(
+            .relation, [graph.first.id, graph.second.id].sorted().joined(separator: ":") + ":related")
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         for store in [source, receiver] {
@@ -243,7 +282,10 @@ import Testing
         await cloud.setFeedHidden(false)
         #expect(try await receiver.labels(ticketId: graph.first.id).isEmpty)
         #expect(try await receiver.relations(ticketId: graph.first.id).isEmpty)
-        #expect(Set(try TrackerSyncConflict.list(path: receiver.path).map(\.entityId)) == [membershipKey.id, relationKey.id])
+        #expect(
+            Set(try TrackerSyncConflict.list(path: receiver.path).map(\.entityId)) == [
+                membershipKey.id, relationKey.id,
+            ])
         let membershipTombstone = try #require(await cloud.storedRecord(for: membershipKey))
         let relationTombstone = try #require(await cloud.storedRecord(for: relationKey))
         #expect(membershipTombstone.body.fields == nil && relationTombstone.body.fields == nil)
@@ -330,14 +372,18 @@ import Testing
         try await sync(receiver, cloud)
         #expect(try await receiver.labels().isEmpty)
         #expect(await cloud.storedRecord(for: edge)?.body.fields == nil)
-        #expect(try TrackerSyncConflict.list(path: receiver.path).contains { $0.entityId == edge.id && $0.reason == "label_delete" })
+        #expect(
+            try TrackerSyncConflict.list(path: receiver.path).contains {
+                $0.entityId == edge.id && $0.reason == "label_delete"
+            })
         #expect(try await receiver.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
     }
 
     @Test func commentTombstoneChecksDirectLookupBeforeCascadingAReparentedReply() async throws {
         let (source, receiver, cloud) = try await replicas()
         let graph = try await createGraph(source)
-        let nested = try await source.addComment(ticketId: graph.first.id, body: "Nested reply", author: .agent, parentId: graph.reply.id)
+        let nested = try await source.addComment(
+            ticketId: graph.first.id, body: "Nested reply", author: .agent, parentId: graph.reply.id)
         let parent = try await source.addComment(ticketId: graph.first.id, body: "Alternate parent", author: .agent)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -369,9 +415,11 @@ import Testing
         let reverse = key(.relation, "\(graph.second.id):\(graph.first.id):blocks")
         _ = await cloud.publish(labelClash, fields: label.body.fields)
         _ = await cloud.publish(replyClash, fields: try patch(reply.body.fields, ["ticketId": graph.second.id]))
-        _ = await cloud.publish(reverse, fields: """
-            {"fromId":"\(graph.second.id)","toId":"\(graph.first.id)","type":"blocks","createdAt":1}
-            """)
+        _ = await cloud.publish(
+            reverse,
+            fields: """
+                {"fromId":"\(graph.second.id)","toId":"\(graph.first.id)","type":"blocks","createdAt":1}
+                """)
         _ = await cloud.publish(link.key, fields: try patch(link.body.fields, ["title": "Unrelated accepted title"]))
         await #expect(throws: ArcError.self) { try await sync(receiver, cloud) }
         #expect(try await receiver.labels().map(\.id) == [graph.label.id])
@@ -381,10 +429,14 @@ import Testing
         try receiver.pool.close()
         let reopened = try ArcStore(path: receiver.path)
         let blocked = try await reopened.read { db in
-            try String.fetchAll(db, sql: "SELECT apply_issue FROM tracker_sync_inbox WHERE apply_blocked = 1 ORDER BY sequence")
+            try String.fetchAll(
+                db, sql: "SELECT apply_issue FROM tracker_sync_inbox WHERE apply_blocked = 1 ORDER BY sequence")
         }
-        #expect(blocked == ["Label name 'Urgent' is already in use.", "A reply must answer a comment on the same ticket.",
-                            "The remote blocking relation would create a cycle."])
+        #expect(
+            blocked == [
+                "Label name 'Urgent' is already in use.", "A reply must answer a comment on the same ticket.",
+                "The remote blocking relation would create a cycle.",
+            ])
     }
 
     private struct Graph {
@@ -406,12 +458,14 @@ import Testing
         let milestone = try await store.createMilestone(projectId: project.id, name: "Original milestone")
         _ = try await store.updateTicket(id: first.id, TicketPatch(milestoneId: .set(milestone.id)))
         let comment = try await store.addComment(ticketId: first.id, body: "Parent", author: .user)
-        let reply = try await store.addComment(ticketId: first.id, body: "Reply", author: .agent, parentId: comment.id, authorName: "Fixture agent")
+        let reply = try await store.addComment(
+            ticketId: first.id, body: "Reply", author: .agent, parentId: comment.id, authorName: "Fixture agent")
         let label = try #require(try await store.addLabel(ticketId: first.id, name: "Urgent").first)
         let link = try await store.addLink(ticketId: first.id, title: "Original link", url: "https://example.com/")
         let relation = try await store.addRelation(from: first.id, to: second.id, type: .related)
-        return Graph(project: project, first: first, second: second, milestone: milestone,
-                     comment: comment, reply: reply, label: label, link: link, relation: relation)
+        return Graph(
+            project: project, first: first, second: second, milestone: milestone,
+            comment: comment, reply: reply, label: label, link: link, relation: relation)
     }
 
     private func key(_ kind: Kind, _ id: String = UUID().uuidString) -> Key { .init(kind: kind, id: id) }
@@ -420,11 +474,13 @@ import Testing
         let payload = try #require(raw)
         var fields = try #require(try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any])
         fields.merge(changes) { _, new in new }
-        return String(decoding: try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]), as: UTF8.self)
+        return String(
+            decoding: try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]), as: UTF8.self)
     }
 
     private func replicas() async throws -> (ArcStore, ArcStore, FakeTrackerSyncTransport) {
-        let scope = TrackerSyncScope(trackerID: UUID(), container: "fixture", environment: "Development", account: "fixture")
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: "fixture", environment: "Development", account: "fixture")
         let source = try makeStore()
         let receiver = try makeStore()
         try await source.setSyncTrackerIDForTesting(scope.trackerID)

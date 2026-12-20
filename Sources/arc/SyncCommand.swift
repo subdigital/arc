@@ -16,32 +16,41 @@ struct SyncCommand: ParsableCommand {
         @OptionGroup var global: GlobalOptions
 
         func run() throws {
-            try Self.report(global, render: { conflicts in
-                guard !conflicts.isEmpty else { return "No sync conflicts." }
-                return conflicts.map(Self.summary).joined(separator: "\n")
-            }) {
-                try TrackerSyncConflict.list()
-            }
+            try Self.report(
+                global,
+                render: { conflicts in
+                    guard !conflicts.isEmpty else { return "No sync conflicts." }
+                    return conflicts.map(Self.summary).joined(separator: "\n")
+                },
+                {
+                    try TrackerSyncConflict.list()
+                }
+            )
         }
 
         struct Show: ParsableCommand {
-            static let configuration = CommandConfiguration(abstract: "Show the displaced local fields of a saved sync conflict.")
+            static let configuration = CommandConfiguration(
+                abstract: "Show the displaced local fields of a saved sync conflict.")
             @OptionGroup var global: GlobalOptions
             @Argument(help: "The conflict ID from 'arc sync conflicts'.") var id: Int64
 
             func run() throws {
-                try Conflicts.report(global, render: { conflict in
-                    """
-                    \(Conflicts.summary(conflict))
-                    Entity ID: \(conflict.entityId)
-                    Remote revision: \(conflict.remoteRevision)
+                try Conflicts.report(
+                    global,
+                    render: { conflict in
+                        """
+                        \(Conflicts.summary(conflict))
+                        Entity ID: \(conflict.entityId)
+                        Remote revision: \(conflict.remoteRevision)
 
-                    Displaced local fields:
-                    \(try conflict.localFieldsJSON())
-                    """
-                }) {
-                    try TrackerSyncConflict.detail(id: id)
-                }
+                        Displaced local fields:
+                        \(try conflict.localFieldsJSON())
+                        """
+                    },
+                    {
+                        try TrackerSyncConflict.detail(id: id)
+                    }
+                )
             }
         }
 

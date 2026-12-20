@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct TrackerSyncAttachmentsTests {
@@ -27,7 +28,9 @@ import Testing
         let unavailable = try #require(try await receiver.attachments(ticketId: ticket.id).first)
         #expect(unavailable.id == file.id && unavailable.title == "Original image.png" && unavailable.isImage)
         #expect(unavailable.assetDigest == nil && unavailable.path == nil)
-        await #expect(throws: ArcError.notFound("Original image.png is unavailable on this Mac. Try again when online.")) {
+        await #expect(
+            throws: ArcError.notFound("Original image.png is unavailable on this Mac. Try again when online.")
+        ) {
             try await TrackerSyncAttachments(store: receiver).file(id: file.id, transport: cloud)
         }
         #expect(await cloud.assetDownloads == 0)
@@ -45,11 +48,14 @@ import Testing
         #expect(await cloud.assetDownloads == 0)
         #expect(!FileManager.default.fileExists(atPath: receiver.attachmentsDirectory.path))
         let receiverFiles = TrackerSyncAttachments(store: receiver)
-        await #expect(throws: ArcError.notFound("Original image.png is unavailable on this Mac. Try again when online.")) {
+        await #expect(
+            throws: ArcError.notFound("Original image.png is unavailable on this Mac. Try again when online.")
+        ) {
             try await receiverFiles.file(id: file.id)
         }
-        let wrongScope = TrackerSyncScope(trackerID: cloud.scope.trackerID, container: cloud.scope.container,
-                                          environment: cloud.scope.environment, account: "other account")
+        let wrongScope = TrackerSyncScope(
+            trackerID: cloud.scope.trackerID, container: cloud.scope.container,
+            environment: cloud.scope.environment, account: "other account")
         let wrongCloud = FakeTrackerSyncTransport(scope: wrongScope)
         await #expect(throws: ArcError.self) { try await receiverFiles.file(id: file.id, transport: wrongCloud) }
         #expect(await wrongCloud.assetDownloads == 0)
@@ -67,10 +73,12 @@ import Testing
         let project = try await source.createProject(name: "Files")
         let ticket = try await source.task("Source missing", in: project)
         let bytes = Data([0, 3])
-        let file = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "lost.txt", sourceURL: "https://example.invalid/file")
+        let file = try await source.addFile(
+            ticketId: ticket.id, data: bytes, filename: "lost.txt", sourceURL: "https://example.invalid/file")
         let original = try #require(source.fileURL(for: file))
         try FileManager.default.removeItem(at: original)
-        let missing = ArcError.conflict("Tracker sync needs attention: Attachment lost.txt has no readable local bytes; upload remains pending.")
+        let missing = ArcError.conflict(
+            "Tracker sync needs attention: Attachment lost.txt has no readable local bytes; upload remains pending.")
         await #expect(throws: missing) { try await sync(source, using: cloud) }
         try await sync(receiver, using: cloud)
         #expect(try await receiver.attachments(ticketId: ticket.id).first?.title == "lost.txt")
@@ -112,7 +120,8 @@ import Testing
         let bytes = Data([8, 6])
         let first = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "first.txt")
         let second = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "second.txt")
-        let third = try await source.addFile(ticketId: ticket.id, data: Data([2]), filename: "deleted before upload.txt")
+        let third = try await source.addFile(
+            ticketId: ticket.id, data: Data([2]), filename: "deleted before upload.txt")
         try await source.removeAttachment(id: third.id)
         try await sync(source, using: cloud)
         try await sync(receiver, using: cloud)
@@ -141,7 +150,8 @@ import Testing
 
     @Test func migrationOnlyRewritesTicketOwnedInlineDestinationsAndNeverReadsOutsideTheStore() async throws {
         let path = temporaryDatabasePath()
-        try FileManager.default.createDirectory(at: URL(filePath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: URL(filePath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         let legacy = try DatabaseQueue(path: path, configuration: ArcDatabase.configuration())
         try ArcDatabase.makeMigrator().migrate(legacy, upTo: "v13")
         let ticketID = UUID().uuidString
@@ -179,32 +189,41 @@ import Testing
             `![code](\(original))`
             """
         try await legacy.write { db in
-            try db.execute(sql: "INSERT INTO project (id, name, name_key, color, created_at, updated_at) VALUES (?, 'Migration', 'migration', '#112233', 1, 1)", arguments: [projectID])
+            try db.execute(
+                sql:
+                    "INSERT INTO project (id, name, name_key, color, created_at, updated_at) VALUES (?, 'Migration', 'migration', '#112233', 1, 1)",
+                arguments: [projectID])
             for (id, number, markdown) in [(ticketID, 1, description), (otherTicket, 2, "![foreign](\(original))")] {
-                try db.execute(sql: """
-                    INSERT INTO ticket (id, prefix, number, project_id, title, description, status, priority, sort_key, created_at, updated_at)
-                    VALUES (?, 'ARC', ?, ?, 'Legacy', ?, 'todo', 0, 0, 1, 1)
-                    """, arguments: [id, number, projectID, markdown])
+                try db.execute(
+                    sql: """
+                        INSERT INTO ticket (id, prefix, number, project_id, title, description, status, priority, sort_key, created_at, updated_at)
+                        VALUES (?, 'ARC', ?, ?, 'Legacy', ?, 'todo', 0, 0, 1, 1)
+                        """, arguments: [id, number, projectID, markdown])
             }
-            try db.execute(sql: "INSERT INTO comment (id, ticket_id, body, author, created_at) VALUES (?, ?, ?, 'user', 1)",
-                           arguments: [commentID, ticketID, "[File](\(original))"])
+            try db.execute(
+                sql: "INSERT INTO comment (id, ticket_id, body, author, created_at) VALUES (?, ?, ?, 'user', 1)",
+                arguments: [commentID, ticketID, "[File](\(original))"])
             for (id, path) in [(assetID, relative), (missingID, missingRelative), (symlinkID, symlinkRelative)] {
-                try db.execute(sql: """
-                    INSERT INTO attachment (id, ticket_id, kind, title, path, mime_type, created_at)
-                    VALUES (?, ?, 'file', 'Legacy file', ?, 'image/png', 1)
-                    """, arguments: [id, ticketID, path])
+                try db.execute(
+                    sql: """
+                        INSERT INTO attachment (id, ticket_id, kind, title, path, mime_type, created_at)
+                        VALUES (?, ?, 'file', 'Legacy file', ?, 'image/png', 1)
+                        """, arguments: [id, ticketID, path])
             }
-            try db.execute(sql: """
-                INSERT INTO attachment (id, ticket_id, kind, title, url, path, mime_type, external_id, created_at)
-                VALUES (?, ?, 'file', 'Shared Linear file', ?, ?, 'image/png', 'linear:file:fixture:share', 1)
-                """, arguments: [importedID, ticketID, importedSource, importedPath])
+            try db.execute(
+                sql: """
+                    INSERT INTO attachment (id, ticket_id, kind, title, url, path, mime_type, external_id, created_at)
+                    VALUES (?, ?, 'file', 'Shared Linear file', ?, ?, 'image/png', 'linear:file:fixture:share', 1)
+                    """, arguments: [importedID, ticketID, importedSource, importedPath])
         }
         try legacy.close()
         let migrated = try ArcStore(path: path)
         let stable = "arc://attachment/\(assetID)"
-        let expected = description.replacingOccurrences(of: ordered, with: "É: ![test](\(stable)) and [download](<\(stable)> \"original title\")")
-            .replacingOccurrences(of: missing, with: "arc://attachment/\(missingID)")
-            .replacingOccurrences(of: originalImportPath, with: "arc://attachment/\(importedID)")
+        let expected = description.replacingOccurrences(
+            of: ordered, with: "É: ![test](\(stable)) and [download](<\(stable)> \"original title\")"
+        )
+        .replacingOccurrences(of: missing, with: "arc://attachment/\(missingID)")
+        .replacingOccurrences(of: originalImportPath, with: "arc://attachment/\(importedID)")
         let detail = try await migrated.ticketDetail(id: ticketID)
         #expect(detail.ticket.description == expected)
         #expect(detail.comments.first?.body == "[File](\(stable))")

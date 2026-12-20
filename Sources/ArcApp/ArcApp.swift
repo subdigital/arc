@@ -1,8 +1,8 @@
 import AppKit
 import ArcCore
 import ArcSync
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -16,8 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)
         guard !CommandLine.arguments.contains(TrackerSyncDevelopmentUI.flag),
-              !CommandLine.arguments.contains(TrackerSyncProductionUI.flag),
-              ProcessInfo.processInfo.environment["ARC_SYNC_PREVIEW_SESSION"] != nil else { return }
+            !CommandLine.arguments.contains(TrackerSyncProductionUI.flag),
+            ProcessInfo.processInfo.environment["ARC_SYNC_PREVIEW_SESSION"] != nil
+        else { return }
         Task { @concurrent in
             guard let container = try? TrackerSyncDevelopment.signedDevelopmentContainer() else { return }
             if await CloudKitZoneBootstrap(containerIdentifier: container).bootstrap() == .ready {
@@ -68,7 +69,9 @@ struct ArcApp: App {
             if arguments.contains(TrackerSyncDevelopmentUI.flag) {
                 let (store, session) = try TrackerSyncDevelopmentUI.open(arguments: arguments)
                 model = AppModel(store: store, trackerSync: session)
-            } else if arguments.contains(TrackerSyncProductionUI.flag) || arguments.contains(TrackerSyncProductionUI.prepareFlag) {
+            } else if arguments.contains(TrackerSyncProductionUI.flag)
+                || arguments.contains(TrackerSyncProductionUI.prepareFlag)
+            {
                 let (store, session) = try TrackerSyncProductionUI.open(arguments: arguments)
                 model = AppModel(store: store, trackerSync: session)
             } else {
@@ -125,7 +128,8 @@ private struct ArcWindow: View {
 
     init(root: AppModel, windowID: String, persistsNavigation: Bool) {
         // The first window keeps the original view-settings key; other windows start from a copy of it.
-        let settings = windowID == AppModel.mainWindowID ? root.settingsStore : root.settingsStore.windowLocal(id: windowID)
+        let settings =
+            windowID == AppModel.mainWindowID ? root.settingsStore : root.settingsStore.windowLocal(id: windowID)
         let model = root.makeWindowModel(windowID: windowID, settingsStore: settings)
         if persistsNavigation { model.persistNavigation() }
         _model = State(initialValue: model)

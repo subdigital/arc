@@ -43,12 +43,14 @@ package struct TrackerSyncAttachments: Sendable {
 
     func stagedFiles() async throws -> [Attachment] {
         try await store.read { db in
-            try Attachment.fetchAll(db, sql: """
-                SELECT * FROM attachment WHERE kind = 'file' AND path IS NOT NULL AND asset_digest IS NULL
-                  AND EXISTS (SELECT 1 FROM tracker_sync_baseline WHERE entity_kind = 'attachment'
-                              AND entity_id = attachment.id AND fields IS NOT NULL)
-                ORDER BY rowid
-                """)
+            try Attachment.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM attachment WHERE kind = 'file' AND path IS NOT NULL AND asset_digest IS NULL
+                      AND EXISTS (SELECT 1 FROM tracker_sync_baseline WHERE entity_kind = 'attachment'
+                                  AND entity_id = attachment.id AND fields IS NOT NULL)
+                    ORDER BY rowid
+                    """)
         }
     }
 
@@ -59,17 +61,19 @@ package struct TrackerSyncAttachments: Sendable {
     func confirm(
         _ attachment: Attachment, using transport: any TrackerSyncAssetTransport, lease: TrackerSyncFence.Lease
     ) async throws -> Confirmation {
-        guard let path = attachment.path, let data = try? AttachmentFiles.read(path, in: store.attachmentsDirectory) else { return .missingSource }
+        guard let path = attachment.path, let data = try? AttachmentFiles.read(path, in: store.attachmentsDirectory)
+        else { return .missingSource }
         let asset = TrackerSyncAsset(data: data)
         try await lease.checkAccount(using: transport)
         try await transport.confirmAsset(asset, data: data)
         try await lease.checkAccount(using: transport)
         return try await lease.write(to: store, committing: "asset-metadata-transaction") { db in
             guard try TrackerSyncExchangeStorage.boundScope(db) == transport.scope else { return .superseded }
-            try db.execute(sql: """
-                UPDATE attachment SET asset_digest = ?, size = ?
-                WHERE id = ? AND kind = 'file' AND path = ? AND asset_digest IS NULL
-                """, arguments: [asset.digest, asset.size, attachment.id, path])
+            try db.execute(
+                sql: """
+                    UPDATE attachment SET asset_digest = ?, size = ?
+                    WHERE id = ? AND kind = 'file' AND path = ? AND asset_digest IS NULL
+                    """, arguments: [asset.digest, asset.size, attachment.id, path])
             return db.changesCount != 0 ? .confirmed : .superseded
         }
     }
@@ -78,7 +82,8 @@ package struct TrackerSyncAttachments: Sendable {
     @concurrent package func file(
         id: String, transport: (any TrackerSyncAssetTransport)? = nil, lease: TrackerSyncFence.Lease? = nil
     ) async throws -> URL {
-        guard let attachment = try await store.read({ try Attachment.fetchOne($0, key: id) }), attachment.kind == .file else {
+        guard let attachment = try await store.read({ try Attachment.fetchOne($0, key: id) }), attachment.kind == .file
+        else {
             throw ArcError.notFound("This attachment is no longer available.")
         }
         let directory = store.attachmentsDirectory
@@ -86,13 +91,18 @@ package struct TrackerSyncAttachments: Sendable {
         for path in [attachment.path, attachment.cachedPath].compactMap({ $0 }) {
             guard let url = AttachmentFiles.regularFile(path, in: directory) else { continue }
             if let asset {
-                guard let bytes = try? AttachmentFiles.read(path, in: directory), asset.verifies(bytes) else { continue }
-            } else if attachment.assetDigest != nil { continue }
+                guard let bytes = try? AttachmentFiles.read(path, in: directory), asset.verifies(bytes) else {
+                    continue
+                }
+            } else if attachment.assetDigest != nil {
+                continue
+            }
             return url
         }
         let unavailable = ArcError.notFound("\(attachment.title) is unavailable on this Mac. Try again when online.")
         guard let transport, let asset, let cachedPath = attachment.cachedPath,
-              try await store.trackerSyncScope() == transport.scope else { throw unavailable }
+            try await store.trackerSyncScope() == transport.scope
+        else { throw unavailable }
         let lease = lease ?? .independent()
         return try await lease.traceOperation("attachment-open") {
             let downloaded: Data?
@@ -112,8 +122,9 @@ package struct TrackerSyncAttachments: Sendable {
             let tracePublication = lease.publicationTrace("asset-cache")
             let cachedFile = try await lease.write(to: store) { db in
                 guard try TrackerSyncExchangeStorage.boundScope(db) == transport.scope,
-                      let current = try Attachment.fetchOne(db, key: id), current.asset == asset,
-                      current.cachedPath == cachedPath else { throw unavailable }
+                    let current = try Attachment.fetchOne(db, key: id), current.asset == asset,
+                    current.cachedPath == cachedPath
+                else { throw unavailable }
                 return try lease.withValidLease {
                     let file = try AttachmentFiles.store(data, at: cachedPath, in: directory)
                     tracePublication?()
@@ -140,9 +151,12 @@ extension ArcStore {
 
     package func isTrackerSyncEnrolled() async throws -> Bool {
         try await read { db in
-            try ArcDatabase.syncTrackerID(db) != nil && Bool.fetchOne(db, sql: """
-                SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'ticket_sync_preview_scope')
-                """) == false
+            try ArcDatabase.syncTrackerID(db) != nil
+                && Bool.fetchOne(
+                    db,
+                    sql: """
+                        SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'ticket_sync_preview_scope')
+                        """) == false
         }
     }
 }

@@ -1,8 +1,9 @@
-@testable import ArcCore
 import CloudKit
 import Foundation
 import Testing
+
 @testable import ArcApp
+@testable import ArcCore
 @testable import ArcSync
 @testable import ArcUI
 
@@ -15,20 +16,37 @@ import Testing
         let legacyID = UUID()
         let legacySeed = UUID()
         await fixture.cloud.putZone(legacyID, seedID: legacySeed, complete: false)
-        guard case .blocked = try await fixture.discover(source) else { Issue.record("Incomplete seed was offered"); return }
+        guard case .blocked = try await fixture.discover(source) else {
+            Issue.record("Incomplete seed was offered")
+            return
+        }
         await fixture.cloud.putZone(legacyID, seedID: legacySeed)
-        guard case let .download(offer) = try await fixture.discover(source) else { Issue.record("Legacy seed was hidden"); return }
+        guard case .download(let offer) = try await fixture.discover(source) else {
+            Issue.record("Legacy seed was hidden")
+            return
+        }
 
         let second = UUID()
         let lease = TrackerSyncFence().lease()
         await fixture.cloud.putZone(second, seedID: nil)
-        guard case .blocked = try await fixture.discover(source) else { Issue.record("Missing marker was ignored"); return }
-        await #expect(throws: ArcError.self) { try await fixture.setup.download(offer, separatelyFrom: source, lease: lease) }
+        guard case .blocked = try await fixture.discover(source) else {
+            Issue.record("Missing marker was ignored")
+            return
+        }
+        await #expect(throws: ArcError.self) {
+            try await fixture.setup.download(offer, separatelyFrom: source, lease: lease)
+        }
         #expect(!FileManager.default.fileExists(atPath: fixture.setup.peerRoot.path))
         await fixture.cloud.putZone(second, seedID: UUID(), complete: false)
-        guard case .blocked = try await fixture.discover(source) else { Issue.record("Incomplete competing seed was ignored"); return }
+        guard case .blocked = try await fixture.discover(source) else {
+            Issue.record("Incomplete competing seed was ignored")
+            return
+        }
         await fixture.cloud.putZone(second, seedID: UUID())
-        guard case .blocked = try await fixture.discover(source) else { Issue.record("Selected one of two completed seeds"); return }
+        guard case .blocked = try await fixture.discover(source) else {
+            Issue.record("Selected one of two completed seeds")
+            return
+        }
         await fixture.cloud.removeZone(second)
 
         let peer = try await fixture.setup.download(offer, separatelyFrom: source, lease: lease)
@@ -66,7 +84,10 @@ import Testing
         let local = try await loser.store.createProject(name: "Local work remains available")
         let ticket = try await loser.store.createTicket(NewTicket(title: "Still local", projectId: local.id))
         #expect(ticket.identifier == "ARC-1")
-        guard case .blocked = try await fixture.discover(loser) else { Issue.record("Losing Mac was offered an upload or join"); return }
+        guard case .blocked = try await fixture.discover(loser) else {
+            Issue.record("Losing Mac was offered an upload or join")
+            return
+        }
     }
 
     @Test func lostClaimResponseResumesOnlyForOriginalAccountAndSameClaimAfterFreshBackup() async throws {
@@ -87,7 +108,9 @@ import Testing
         #expect([one.identifier, two.identifier] == ["ARC-1", "ARC-2"])
         let reopened = try TrackerSyncProductionStore(path: original.store.path, container: original.container)
         await fixture.cloud.switchAccount(to: "replacement")
-        await #expect(throws: CloudKitTrackerSyncTransport.AccountError.mismatch) { try await fixture.discover(reopened) }
+        await #expect(throws: CloudKitTrackerSyncTransport.AccountError.mismatch) {
+            try await fixture.discover(reopened)
+        }
         #expect(try await reopened.pendingGuidedClaim() == claim)
         await fixture.cloud.switchAccount(to: Fixture.account)
         await #expect(throws: ArcError.self) {
@@ -97,7 +120,8 @@ import Testing
         let clone = try fixture.restoreCopy(of: fresh.backup, as: "Unbound backup copy")
         let cloneError = await #expect(throws: ArcError.self) { try await fixture.discover(clone) }
         #expect(cloneError?.message.contains("original database file") == true)
-        let cloneTicket = try await clone.store.createTicket(NewTicket(title: "Still local on the copy", projectId: project.id))
+        let cloneTicket = try await clone.store.createTicket(
+            NewTicket(title: "Still local on the copy", projectId: project.id))
         #expect(cloneTicket.identifier == "ARC-3")
         try await fixture.setup.confirmUpload(fresh, from: reopened, lease: TrackerSyncFence().lease())
         #expect(await fixture.cloud.claimAttempts == 1)
@@ -124,16 +148,24 @@ import Testing
         let original = try #require(source.store.fileURL(for: file))
         let receipt = try await fixture.prepare(source)
         let lease = TrackerSyncFence().lease()
-        await #expect(throws: ArcError.self) { try await fixture.setup.confirmUpload(receipt, from: other, lease: lease) }
+        await #expect(throws: ArcError.self) {
+            try await fixture.setup.confirmUpload(receipt, from: other, lease: lease)
+        }
         await fixture.cloud.setCatalogFailure(true)
-        await #expect(throws: TrackerSyncTransportError.self) { try await fixture.setup.confirmUpload(receipt, from: source, lease: lease) }
+        await #expect(throws: TrackerSyncTransportError.self) {
+            try await fixture.setup.confirmUpload(receipt, from: source, lease: lease)
+        }
         await fixture.cloud.setCatalogFailure(false)
         try Data([2, 1]).write(to: original)
-        await #expect(throws: ArcError.self) { try await fixture.setup.confirmUpload(receipt, from: source, lease: lease) }
+        await #expect(throws: ArcError.self) {
+            try await fixture.setup.confirmUpload(receipt, from: source, lease: lease)
+        }
         let refreshed = try await fixture.prepare(source)
         let copy = refreshed.backup.attachments.appendingPathComponent(try #require(file.path))
         try Data([8, 9]).write(to: copy)
-        await #expect(throws: ArcError.self) { try await fixture.setup.confirmUpload(refreshed, from: source, lease: lease) }
+        await #expect(throws: ArcError.self) {
+            try await fixture.setup.confirmUpload(refreshed, from: source, lease: lease)
+        }
         #expect(await fixture.cloud.claimAttempts == 0)
         #expect(try await source.pendingGuidedClaim() == nil)
         #expect(try await other.pendingGuidedClaim() == nil)
@@ -182,10 +214,12 @@ import Testing
         let legacy = CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
         #expect(try CloudKitTrackerSyncTransport.productionTrackerIDs(in: noise + [legacy], account: account) == [id])
         #expect(throws: CloudKitTrackerSyncTransport.AccountError.mismatch) {
-            try CloudKitTrackerSyncTransport.productionTrackerIDs(in: [.init(zoneName: name, ownerName: "another account")], account: account)
+            try CloudKitTrackerSyncTransport.productionTrackerIDs(
+                in: [.init(zoneName: name, ownerName: "another account")], account: account)
         }
         #expect(throws: ArcError.self) {
-            try CloudKitTrackerSyncTransport.productionTrackerIDs(in: [.init(zoneName: "ArcTrackerProduction-malformed", ownerName: account)], account: account)
+            try CloudKitTrackerSyncTransport.productionTrackerIDs(
+                in: [.init(zoneName: "ArcTrackerProduction-malformed", ownerName: account)], account: account)
         }
     }
 
@@ -196,14 +230,17 @@ import Testing
         let cloud = FakeProductionCloud()
         var setup: TrackerSyncProductionSetup {
             let backup = directory.appendingPathComponent("Backups", isDirectory: true)
-            return .init(account: { _ in await cloud.account }, makeTransport: { scope, _ in FakeTransport(scope: scope, cloud: cloud) },
-                         makeBackup: { try TrackerSyncLocalBackup.create(for: $0, in: backup) },
-                         peerRoot: directory.appendingPathComponent("Peers", isDirectory: true))
+            return .init(
+                account: { _ in await cloud.account },
+                makeTransport: { scope, _ in FakeTransport(scope: scope, cloud: cloud) },
+                makeBackup: { try TrackerSyncLocalBackup.create(for: $0, in: backup) },
+                peerRoot: directory.appendingPathComponent("Peers", isDirectory: true))
         }
 
         init() throws {
             directory = URL.cachesDirectory.appendingPathComponent("arc-guided-tests-\(UUID())", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
 
         func source(_ name: String) throws -> TrackerSyncProductionStore {
@@ -211,9 +248,12 @@ import Testing
             return try TrackerSyncProductionStore(path: store.path, container: Self.container)
         }
 
-        func restoreCopy(of receipt: TrackerSyncLocalBackup.Receipt, as name: String) throws -> TrackerSyncProductionStore {
+        func restoreCopy(of receipt: TrackerSyncLocalBackup.Receipt, as name: String) throws
+            -> TrackerSyncProductionStore
+        {
             let root = directory.appendingPathComponent(name, isDirectory: true)
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             let copy = root.appendingPathComponent("arc.sqlite")
             try FileManager.default.copyItem(at: receipt.database, to: copy)
             return try TrackerSyncProductionStore(path: copy.path, container: Self.container)
@@ -223,12 +263,17 @@ import Testing
             try await setup.discover(for: source, lease: TrackerSyncFence().lease())
         }
 
-        func prepare(_ source: TrackerSyncProductionStore) async throws -> TrackerSyncProductionSetup.UploadConfirmation {
-            guard case let .upload(offer) = try await discover(source) else { throw ArcError.conflict("Expected an upload offer in the fixture") }
+        func prepare(_ source: TrackerSyncProductionStore) async throws -> TrackerSyncProductionSetup.UploadConfirmation
+        {
+            guard case .upload(let offer) = try await discover(source) else {
+                throw ArcError.conflict("Expected an upload offer in the fixture")
+            }
             return try await setup.prepareUpload(offer, from: source, lease: TrackerSyncFence().lease())
         }
 
-        func tryConfirm(_ confirmation: TrackerSyncProductionSetup.UploadConfirmation, from source: TrackerSyncProductionStore) async -> Bool {
+        func tryConfirm(
+            _ confirmation: TrackerSyncProductionSetup.UploadConfirmation, from source: TrackerSyncProductionStore
+        ) async -> Bool {
             do {
                 try await setup.confirmUpload(confirmation, from: source, lease: TrackerSyncFence().lease())
                 return true
@@ -256,13 +301,17 @@ import Testing
         private(set) var acceptedClaims = 0
 
         func putZone(_ tracker: UUID, seedID: UUID?, complete: Bool = true) {
-            zones[tracker] = .init(seed: seedID.map { .init(id: $0, counter: .init(highWater: 0, revision: "seed"), isComplete: complete) })
+            zones[tracker] = .init(
+                seed: seedID.map { .init(id: $0, counter: .init(highWater: 0, revision: "seed"), isComplete: complete) }
+            )
         }
         func removeZone(_ tracker: UUID) { zones[tracker] = nil }
         func seed(_ tracker: UUID) -> TrackerSyncRemoteSeed? { zones[tracker]?.seed }
         func provision(_ tracker: UUID) { if zones[tracker] == nil { putZone(tracker, seedID: nil) } }
         func setCatalogFailure(_ fail: Bool) { catalogFailure = fail }
-        func holdCatalog(started: AsyncStream<Void>.Continuation, until gate: AsyncStream<Void>) { heldCatalog = (started, gate) }
+        func holdCatalog(started: AsyncStream<Void>.Continuation, until gate: AsyncStream<Void>) {
+            heldCatalog = (started, gate)
+        }
         func catalog() async throws -> [UUID] {
             if catalogFailure { throw TrackerSyncTransportError.retryable() }
             if let heldCatalog {
@@ -280,7 +329,9 @@ import Testing
             if race {
                 let deadline = ContinuousClock.now + .seconds(5)
                 while claimAttempts < 2 {
-                    guard ContinuousClock.now < deadline else { throw ArcError.conflict("Timed out waiting for the competing fixture claim") }
+                    guard ContinuousClock.now < deadline else {
+                        throw ArcError.conflict("Timed out waiting for the competing fixture claim")
+                    }
                     try await Task.sleep(for: .milliseconds(2))
                 }
             }
@@ -312,9 +363,13 @@ import Testing
         func counter() async -> TrackerSyncCounter? { await seed()?.counter }
         func changes(since token: Data?) throws -> TrackerSyncPage { throw unexpected() }
         func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) throws -> TrackerSyncSeedBatch { throw unexpected() }
-        func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) throws -> TrackerSyncSeedBatch { throw unexpected() }
+        func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) throws -> TrackerSyncSeedBatch
+        { throw unexpected() }
         func record(for key: TrackerSyncStorage.Key) throws -> TrackerSyncRecord? { throw unexpected() }
-        func save(_ body: TrackerSyncRecordBody, for key: TrackerSyncStorage.Key, expectedRevision: String?, advancing: TrackerSyncCounterAdvance?) throws -> TrackerSyncRecord { throw unexpected() }
+        func save(
+            _ body: TrackerSyncRecordBody, for key: TrackerSyncStorage.Key, expectedRevision: String?,
+            advancing: TrackerSyncCounterAdvance?
+        ) throws -> TrackerSyncRecord { throw unexpected() }
         func reserveSeed(id: UUID, highWater: Int) throws -> TrackerSyncRemoteSeed { throw unexpected() }
         func completeSeed(_ seed: TrackerSyncRemoteSeed) throws -> TrackerSyncRemoteSeed { throw unexpected() }
         func confirmAsset(_ asset: TrackerSyncAsset, data: Data) throws { throw unexpected() }

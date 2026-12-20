@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcMarkdown
 
 @Suite struct ImageLoaderTests {
@@ -61,7 +62,10 @@ import Testing
     @Test func successfulLoadsAreServedFromCacheAfterTheFileIsGone() async throws {
         let url = try fixture()
         let loader = ImageLoader()
-        guard case .loaded(let first) = await loader.load(url.path) else { Issue.record("first load failed"); return }
+        guard case .loaded(let first) = await loader.load(url.path) else {
+            Issue.record("first load failed")
+            return
+        }
         try FileManager.default.removeItem(at: url)
         #expect(await loader.load(url.path) == .loaded(first))
     }

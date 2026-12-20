@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct OrderingTests {
@@ -76,7 +77,9 @@ import Testing
             let order = try await store.order(of: .todo)
             #expect(order.first == 1)
             #expect(order.last == (round.isMultiple(of: 2) ? 2 : 3))
-            let keys = try await store.pool.read { try Double.fetchAll($0, sql: "SELECT sort_key FROM ticket ORDER BY sort_key") }
+            let keys = try await store.pool.read {
+                try Double.fetchAll($0, sql: "SELECT sort_key FROM ticket ORDER BY sort_key")
+            }
             for (low, high) in zip(keys, keys.dropFirst()) { #expect(high - low >= ArcStore.minimumSortGap / 2) }
         }
     }
@@ -91,7 +94,9 @@ import Testing
         }
         try await store.moveTicket(id: t[2].id, position: .after(t[0].id))
         #expect(try await store.order(of: .todo) == [1, 3, 2])
-        let keys = try await store.pool.read { try Double.fetchAll($0, sql: "SELECT sort_key FROM ticket ORDER BY sort_key") }
+        let keys = try await store.pool.read {
+            try Double.fetchAll($0, sql: "SELECT sort_key FROM ticket ORDER BY sort_key")
+        }
         for (low, high) in zip(keys, keys.dropFirst()) { #expect(high - low >= 0.4) }
     }
 }

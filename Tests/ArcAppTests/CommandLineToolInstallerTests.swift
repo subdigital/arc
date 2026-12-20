@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcApp
 
 @Suite struct CommandLineToolInstallerTests {
@@ -20,7 +21,8 @@ import Testing
         let root = try scratch()
         let tool = try fakeTool(in: root)
         let first = root.appendingPathComponent("first/bin")
-        let installer = CommandLineToolInstaller(source: tool, candidateDirectories: [first], pathVariable: "/usr/bin:\(first.path)")
+        let installer = CommandLineToolInstaller(
+            source: tool, candidateDirectories: [first], pathVariable: "/usr/bin:\(first.path)")
         let result = try installer.install()
         #expect(result.linkURL == first.appendingPathComponent("arc"))
         #expect(result.isDirectoryOnPath)
@@ -50,11 +52,14 @@ import Testing
         let tool = try fakeTool(in: root)
         let bin = root.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: bin.appendingPathComponent("arc"), withDestinationURL: URL(fileURLWithPath: "/nonexistent"))
+        try FileManager.default.createSymbolicLink(
+            at: bin.appendingPathComponent("arc"), withDestinationURL: URL(fileURLWithPath: "/nonexistent"))
 
         let installer = CommandLineToolInstaller(source: tool, candidateDirectories: [bin], pathVariable: "")
         _ = try installer.install()
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: bin.appendingPathComponent("arc").path) == tool.path)
+        #expect(
+            try FileManager.default.destinationOfSymbolicLink(atPath: bin.appendingPathComponent("arc").path)
+                == tool.path)
 
         let other = root.appendingPathComponent("other")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
@@ -85,7 +90,8 @@ import Testing
         let helpers = app.appendingPathComponent("Contents/Helpers")
         try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
         _ = try fakeTool(in: helpers)
-        try FileManager.default.moveItem(at: helpers.appendingPathComponent("arc-source"), to: helpers.appendingPathComponent("arc"))
+        try FileManager.default.moveItem(
+            at: helpers.appendingPathComponent("arc-source"), to: helpers.appendingPathComponent("arc"))
         let bundle = try #require(Bundle(url: app) ?? Bundle(path: app.path))
         #expect(CommandLineToolInstaller.bundledTool(in: bundle)?.lastPathComponent == "arc")
     }

@@ -16,11 +16,14 @@ struct CloudKitTicketSyncPreview {
         guard let requestedSession = environment["ARC_SYNC_PREVIEW_SESSION"] else { return }
         let logger = Logger(subsystem: "com.ficklebits.arc", category: "CloudKit")
         guard let session = UUID(uuidString: requestedSession),
-              let databasePath = environment[ArcDatabase.pathEnvironmentKey], !databasePath.isEmpty,
-              URL(fileURLWithPath: ArcDatabase.resolvePath()).resolvingSymlinksInPath().standardizedFileURL !=
-                URL(fileURLWithPath: ArcDatabase.resolvePath(environment: [:])).resolvingSymlinksInPath().standardizedFileURL,
-              let containerIdentifier = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier") as? String,
-              !containerIdentifier.isEmpty else {
+            let databasePath = environment[ArcDatabase.pathEnvironmentKey], !databasePath.isEmpty,
+            URL(fileURLWithPath: ArcDatabase.resolvePath()).resolvingSymlinksInPath().standardizedFileURL
+                != URL(fileURLWithPath: ArcDatabase.resolvePath(environment: [:])).resolvingSymlinksInPath()
+                .standardizedFileURL,
+            let containerIdentifier = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier")
+                as? String,
+            !containerIdentifier.isEmpty
+        else {
             logger.error("Sync preview requires a UUID session, a separate ARC_DB_PATH, and a signed CloudKit bundle")
             return
         }
@@ -54,7 +57,9 @@ struct CloudKitTicketSyncPreview {
         }
     }
 
-    private func exchange(using database: CKDatabase, zoneID: CKRecordZone.ID, container: CKContainer, account: CKRecord.ID) async throws {
+    private func exchange(
+        using database: CKDatabase, zoneID: CKRecordZone.ID, container: CKContainer, account: CKRecord.ID
+    ) async throws {
         try await requireAccount(account, in: container)
         // The preview zone is small. Replay from the beginning so no cursor can get ahead of SQLite.
         var token: CKServerChangeToken?
@@ -80,7 +85,8 @@ struct CloudKitTicketSyncPreview {
         } while token != nil
 
         for payload in try await store.pendingTicketSyncPreviewRecords() {
-            let record = CKRecord(recordType: Self.recordType, recordID: CKRecord.ID(recordName: payload.ticket.id, zoneID: zoneID))
+            let record = CKRecord(
+                recordType: Self.recordType, recordID: CKRecord.ID(recordName: payload.ticket.id, zoneID: zoneID))
             record["payload"] = try JSONEncoder().encode(payload) as NSData
             try await requireAccount(account, in: container)
             _ = try await database.save(record)

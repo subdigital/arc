@@ -5,7 +5,8 @@ public enum ArcJSON {
     public static func makeEncoder(pretty: Bool = false) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = pretty ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
+        encoder.outputFormatting =
+            pretty ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
         return encoder
     }
 
@@ -226,7 +227,8 @@ public struct TicketDTO: Codable, Sendable, Equatable {
         milestone = summary.milestoneName
         labels = summary.labels.map(LabelDTO.init)
         blocked = summary.isBlocked
-        childProgress = summary.childCount > 0
+        childProgress =
+            summary.childCount > 0
             ? ChildProgressDTO(done: summary.childrenDone, total: summary.childCount)
             : nil
         children = nil
@@ -257,7 +259,9 @@ public struct TicketDTO: Codable, Sendable, Equatable {
         childProgress = nil
         children = detail.children.map(TicketRefDTO.init)
         relations = detail.relations.isEmpty ? nil : RelationsDTO(detail.relations)
-        attachments = detail.attachments.isEmpty ? nil : detail.attachments.map { AttachmentDTO($0, directory: attachmentsDirectory) }
+        attachments =
+            detail.attachments.isEmpty
+            ? nil : detail.attachments.map { AttachmentDTO($0, directory: attachmentsDirectory) }
         comments = detail.comments.map(CommentDTO.init)
         createdAt = ticket.createdAt
         updatedAt = ticket.updatedAt

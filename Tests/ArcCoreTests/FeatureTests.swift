@@ -1,11 +1,15 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct FeatureTests {
     private func failure(_ body: () async throws -> Void) async -> ArcError? {
-        do { try await body(); return nil } catch { return error as? ArcError }
+        do {
+            try await body()
+            return nil
+        } catch { return error as? ArcError }
     }
 
     // MARK: Labels
@@ -47,7 +51,7 @@ import Testing
         let other = try await store.task("other", in: project)
 
         try await store.addRelation(from: blocker.id, to: blocked.id, type: .blocks)
-        try await store.addRelation(from: blocker.id, to: blocked.id, type: .blocks) // idempotent
+        try await store.addRelation(from: blocker.id, to: blocked.id, type: .blocks)  // idempotent
         try await store.addRelation(from: other.id, to: blocker.id, type: .related)
         try await store.addRelation(from: blocked.id, to: other.id, type: .duplicate)
 
@@ -58,7 +62,9 @@ import Testing
         #expect(fromBlocked.blockedBy.map(\.number) == [blocker.number])
         #expect(fromBlocked.duplicateOf.map(\.number) == [other.number])
         #expect(try await store.relations(ticketId: other.id).duplicatedBy.map(\.number) == [blocked.number])
-        #expect(try await store.relations(ticketId: other.id).related.map(\.number) == [blocker.number], "related is symmetric")
+        #expect(
+            try await store.relations(ticketId: other.id).related.map(\.number) == [blocker.number],
+            "related is symmetric")
 
         #expect(try await store.ticketSummary(id: blocked.id).isBlocked)
         #expect(try await store.ticketDetail(id: blocked.id).relations.openBlockers.count == 1)
@@ -68,7 +74,8 @@ import Testing
         try await store.removeRelation(from: blocker.id, to: blocked.id, type: .blocks)
         #expect(try await store.relations(ticketId: blocked.id).blockedBy.isEmpty)
         try await store.deleteTicket(id: other.id)
-        #expect(try await store.relations(ticketId: blocker.id).related.isEmpty, "deleting a ticket removes its relations")
+        #expect(
+            try await store.relations(ticketId: blocker.id).related.isEmpty, "deleting a ticket removes its relations")
     }
 
     @Test func blockingCyclesAndSelfRelationsAreRejected() async throws {
@@ -93,7 +100,8 @@ import Testing
         let store = try makeStore()
         let a = try await store.createProject(name: "A")
         let b = try await store.createProject(name: "B")
-        let beta = try await store.createMilestone(projectId: a.id, name: "Beta", targetDate: Date(timeIntervalSince1970: 1_800_000_000))
+        let beta = try await store.createMilestone(
+            projectId: a.id, name: "Beta", targetDate: Date(timeIntervalSince1970: 1_800_000_000))
         let launch = try await store.createMilestone(projectId: a.id, name: "Launch")
         #expect(try await store.milestones(projectId: a.id).map(\.name) == ["Beta", "Launch"])
         #expect(try await store.resolveMilestone("LAUNCH", projectId: a.id).id == launch.id)
@@ -106,7 +114,9 @@ import Testing
 
         let other = try await store.milestone(id: beta.id)
         let foreign = try await store.task("x", in: b)
-        let wrong = await failure { _ = try await store.updateTicket(id: foreign.id, TicketPatch(milestoneId: .set(other.id))) }
+        let wrong = await failure {
+            _ = try await store.updateTicket(id: foreign.id, TicketPatch(milestoneId: .set(other.id)))
+        }
         #expect(wrong?.code == .invalidArgument)
 
         let moved = try await store.updateTicket(id: ticket.id, TicketPatch(projectId: b.id))
@@ -126,7 +136,9 @@ import Testing
         let root = try await store.addComment(ticketId: one.id, body: "root", author: .user, authorName: "Sam")
         let reply = try await store.addComment(ticketId: one.id, body: "reply", author: .agent, parentId: root.id)
         #expect(reply.parentId == root.id && root.authorName == "Sam")
-        let wrong = await failure { _ = try await store.addComment(ticketId: two.id, body: "x", author: .user, parentId: root.id) }
+        let wrong = await failure {
+            _ = try await store.addComment(ticketId: two.id, body: "x", author: .user, parentId: root.id)
+        }
         #expect(wrong?.code == .invalidArgument)
         let edited = try await store.updateComment(id: root.id, body: "root (edited)")
         #expect(edited.updatedAt != nil)
@@ -146,7 +158,8 @@ import Testing
         let bad = await failure { _ = try await store.addLink(ticketId: ticket.id, title: nil, url: "not a url") }
         #expect(bad?.code == .invalidArgument)
 
-        let file = try await store.addFile(ticketId: ticket.id, data: Data("hello".utf8), filename: "notes/..//my file.png")
+        let file = try await store.addFile(
+            ticketId: ticket.id, data: Data("hello".utf8), filename: "notes/..//my file.png")
         #expect(file.kind == .file && file.size == 5 && file.isImage)
         let url = try #require(store.fileURL(for: file))
         #expect(url.path.hasPrefix(store.attachmentsDirectory.path))

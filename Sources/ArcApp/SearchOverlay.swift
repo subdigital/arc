@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// Floating ticket search, opened with ⌘O. Matches ticket number, title and description across all projects.
 /// ↑ ↓ move, ↩ opens, Esc or a click outside closes.
@@ -51,7 +51,10 @@ struct SearchOverlay: View {
                 .onSubmit(openSelected)
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.escape) { close(); return .handled }
+                .onKeyPress(.escape) {
+                    close()
+                    return .handled
+                }
                 .onExitCommand(perform: close)
             Text("Esc").font(Theme.metaFont).foregroundStyle(Theme.textTertiary)
         }

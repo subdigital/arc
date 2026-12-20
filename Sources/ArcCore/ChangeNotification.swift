@@ -12,14 +12,14 @@ public enum ArcChange {
     public static func post() {
         if ProcessInfo.processInfo.environment[suppressEnvironmentKey] != nil { return }
         #if os(macOS)
-        DistributedNotificationCenter.default().postNotificationName(
-            notificationName,
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
+            DistributedNotificationCenter.default().postNotificationName(
+                notificationName,
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true
+            )
         #else
-        NotificationCenter.default.post(name: notificationName, object: nil)
+            NotificationCenter.default.post(name: notificationName, object: nil)
         #endif
     }
 }

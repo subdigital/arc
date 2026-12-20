@@ -15,7 +15,8 @@ extension AppModel {
     func openLocalMarkdownLink(_ url: URL) async {
         await perform {
             guard try await !store.isTrackerSyncEnrolled() else {
-                throw ArcError.notFound("This local file link is unavailable. Open a synced copy from Attachments if one exists.")
+                throw ArcError.notFound(
+                    "This local file link is unavailable. Open a synced copy from Attachments if one exists.")
             }
             NSWorkspace.shared.open(url.isFileURL ? url : URL(filePath: url.path))
         }

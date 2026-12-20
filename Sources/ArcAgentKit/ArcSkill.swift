@@ -31,7 +31,8 @@ public enum ArcSkill {
                 return InstallResult(path: file.path, outcome: .unchanged)
             }
             guard force else {
-                throw ArcError.conflict("\(file.path) already exists with different content. Use --force to overwrite it.")
+                throw ArcError.conflict(
+                    "\(file.path) already exists with different content. Use --force to overwrite it.")
             }
             outcome = .overwritten
         }

@@ -1,6 +1,7 @@
 import ArcCore
 import Foundation
 import Testing
+
 @testable import ArcAgentKit
 
 @Suite struct ArcToolsTests {
@@ -8,7 +9,9 @@ import Testing
         ArcOperations(store: try ArcStore(path: temporaryDatabasePath()), didWrite: {})
     }
 
-    private func call(_ name: String, _ arguments: [String: Any] = [:], _ operations: ArcOperations) async throws -> (ToolOutcome, Any) {
+    private func call(_ name: String, _ arguments: [String: Any] = [:], _ operations: ArcOperations) async throws -> (
+        ToolOutcome, Any
+    ) {
         let data = try JSONSerialization.data(withJSONObject: arguments)
         let outcome = await ArcTools.call(name, arguments: data, operations: operations)
         let parsed = try JSONSerialization.jsonObject(with: Data(outcome.text.utf8), options: [.fragmentsAllowed])
@@ -16,10 +19,12 @@ import Testing
     }
 
     @Test func exposesExactlyTheSpecifiedToolsAndNoDelete() {
-        #expect(ArcTools.all.map(\.name) == [
-            "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
-            "add_relation", "remove_relation", "add_link",
-        ])
+        #expect(
+            ArcTools.all.map(\.name) == [
+                "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket",
+                "create_ticket", "update_ticket", "add_comment",
+                "add_relation", "remove_relation", "add_link",
+            ])
         #expect(!ArcTools.all.contains { $0.name.contains("delete") })
     }
 
@@ -27,30 +32,38 @@ import Testing
         let ops = try operations()
         _ = try await call("create_project", ["name": "API"], ops)
         _ = try await call("create_milestone", ["project": "API", "name": "Beta"], ops)
-        let (_, first) = try await call("create_ticket", ["title": "A", "project": "API", "labels": ["Bug", "mobile"], "milestone": "beta"], ops)
+        let (_, first) = try await call(
+            "create_ticket", ["title": "A", "project": "API", "labels": ["Bug", "mobile"], "milestone": "beta"], ops)
         let created = try #require(first as? [String: Any])
         #expect((created["labels"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["Bug", "mobile"])
         #expect(created["milestone"] as? String == "Beta")
         _ = try await call("create_ticket", ["title": "B", "project": "API"], ops)
 
-        let (blockOutcome, blocked) = try await call("add_relation", ["ticket": "ARC-1", "relation": "blocks", "other": "ARC-2"], ops)
+        let (blockOutcome, blocked) = try await call(
+            "add_relation", ["ticket": "ARC-1", "relation": "blocks", "other": "ARC-2"], ops)
         #expect(!blockOutcome.isError)
-        #expect((((blocked as? [String: Any])?["relations"] as? [String: Any])?["blocks"] as? [[String: Any]])?.first?["identifier"] as? String == "ARC-2")
+        #expect(
+            (((blocked as? [String: Any])?["relations"] as? [String: Any])?["blocks"] as? [[String: Any]])?.first?[
+                "identifier"] as? String == "ARC-2")
         let (_, other) = try await call("get_ticket", ["ticket": "ARC-2"], ops)
         #expect((other as? [String: Any])?["blocked"] as? Bool == true)
 
-        let (cycle, _) = try await call("add_relation", ["ticket": "ARC-1", "relation": "blocked_by", "other": "ARC-2"], ops)
+        let (cycle, _) = try await call(
+            "add_relation", ["ticket": "ARC-1", "relation": "blocked_by", "other": "ARC-2"], ops)
         #expect(cycle.isError, "a blocking cycle must be rejected")
-        let (bad, _) = try await call("add_relation", ["ticket": "ARC-1", "relation": "friends_with", "other": "ARC-2"], ops)
+        let (bad, _) = try await call(
+            "add_relation", ["ticket": "ARC-1", "relation": "friends_with", "other": "ARC-2"], ops)
         #expect(bad.isError)
         _ = try await call("remove_relation", ["ticket": "ARC-1", "relation": "blocks", "other": "ARC-2"], ops)
         let (_, after) = try await call("get_ticket", ["ticket": "ARC-2"], ops)
         #expect((after as? [String: Any])?["blocked"] as? Bool == false)
 
-        let (_, linked) = try await call("add_link", ["ticket": "ARC-1", "url": "https://github.com/x/y/pull/1", "title": "PR"], ops)
+        let (_, linked) = try await call(
+            "add_link", ["ticket": "ARC-1", "url": "https://github.com/x/y/pull/1", "title": "PR"], ops)
         #expect(((linked as? [String: Any])?["attachments"] as? [[String: Any]])?.first?["title"] as? String == "PR")
 
-        let (_, replaced) = try await call("update_ticket", ["ticket": "ARC-1", "labels": ["only"], "milestone": "none"], ops)
+        let (_, replaced) = try await call(
+            "update_ticket", ["ticket": "ARC-1", "labels": ["only"], "milestone": "none"], ops)
         #expect((replaced as? [String: Any])?["milestone"] is NSNull)
         #expect(((replaced as? [String: Any])?["labels"] as? [[String: Any]])?.count == 1)
         let (_, byLabel) = try await call("list_tickets", ["label": "ONLY"], ops)
@@ -73,9 +86,15 @@ import Testing
                 #expect(properties[required.stringValue ?? ""] != nil, "\(tool.name) requires unknown '\(required)'")
             }
         }
-        let listTickets = try #require(ArcTools.tool(named: "list_tickets")?.inputSchema.objectValue?["properties"]?.objectValue)
-        #expect(Set(listTickets.keys) == ["project", "status", "priority", "parent", "label", "milestone", "waiting_on", "query", "include_closed", "limit"])
-        let addComment = try #require(ArcTools.tool(named: "add_comment")?.inputSchema.objectValue?["properties"]?.objectValue)
+        let listTickets = try #require(
+            ArcTools.tool(named: "list_tickets")?.inputSchema.objectValue?["properties"]?.objectValue)
+        #expect(
+            Set(listTickets.keys) == [
+                "project", "status", "priority", "parent", "label", "milestone", "waiting_on", "query",
+                "include_closed", "limit",
+            ])
+        let addComment = try #require(
+            ArcTools.tool(named: "add_comment")?.inputSchema.objectValue?["properties"]?.objectValue)
         #expect(Set(addComment.keys) == ["ticket", "body", "agent"])
     }
 
@@ -85,7 +104,8 @@ import Testing
         #expect(!projectOutcome.isError)
         #expect((project as? [String: Any])?["name"] as? String == "API")
 
-        let (createOutcome, created) = try await call("create_ticket", ["title": "Add OAuth", "project": "api", "priority": "high"], ops)
+        let (createOutcome, created) = try await call(
+            "create_ticket", ["title": "Add OAuth", "project": "api", "priority": "high"], ops)
         #expect(!createOutcome.isError)
         #expect((created as? [String: Any])?["identifier"] as? String == "ARC-1")
 
@@ -120,7 +140,8 @@ import Testing
     @Test func waitingOnFlowsThroughTools() async throws {
         let ops = try operations()
         _ = try await call("create_project", ["name": "API"], ops)
-        let (_, created) = try await call("create_ticket", ["title": "Ask", "project": "API", "waiting_on": "user"], ops)
+        let (_, created) = try await call(
+            "create_ticket", ["title": "Ask", "project": "API", "waiting_on": "user"], ops)
         #expect((created as? [String: Any])?["waitingOn"] as? String == "user")
         _ = try await call("create_ticket", ["title": "Other", "project": "API"], ops)
 
@@ -131,12 +152,14 @@ import Testing
         let (_, unrelated) = try await call("list_tickets", [:], ops)
         #expect((unrelated as? [[String: Any]])?.first?["waitingOn"] is NSNull)
 
-        let (_, flagged) = try await call("update_ticket", ["ticket": "ARC-2", "waiting_on": "user", "status": "in_review"], ops)
+        let (_, flagged) = try await call(
+            "update_ticket", ["ticket": "ARC-2", "waiting_on": "user", "status": "in_review"], ops)
         #expect((flagged as? [String: Any])?["waitingOn"] as? String == "user")
         let (_, cleared) = try await call("update_ticket", ["ticket": "ARC-2", "waiting_on": "none"], ops)
         #expect((cleared as? [String: Any])?["waitingOn"] is NSNull)
 
-        let (closed, _) = try await call("update_ticket", ["ticket": "ARC-1", "status": "done", "waiting_on": "user"], ops)
+        let (closed, _) = try await call(
+            "update_ticket", ["ticket": "ARC-1", "status": "done", "waiting_on": "user"], ops)
         #expect(closed.isError)
         let (bad, _) = try await call("update_ticket", ["ticket": "ARC-1", "waiting_on": "robot"], ops)
         #expect(bad.isError)
@@ -151,9 +174,11 @@ import Testing
         let (_, empty) = try await call("list_milestones", ["project": "api"], ops)
         #expect((empty as? [Any])?.isEmpty == true)
 
-        let (outcome, body) = try await call("create_milestone", [
-            "project": "api", "name": " Beta ", "description": "Release testing", "target": "2026-12-31",
-        ], ops)
+        let (outcome, body) = try await call(
+            "create_milestone",
+            [
+                "project": "api", "name": " Beta ", "description": "Release testing", "target": "2026-12-31",
+            ], ops)
         #expect(!outcome.isError)
         let milestone = try #require(body as? [String: Any])
         #expect(milestone["id"] as? String != nil)
@@ -174,7 +199,10 @@ import Testing
             ("list_milestones", ["project": "Missing"], "not_found", "API"),
             ("create_milestone", ["project": "Missing", "name": "Beta"], "not_found", "Missing"),
             ("create_milestone", ["project": "API", "name": "  "], "invalid_argument", "name"),
-            ("create_milestone", ["project": "API", "name": "Bad", "target": "2026-02-30"], "invalid_argument", "date"),
+            (
+                "create_milestone", ["project": "API", "name": "Bad", "target": "2026-02-30"], "invalid_argument",
+                "date"
+            ),
             ("create_milestone", ["project": "API", "name": "Bad", "target": "tomorrow"], "invalid_argument", "date"),
         ] as [(String, [String: Any], String, String)] {
             let (failure, body) = try await call(tool, arguments, ops)
@@ -218,14 +246,18 @@ import Testing
         _ = try await call("create_project", ["name": "API"], ops)
         let (outcome, body) = try await call("get_ticket", ["ticket": "FIC-123"], ops)
         #expect(outcome.isError)
-        #expect(((body as? [String: Any])?["error"] as? [String: Any])?["message"] as? String == "Ticket FIC-123 not found.")
+        #expect(
+            ((body as? [String: Any])?["error"] as? [String: Any])?["message"] as? String == "Ticket FIC-123 not found."
+        )
     }
 
     @Test func argumentProblemsAreReportedNotThrown() async throws {
         let ops = try operations()
         let (missing, missingBody) = try await call("create_ticket", [:], ops)
         #expect(missing.isError)
-        #expect(((missingBody as? [String: Any])?["error"] as? [String: Any])?["message"] as? String == "Missing required argument 'title'.")
+        #expect(
+            ((missingBody as? [String: Any])?["error"] as? [String: Any])?["message"] as? String
+                == "Missing required argument 'title'.")
 
         let (wrongType, _) = try await call("create_project", ["name": 5], ops)
         #expect(wrongType.isError)

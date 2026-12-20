@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// The Milestones sidebar entry: every milestone, grouped by project, with a progress bar by status.
 struct MilestonesOverview: View {
@@ -24,7 +24,8 @@ struct MilestonesOverview: View {
                 ContentUnavailableView(
                     "No milestones yet",
                     systemImage: "flag",
-                    description: Text("Milestones group a project's tickets toward a goal. Add them with the arc CLI or an agent.")
+                    description: Text(
+                        "Milestones group a project's tickets toward a goal. Add them with the arc CLI or an agent.")
                 )
             } else {
                 ScrollView {
@@ -35,7 +36,8 @@ struct MilestonesOverview: View {
                             } header: {
                                 HStack {
                                     Text(group.project).font(Theme.headerFont).foregroundStyle(Theme.textPrimary)
-                                    Text("\(group.milestones.count)").font(Theme.metaFont).foregroundStyle(Theme.textSecondary)
+                                    Text("\(group.milestones.count)").font(Theme.metaFont).foregroundStyle(
+                                        Theme.textSecondary)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 14)

@@ -1,6 +1,4 @@
-#!/usr/bin/env swift
-// Draws the placeholder app icon and writes Resources/AppIcon.icns (needs iconutil).
-// Usage: swift scripts/make-icon.swift
+#!/usr/bin/env swift  // Draws the placeholder app icon and writes Resources/AppIcon.icns (needs iconutil).  // Usage: swift scripts/make-icon.swift
 import AppKit
 
 func render(size: Int) -> Data {
@@ -9,8 +7,11 @@ func render(size: Int) -> Data {
         let inset = scale * 0.08
         let body = rect.insetBy(dx: inset, dy: inset)
         let path = NSBezierPath(roundedRect: body, xRadius: scale * 0.22, yRadius: scale * 0.22)
-        NSGradient(colors: [NSColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1), NSColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1)])!
-            .draw(in: path, angle: -90)
+        NSGradient(colors: [
+            NSColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1),
+            NSColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1),
+        ])!
+        .draw(in: path, angle: -90)
         NSColor(white: 1, alpha: 0.08).setStroke()
         path.lineWidth = max(1, scale * 0.006)
         path.stroke()

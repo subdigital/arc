@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// Search-as-you-type list of tickets, used to choose a parent.
 struct TicketSearchList: View {
@@ -34,7 +34,10 @@ struct TicketSearchList: View {
                         row(title: "No parent", identifier: nil, status: nil) { onPick(nil) }
                     }
                     ForEach(results) { summary in
-                        row(title: summary.ticket.title, identifier: summary.ticket.identifier, status: summary.ticket.status) {
+                        row(
+                            title: summary.ticket.title, identifier: summary.ticket.identifier,
+                            status: summary.ticket.status
+                        ) {
                             onPick(summary.ticket.id)
                         }
                     }
@@ -55,7 +58,9 @@ struct TicketSearchList: View {
         }
     }
 
-    private func row(title: String, identifier: String?, status: TicketStatus?, action: @escaping () -> Void) -> some View {
+    private func row(title: String, identifier: String?, status: TicketStatus?, action: @escaping () -> Void)
+        -> some View
+    {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let status { StatusGlyph(status: status) } else { Color.clear.frame(width: 14, height: 14) }

@@ -14,7 +14,9 @@ struct ProjectCommand: AsyncParsableCommand {
         @Flag(name: .long, help: "Include archived projects.") var all = false
 
         func run() async throws {
-            try await CLI.execute(global, render: HumanFormat.projects) { [all] in try await $0.listProjects(includeArchived: all) }
+            try await CLI.execute(global, render: HumanFormat.projects) { [all] in
+                try await $0.listProjects(includeArchived: all)
+            }
         }
     }
 

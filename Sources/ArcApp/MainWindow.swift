@@ -1,8 +1,8 @@
 import AppKit
 import ArcCore
 import ArcMarkdown
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 struct MainWindow: View {
     @Environment(AppModel.self) private var app
@@ -29,11 +29,14 @@ struct MainWindow: View {
             ProjectEditorSheet(request: request).environment(app).preferredColorScheme(.dark)
         }
         .alert(item: $app.error) { error in
-            Alert(title: Text("Something went wrong"), message: Text(error.message), dismissButton: .default(Text("OK")))
+            Alert(
+                title: Text("Something went wrong"), message: Text(error.message), dismissButton: .default(Text("OK")))
         }
         .confirmationDialog(
-            app.pendingDeletionIDs.count > 1 ? "Delete \(app.pendingDeletionIDs.count) tickets?" : "Delete this ticket?",
-            isPresented: Binding(get: { !app.pendingDeletionIDs.isEmpty }, set: { if !$0 { app.pendingDeletionIDs = [] } }),
+            app.pendingDeletionIDs.count > 1
+                ? "Delete \(app.pendingDeletionIDs.count) tickets?" : "Delete this ticket?",
+            isPresented: Binding(
+                get: { !app.pendingDeletionIDs.isEmpty }, set: { if !$0 { app.pendingDeletionIDs = [] } }),
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) {
@@ -45,21 +48,24 @@ struct MainWindow: View {
         } message: {
             Text("Deleting a ticket also deletes its comments; its sub-tickets are kept. This cannot be undone.")
         }
-        .environment(\.openURL, OpenURLAction { url in
-            if url.scheme?.lowercased() == "arc", url.host?.lowercased() == "attachment" {
-                guard let id = Attachment.referenceID(from: url) else { return .discarded }
-                Task { await app.openAttachment(id) }
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                if url.scheme?.lowercased() == "arc", url.host?.lowercased() == "attachment" {
+                    guard let id = Attachment.referenceID(from: url) else { return .discarded }
+                    Task { await app.openAttachment(id) }
+                    return .handled
+                }
+                if url.isFileURL || (url.scheme == nil && url.path.hasPrefix("/")) {
+                    Task { await app.openLocalMarkdownLink(url) }
+                    return .handled
+                }
+                guard MarkdownLinker.isTicketURL(url) else { return .systemAction }
+                guard let destination = MarkdownLinker.ticketDestination(from: url) else { return .discarded }
+                Task { await app.open(ticketLink: destination) }
                 return .handled
             }
-            if url.isFileURL || (url.scheme == nil && url.path.hasPrefix("/")) {
-                Task { await app.openLocalMarkdownLink(url) }
-                return .handled
-            }
-            guard MarkdownLinker.isTicketURL(url) else { return .systemAction }
-            guard let destination = MarkdownLinker.ticketDestination(from: url) else { return .discarded }
-            Task { await app.open(ticketLink: destination) }
-            return .handled
-        })
+        )
         .overlay {
             if app.showingShortcuts {
                 ShortcutsOverlay().environment(app).transition(.opacity)

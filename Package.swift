@@ -66,7 +66,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "ArcApp",
-            dependencies: ["ArcCore", "ArcAgentKit", "ArcMarkdown", "ArcSync", "ArcUI", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: [
+                "ArcCore", "ArcAgentKit", "ArcMarkdown", "ArcSync", "ArcUI",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
         ),
         .testTarget(name: "ArcCoreTests", dependencies: ["ArcCore"]),
         .testTarget(name: "ArcAgentKitTests", dependencies: ["ArcAgentKit", "ArcCore", "arc"]),

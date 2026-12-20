@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 // MARK: - Menu content shared by context menus, the detail page and toolbars
 
@@ -87,8 +87,10 @@ struct TicketContextMenu: ViewModifier {
             }
             Menu("Move to Project") {
                 ForEach(app.projects) { project in
-                    Button(project.name) { Task { await app.bulkUpdate(targets, TicketPatch(projectId: project.id), done: "Moved") } }
-                        .disabled(!many && project.id == ticket.projectId)
+                    Button(project.name) {
+                        Task { await app.bulkUpdate(targets, TicketPatch(projectId: project.id), done: "Moved") }
+                    }
+                    .disabled(!many && project.id == ticket.projectId)
                 }
             }
             Divider()
@@ -97,7 +99,9 @@ struct TicketContextMenu: ViewModifier {
                 Button("Copy Title with ID") { app.copyToPasteboard("\(ticket.identifier) \(ticket.title)") }
                 Divider()
             }
-            Button(many ? "Delete \(targets.count) Tickets…" : "Delete…", role: .destructive) { app.pendingDeletionIDs = targets }
+            Button(many ? "Delete \(targets.count) Tickets…" : "Delete…", role: .destructive) {
+                app.pendingDeletionIDs = targets
+            }
         }
     }
 }
@@ -120,11 +124,19 @@ struct PickerPopover: View {
             switch request.kind {
             case .status:
                 ForEach(Array(TicketStatus.allCases.enumerated()), id: \.offset) { index, status in
-                    row(index: index) { StatusGlyph(status: status) } label: { status.displayName }
+                    row(index: index) {
+                        StatusGlyph(status: status)
+                    } label: {
+                        status.displayName
+                    }
                 }
             case .priority:
                 ForEach(Array(TicketPriority.menuOrder.enumerated()), id: \.offset) { index, priority in
-                    row(index: index) { PriorityGlyph(priority: priority) } label: { priority.displayName }
+                    row(index: index) {
+                        PriorityGlyph(priority: priority)
+                    } label: {
+                        priority.displayName
+                    }
                 }
             }
         }
@@ -164,7 +176,9 @@ struct HoverRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Theme.textPrimary)
-            .background(hovering || configuration.isPressed ? Theme.bgHover : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .background(
+                hovering || configuration.isPressed ? Theme.bgHover : .clear, in: RoundedRectangle(cornerRadius: 5)
+            )
             .onHover { hovering = $0 }
     }
 }
@@ -226,7 +240,9 @@ struct SubtleButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(Theme.bgElevated.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 6))
+            .background(
+                Theme.bgElevated.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 6)
+            )
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border, lineWidth: 1))
     }
 }

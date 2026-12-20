@@ -86,10 +86,10 @@ public struct TicketSummary: Sendable, Hashable, Identifiable, FetchableRecord {
 
     private static func ref(_ row: Row, prefix: String) -> TicketRef? {
         guard let id: String = row["\(prefix)_id"],
-              let keyPrefix: String = row["\(prefix)_prefix"],
-              let number: Int = row["\(prefix)_number"],
-              let title: String = row["\(prefix)_title"],
-              let status: TicketStatus = row["\(prefix)_status"]
+            let keyPrefix: String = row["\(prefix)_prefix"],
+            let number: Int = row["\(prefix)_number"],
+            let title: String = row["\(prefix)_title"],
+            let status: TicketStatus = row["\(prefix)_status"]
         else { return nil }
         return TicketRef(id: id, prefix: keyPrefix, number: number, title: title, status: status)
     }
@@ -177,7 +177,9 @@ extension ArcStore {
         if query.topLevelOnly { clauses.append("ticket.parent_id IS NULL") }
         if !query.labelIds.isEmpty {
             let ids = query.labelIds.sorted()
-            clauses.append("EXISTS (SELECT 1 FROM ticket_label tl WHERE tl.ticket_id = ticket.id AND tl.label_id IN (\(databaseQuestionMarks(count: ids.count))))")
+            clauses.append(
+                "EXISTS (SELECT 1 FROM ticket_label tl WHERE tl.ticket_id = ticket.id AND tl.label_id IN (\(databaseQuestionMarks(count: ids.count))))"
+            )
             arguments += StatementArguments(ids)
         }
         if let milestoneId = query.milestoneId {
@@ -199,12 +201,14 @@ extension ArcStore {
                     return []
                 }
             } else {
-                let escaped = text
+                let escaped =
+                    text
                     .replacingOccurrences(of: "\\", with: "\\\\")
                     .replacingOccurrences(of: "%", with: "\\%")
                     .replacingOccurrences(of: "_", with: "\\_")
                 let pattern = "%\(escaped)%"
-                clauses.append("""
+                clauses.append(
+                    """
                     (ticket.title LIKE ? ESCAPE '\\' OR ticket.description LIKE ? ESCAPE '\\' \
                     OR (ticket.prefix || '-' || ticket.number) LIKE ? ESCAPE '\\')
                     """)
@@ -226,10 +230,12 @@ extension ArcStore {
     static func attachLabels(_ db: Database, to summaries: [TicketSummary]) throws -> [TicketSummary] {
         guard !summaries.isEmpty else { return summaries }
         var byTicket: [String: [TicketLabel]] = [:]
-        let rows = try Row.fetchAll(db, sql: """
-            SELECT ticket_label.ticket_id AS ticket_id, label.* FROM ticket_label
-            JOIN label ON label.id = ticket_label.label_id ORDER BY label.name_key
-            """)
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT ticket_label.ticket_id AS ticket_id, label.* FROM ticket_label
+                JOIN label ON label.id = ticket_label.label_id ORDER BY label.name_key
+                """)
         for row in rows {
             byTicket[row["ticket_id"], default: []].append(try TicketLabel(row: row))
         }
@@ -252,28 +258,37 @@ extension ArcStore {
     }
 
     /// UUID links still show the current identifier when a display key is ambiguous.
-    package func ticketReferenceIndex() async throws -> (idsByIdentifier: [String: String], identifiersByID: [String: String]) {
+    package func ticketReferenceIndex() async throws -> (
+        idsByIdentifier: [String: String], identifiersByID: [String: String]
+    ) {
         try await read { db in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT prefix || '-' || number AS identifier, id, prefix = 'TEMP' AND (
-                    EXISTS (SELECT 1 FROM ticket_temp_alias alias WHERE alias.number = ticket.number AND alias.ticket_id <> ticket.id)
-                    OR (external_id IS NULL AND EXISTS (
-                        SELECT 1 FROM ticket imported WHERE imported.prefix = ticket.prefix AND imported.number = ticket.number
-                        AND imported.external_id IS NOT NULL
-                    ))
-                ) AS ambiguous FROM ticket
-                """)
-            let idsByIdentifier = Dictionary(uniqueKeysWithValues: rows.compactMap { row -> (String, String)? in
-                (row["ambiguous"] as Bool) ? nil : (row["identifier"], row["id"])
-            })
-            let identifiersByID = Dictionary(uniqueKeysWithValues: rows.map { ($0["id"] as String, $0["identifier"] as String) })
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT prefix || '-' || number AS identifier, id, prefix = 'TEMP' AND (
+                        EXISTS (SELECT 1 FROM ticket_temp_alias alias WHERE alias.number = ticket.number AND alias.ticket_id <> ticket.id)
+                        OR (external_id IS NULL AND EXISTS (
+                            SELECT 1 FROM ticket imported WHERE imported.prefix = ticket.prefix AND imported.number = ticket.number
+                            AND imported.external_id IS NOT NULL
+                        ))
+                    ) AS ambiguous FROM ticket
+                    """)
+            let idsByIdentifier = Dictionary(
+                uniqueKeysWithValues: rows.compactMap { row -> (String, String)? in
+                    (row["ambiguous"] as Bool) ? nil : (row["identifier"], row["id"])
+                })
+            let identifiersByID = Dictionary(
+                uniqueKeysWithValues: rows.map { ($0["id"] as String, $0["identifier"] as String) })
             return (idsByIdentifier, identifiersByID)
         }
     }
 
     public func ticketSummary(id: String) async throws -> TicketSummary {
         try await read { db in
-            guard let summary = try TicketSummary.fetchOne(db, sql: Self.summarySQL + "\nWHERE ticket.id = ?", arguments: [id]) else {
+            guard
+                let summary = try TicketSummary.fetchOne(
+                    db, sql: Self.summarySQL + "\nWHERE ticket.id = ?", arguments: [id])
+            else {
                 throw ArcError.notFound("Ticket not found.")
             }
             return try Self.attachLabels(db, to: [summary])[0]
@@ -311,7 +326,9 @@ extension ArcStore {
         return TicketDetail(
             ticket: ticket, project: project, parent: parent, children: children, comments: comments,
             labels: try labels(db, ticketId: ticket.id), relations: try relations(db, ticketId: ticket.id),
-            attachments: try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE ticket_id = ? ORDER BY created_at, rowid", arguments: [ticket.id]),
+            attachments: try Attachment.fetchAll(
+                db, sql: "SELECT * FROM attachment WHERE ticket_id = ? ORDER BY created_at, rowid",
+                arguments: [ticket.id]),
             milestone: milestone
         )
     }

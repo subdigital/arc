@@ -4,13 +4,17 @@ import GRDB
 extension ArcStore {
     public func milestones(projectId: String) async throws -> [Milestone] {
         try await read { db in
-            try Milestone.fetchAll(db, sql: "SELECT * FROM milestone WHERE project_id = ? ORDER BY sort_order, created_at", arguments: [projectId])
+            try Milestone.fetchAll(
+                db, sql: "SELECT * FROM milestone WHERE project_id = ? ORDER BY sort_order, created_at",
+                arguments: [projectId])
         }
     }
 
     public func milestone(id: String) async throws -> Milestone {
         try await read { db in
-            guard let milestone = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [id]) else {
+            guard
+                let milestone = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [id])
+            else {
                 throw ArcError.notFound("Milestone not found.")
             }
             return milestone
@@ -25,9 +29,13 @@ extension ArcStore {
                 db,
                 sql: "SELECT * FROM milestone WHERE project_id = ? AND (lower(name) = lower(?) OR id = ?)",
                 arguments: [projectId, trimmed, trimmed]
-            ) { return found }
-            let names = try String.fetchAll(db, sql: "SELECT name FROM milestone WHERE project_id = ? ORDER BY sort_order", arguments: [projectId])
-            let listing = names.isEmpty ? "This project has no milestones." : "Milestones: \(names.joined(separator: ", "))."
+            ) {
+                return found
+            }
+            let names = try String.fetchAll(
+                db, sql: "SELECT name FROM milestone WHERE project_id = ? ORDER BY sort_order", arguments: [projectId])
+            let listing =
+                names.isEmpty ? "This project has no milestones." : "Milestones: \(names.joined(separator: ", "))."
             throw ArcError.notFound("Milestone '\(reference)' not found. \(listing)")
         }
     }
@@ -41,7 +49,8 @@ extension ArcStore {
             _ = try Self.requireProject(db, id: projectId)
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw ArcError.invalidArgument("A milestone name is required.") }
-            let last = try Double.fetchOne(db, sql: "SELECT MAX(sort_order) FROM milestone WHERE project_id = ?", arguments: [projectId])
+            let last = try Double.fetchOne(
+                db, sql: "SELECT MAX(sort_order) FROM milestone WHERE project_id = ?", arguments: [projectId])
             let milestone = Milestone(
                 id: UUID().uuidString, projectId: projectId, name: trimmed, description: description,
                 targetDate: targetDate, sortOrder: sortOrder ?? ((last ?? 0) + 1), externalId: nil,
@@ -58,7 +67,9 @@ extension ArcStore {
     ) async throws -> Milestone {
         let timestamp = now()
         return try await write { db in
-            guard var milestone = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [id]) else {
+            guard
+                var milestone = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [id])
+            else {
                 throw ArcError.notFound("Milestone not found.")
             }
             if let name {
@@ -108,9 +119,12 @@ public struct MilestoneProgress: Sendable, Hashable, Identifiable {
 
 extension ArcStore {
     /// Every milestone of every active project (or of `projectId`), with per-status ticket counts.
-    public func milestonesWithProgress(projectId: String? = nil, includeArchivedProjects: Bool = false) async throws -> [MilestoneProgress] {
+    public func milestonesWithProgress(projectId: String? = nil, includeArchivedProjects: Bool = false) async throws
+        -> [MilestoneProgress]
+    {
         try await read { db in
-            var sql = "SELECT milestone.*, project.name AS project_name FROM milestone JOIN project ON project.id = milestone.project_id WHERE 1 = 1"
+            var sql =
+                "SELECT milestone.*, project.name AS project_name FROM milestone JOIN project ON project.id = milestone.project_id WHERE 1 = 1"
             var arguments: [String] = []
             if let projectId {
                 sql += " AND milestone.project_id = ?"
@@ -120,7 +134,9 @@ extension ArcStore {
             sql += " ORDER BY project.name_key, milestone.sort_order, milestone.created_at"
             let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
             let countRows = try Row.fetchAll(
-                db, sql: "SELECT milestone_id, status, COUNT(*) AS n FROM ticket WHERE milestone_id IS NOT NULL GROUP BY milestone_id, status"
+                db,
+                sql:
+                    "SELECT milestone_id, status, COUNT(*) AS n FROM ticket WHERE milestone_id IS NOT NULL GROUP BY milestone_id, status"
             )
             var countsByMilestone: [String: [TicketStatus: Int]] = [:]
             for row in countRows {
@@ -130,7 +146,9 @@ extension ArcStore {
             }
             return try rows.map { row in
                 let milestone = try Milestone(row: row)
-                return MilestoneProgress(milestone: milestone, projectName: row["project_name"], counts: countsByMilestone[milestone.id] ?? [:])
+                return MilestoneProgress(
+                    milestone: milestone, projectName: row["project_name"],
+                    counts: countsByMilestone[milestone.id] ?? [:])
             }
         }
     }

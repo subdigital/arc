@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite(.timeLimit(.minutes(1))) struct TrackerSyncEnrollmentTests {
@@ -15,21 +16,29 @@ import Testing
         try await source.deleteTicket(id: deleted.id)
         let milestone = try await source.createMilestone(projectId: project.id, name: "Milestone")
         let comment = try await source.addComment(ticketId: parent.id, body: "Parent comment", author: .user)
-        let reply = try await source.addComment(ticketId: parent.id, body: "Reply", author: .agent, parentId: comment.id)
+        let reply = try await source.addComment(
+            ticketId: parent.id, body: "Reply", author: .agent, parentId: comment.id)
         let label = try #require(try await source.addLabel(ticketId: parent.id, name: "Work").first)
         let link = try await source.addLink(ticketId: parent.id, title: "Link", url: "https://example.invalid/")
         _ = try await source.addRelation(from: parent.id, to: child.id, type: .related)
         let bytes = Data([1, 4, 9])
-        let file = try await source.addFile(ticketId: parent.id, data: bytes, filename: "image.png",
-                                            sourceURL: "https://uploads.linear.app/fixture/image.png?signature=synthetic")
+        let file = try await source.addFile(
+            ticketId: parent.id, data: bytes, filename: "image.png",
+            sourceURL: "https://uploads.linear.app/fixture/image.png?signature=synthetic")
         let removedFile = try await source.addFile(ticketId: parent.id, data: Data([2, 8]), filename: "removed.txt")
         let removedFileURL = try #require(source.fileURL(for: removedFile))
         let imageReference = "![Image](\(try #require(file.referenceURL).absoluteString))"
-        _ = try await source.updateTicket(id: parent.id, TicketPatch(description: imageReference, milestoneId: .set(milestone.id)))
+        _ = try await source.updateTicket(
+            id: parent.id, TicketPatch(description: imageReference, milestoneId: .set(milestone.id)))
         try await source.write { db in
-            try db.execute(sql: "UPDATE ticket SET prefix = 'FIC', number = 37, external_id = 'linear:issue:fixture' WHERE id = ?", arguments: [parent.id])
-            try db.execute(sql: "UPDATE attachment SET external_id = 'linear:file:fixture' WHERE id = ?", arguments: [file.id])
-            try db.execute(sql: "INSERT INTO import_record VALUES ('linear:issue:fixture', 'ticket', ?, 'local-only', 1)", arguments: [parent.id])
+            try db.execute(
+                sql: "UPDATE ticket SET prefix = 'FIC', number = 37, external_id = 'linear:issue:fixture' WHERE id = ?",
+                arguments: [parent.id])
+            try db.execute(
+                sql: "UPDATE attachment SET external_id = 'linear:file:fixture' WHERE id = ?", arguments: [file.id])
+            try db.execute(
+                sql: "INSERT INTO import_record VALUES ('linear:issue:fixture', 'ticket', ?, 'local-only', 1)",
+                arguments: [parent.id])
         }
         await #expect(throws: ArcError.self) { try await enrollment(receiver, cloud).beginJoin() }
         #expect(try await receiver.trackerSyncScope() == nil)
@@ -213,7 +222,11 @@ import Testing
         let invalidate: @Sendable () async -> Void = {
             if invalidateFence { fence.invalidate() } else { await cloud.setAccountMatches(false) }
         }
-        if afterCreate { await cloud.afterNextSeedCreate(invalidate) } else { await cloud.afterNextSeedLookup(invalidate) }
+        if afterCreate {
+            await cloud.afterNextSeedCreate(invalidate)
+        } else {
+            await cloud.afterNextSeedLookup(invalidate)
+        }
         if invalidateFence {
             await #expect(throws: CancellationError.self) { try await worker.syncOnce() }
         } else {
@@ -234,7 +247,10 @@ import Testing
         let gate = SeedSaveGate()
         await cloud.afterNextSeedCreate { await gate.wait() }
         let upload = Task { try await sync(source, cloud) }
-        defer { upload.cancel(); gate.release() }
+        defer {
+            upload.cancel()
+            gate.release()
+        }
         try await waitForSeed { await cloud.saved.count == keys.count }
         upload.cancel()
         gate.release()
@@ -266,7 +282,12 @@ import Testing
         }
 
         let upload = Task { try await sync(source, cloud) }
-        defer { upload.cancel(); gates.values.forEach { $0.release() } }
+        defer {
+            upload.cancel()
+            for gate in gates.values {
+                gate.release()
+            }
+        }
         try await waitForSeed { await cloud.attemptedAssets.count >= 12 }
         #expect(await cloud.attemptedAssets.count == 12)
         #expect(await cloud.seedLookupCalls.isEmpty)
@@ -275,7 +296,9 @@ import Testing
         firstGate.release()
         try await waitForSeed { await cloud.attemptedAssets.count >= 13 }
         #expect(await cloud.seedCreateCalls.isEmpty)
-        gates.values.forEach { $0.release() }
+        for gate in gates.values {
+            gate.release()
+        }
         try await upload.value
         #expect(await cloud.peakConcurrentAssetConfirmations == 12)
         #expect(await cloud.assetCreates == 14)
@@ -314,7 +337,10 @@ import Testing
         let localFile = try #require(source.fileURL(for: file))
         try FileManager.default.removeItem(at: localFile)
         try await enrollment(source, cloud).beginSeed()
-        await #expect(throws: ArcError.conflict("Cannot seed required.txt: no readable local bytes. Restore the file and resume seeding.")) {
+        await #expect(
+            throws: ArcError.conflict(
+                "Cannot seed required.txt: no readable local bytes. Restore the file and resume seeding.")
+        ) {
             try await sync(source, cloud)
         }
         #expect(await cloud.storedSeed?.isComplete == false)
@@ -329,8 +355,9 @@ import Testing
         let reopened = try ArcStore(path: source.path)
         await cloud.beforeSaving(fileKey) {
             let persisted = try await reopened.read { db in
-                try Bool.fetchOne(db, sql: "SELECT asset_confirmed FROM tracker_sync_seed_snapshot WHERE entity_id = ?",
-                                  arguments: [file.id])
+                try Bool.fetchOne(
+                    db, sql: "SELECT asset_confirmed FROM tracker_sync_seed_snapshot WHERE entity_id = ?",
+                    arguments: [file.id])
             }
             #expect(persisted == true)
             #expect(try await cloud.downloadAsset(asset) == bytes)
@@ -359,7 +386,8 @@ import Testing
         let unrelated = try await source.task("Wrong project", in: second)
         let milestone = try await source.createMilestone(projectId: first.id, name: "First project only")
         try await source.write { db in
-            try db.execute(sql: "UPDATE ticket SET milestone_id = ? WHERE id = ?", arguments: [milestone.id, unrelated.id])
+            try db.execute(
+                sql: "UPDATE ticket SET milestone_id = ? WHERE id = ?", arguments: [milestone.id, unrelated.id])
         }
         await #expect(throws: ArcError.self) { try await enrollment(source, cloud).beginSeed() }
         #expect(try await source.trackerSyncScope() == nil)
@@ -391,7 +419,10 @@ import Testing
         try await enrollment(receiver, cloud).beginJoin()
         await #expect(throws: ArcError.self) { try await sync(receiver, cloud) }
         #expect(try await phase(receiver) == .joining)
-        #expect(try await receiver.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_blocked = 0") } == 1)
+        #expect(
+            try await receiver.read {
+                try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox WHERE apply_blocked = 0")
+            } == 1)
         await cloud.omitFeedRevisions([])
         await cloud.replayInFeed(projectRecord)
         try await sync(receiver, cloud)
@@ -442,7 +473,9 @@ import Testing
         #expect(try await phase(receiver) == nil)
     }
 
-    private func seedFixture(ticketCount: Int = 13) async throws -> (ArcStore, FakeTrackerSyncTransport, [TrackerSyncStorage.Key]) {
+    private func seedFixture(ticketCount: Int = 13) async throws -> (
+        ArcStore, FakeTrackerSyncTransport, [TrackerSyncStorage.Key]
+    ) {
         let source = try makeStore()
         let cloud = makeCloud()
         let project = try await source.createProject(name: "Seed dependencies")
@@ -456,7 +489,9 @@ import Testing
         return (source, cloud, keys)
     }
 
-    private func runSeed(_ store: ArcStore, _ cloud: FakeTrackerSyncTransport, observing probe: SeedRunProbe) -> Task<Void, any Error> {
+    private func runSeed(_ store: ArcStore, _ cloud: FakeTrackerSyncTransport, observing probe: SeedRunProbe) -> Task<
+        Void, any Error
+    > {
         Task {
             try await TrackerSyncWorker(store: store, transport: cloud).run(
                 sleep: { try await probe.stop(after: $0) }, onStatus: { await probe.record($0) }
@@ -473,7 +508,9 @@ import Testing
     }
 
     private func makeCloud(environment: String = "Development") -> FakeTrackerSyncTransport {
-        .init(scope: .init(trackerID: UUID(), container: "test-container", environment: environment, account: "test-account"))
+        .init(
+            scope: .init(
+                trackerID: UUID(), container: "test-container", environment: environment, account: "test-account"))
     }
 
     private func enrollment(_ store: ArcStore, _ cloud: FakeTrackerSyncTransport) -> TrackerSyncEnrollment {

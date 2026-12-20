@@ -1,9 +1,10 @@
-@testable import ArcCore
 import CloudKit
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcApp
+@testable import ArcCore
 @testable import ArcSync
 @testable import ArcUI
 
@@ -110,7 +111,10 @@ import Testing
         #expect(join.dataSelection?.current == .local)
         seed.start()
         join.start()
-        defer { seed.stop(); join.stop() }
+        defer {
+            seed.stop()
+            join.stop()
+        }
         try await until { seed.enrollmentOption == .productionSetup && join.enrollmentOption == .productionSetup }
         #expect(await fixture.cloud.accountLookups == 0)
         seed.confirmProductionUpload()
@@ -119,7 +123,8 @@ import Testing
         try await assertUnenrolled(source)
         let localProject = try await receiver.createProject(name: "Keep this local")
         let project = try await source.createProject(name: "Production synthetic source")
-        let ticket = try await source.createTicket(NewTicket(title: "Production synthetic ticket", projectId: project.id))
+        let ticket = try await source.createTicket(
+            NewTicket(title: "Production synthetic ticket", projectId: project.id))
         let hold = Gate()
         defer { hold.release() }
         await fixture.cloud.holdNextTicket(behind: hold, afterCommit: false)
@@ -139,8 +144,9 @@ import Testing
         hold.release()
         try await until { seed.attachmentAccess != nil }
         #expect(await fixture.cloud.seed?.isComplete == true)
-        let scope = TrackerSyncScope(trackerID: TrackerSyncProductionStore.guidedTrackerID, container: fixture.scope.container,
-                                     environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: TrackerSyncProductionStore.guidedTrackerID, container: fixture.scope.container,
+            environment: "Production", account: fixture.scope.account)
         #expect(try await source.trackerSyncScope() == scope)
         seed.stop()
 
@@ -154,22 +160,26 @@ import Testing
         try await until { join.dataSelection?.needsReopen == true && !join.isSettingUp }
         #expect(join.dataSelection?.current == .local)
         #expect(join.dataSelection?.next == .iCloud)
-        let savedSelection = try #require(defaults.dictionary(forKey: TrackerSyncDataSelection.defaultsKey) as? [String: String])
+        let savedSelection = try #require(
+            defaults.dictionary(forKey: TrackerSyncDataSelection.defaultsKey) as? [String: String])
         #expect(Set(savedSelection.keys) == ["source", "peer"])
         #expect(savedSelection["source"] == "iCloud")
         #expect(try await receiver.projects().map(\.id) == [localProject.id])
         try await assertUnenrolled(receiver)
         join.stop()
 
-        let override = try fixture.normalLaunch(local: receiver, defaults: defaults,
+        let override = try fixture.normalLaunch(
+            local: receiver, defaults: defaults,
             environment: [ArcDatabase.pathEnvironmentKey: source.path])
         #expect(override.store.path == source.path)
         #expect(override.session?.dataSelection == nil)
         #expect(try await override.store.trackerSyncScope() == scope)
-        let preview = try fixture.normalLaunch(local: receiver, defaults: defaults, environment: ["ARC_SYNC_PREVIEW_SESSION": "fixture"])
+        let preview = try fixture.normalLaunch(
+            local: receiver, defaults: defaults, environment: ["ARC_SYNC_PREVIEW_SESSION": "fixture"])
         #expect(preview.store.path == receiver.path)
         #expect(preview.session == nil)
-        #expect(defaults.dictionary(forKey: TrackerSyncDataSelection.defaultsKey) as? [String: String] == savedSelection)
+        #expect(
+            defaults.dictionary(forKey: TrackerSyncDataSelection.defaultsKey) as? [String: String] == savedSelection)
 
         // Reopening a bound but incomplete peer doesn't choose or validate against the current account at routing time.
         await fixture.changeAccount(to: "different")
@@ -198,7 +208,8 @@ import Testing
         try await until { resumed.attachmentAccess != nil }
         #expect(try await peer.ticket(id: ticket.id).identifier == ticket.identifier)
 
-        let duplicate = fixture.productionSession(try TrackerSyncProductionStore(store: peer, container: scope.container))
+        let duplicate = fixture.productionSession(
+            try TrackerSyncProductionStore(store: peer, container: scope.container))
         duplicate.start()
         defer { duplicate.stop() }
         try await until { duplicate.status == .attention }
@@ -246,8 +257,9 @@ import Testing
         defer { defaults.removePersistentDomain(forName: defaultsName) }
         let local = try fixture.store("local")
         let project = try await local.createProject(name: "Keep this local")
-        let scope = TrackerSyncScope(trackerID: UUID(), container: fixture.scope.container,
-                                     environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: fixture.scope.container,
+            environment: "Production", account: fixture.scope.account)
         let peer = try TrackerSyncProductionStore.createPeer(container: scope.container, in: fixture.peerRoot)
         let peerID = URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent
         let seedID = UUID()
@@ -320,7 +332,9 @@ import Testing
         #expect(defaults.object(forKey: TrackerSyncDataSelection.defaultsKey) == nil)
         let peers = try FileManager.default.contentsOfDirectory(atPath: fixture.peerRoot.path)
         #expect(peers.count == 1)
-        let peerPath = fixture.peerRoot.appendingPathComponent(try #require(peers.first)).appendingPathComponent("arc.sqlite").path
+        let peerPath = fixture.peerRoot.appendingPathComponent(try #require(peers.first)).appendingPathComponent(
+            "arc.sqlite"
+        ).path
         try await assertUnenrolled(try ArcStore(path: peerPath))
         try await assertUnenrolled(local)
         #expect(try await local.projects().map(\.id) == [project.id])
@@ -333,7 +347,9 @@ import Testing
         let production = try TrackerSyncProductionStore(store: store, container: fixture.scope.container)
         let project = try await store.createProject(name: "Snapshot with attachment")
         let ticket = try await store.createTicket(NewTicket(title: "Frozen", projectId: project.id))
-        for number in 2...24 { _ = try await store.createTicket(NewTicket(title: "Frozen \(number)", projectId: project.id)) }
+        for number in 2...24 {
+            _ = try await store.createTicket(NewTicket(title: "Frozen \(number)", projectId: project.id))
+        }
         _ = try await store.addFile(ticketId: ticket.id, data: Data(repeating: 1, count: 8192), filename: "test.bin")
         let seed = fixture.productionSession(production)
         seed.start()
@@ -361,7 +377,10 @@ import Testing
         try await until { resumed.isBound && resumed.isManuallyPaused }
         let secondAsset = Gate()
         let finalMarker = Gate()
-        defer { secondAsset.release(); finalMarker.release() }
+        defer {
+            secondAsset.release()
+            finalMarker.release()
+        }
         await fixture.cloud.holdNextAsset(behind: secondAsset)
         await fixture.cloud.holdSeedCompletion(behind: finalMarker)
         resumed.setPaused(false)
@@ -387,10 +406,13 @@ import Testing
         let fixture = try Fixture(persistent: true)
         defer { fixture.remove() }
         let store = try fixture.store("legacy")
-        let scope = TrackerSyncScope(trackerID: UUID(), container: fixture.scope.container, environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: fixture.scope.container, environment: "Production",
+            account: fixture.scope.account)
         let existing = try TrackerSyncProductionStore(path: store.path, container: scope.container)
         let project = try await store.createProject(name: "Synthetic legacy seed")
-        let ticket = try await store.createTicket(NewTicket(title: "Already confirmed on legacy setup", projectId: project.id))
+        let ticket = try await store.createTicket(
+            NewTicket(title: "Already confirmed on legacy setup", projectId: project.id))
         try await fixture.bindLegacySource(existing, scope: scope)
         let defaultsName = "arc-legacy-reopen-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: defaultsName))
@@ -414,12 +436,16 @@ import Testing
         let source = try fixture.store("source")
         let authorization = try TrackerSyncProductionStore(path: source.path, container: fixture.scope.container)
         let lease = TrackerSyncFence().lease()
-        let scope = TrackerSyncScope(trackerID: UUID(), container: fixture.scope.container, environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: fixture.scope.container, environment: "Production",
+            account: fixture.scope.account)
         let transport = FakeTransport(scope: scope, cloud: fixture.cloud, lease: lease)
         let worker = TrackerSyncWorker(productionStore: authorization, transport: transport, lease: lease)
         await #expect(throws: ArcError.self) { try await worker.run() }
         await #expect(throws: ArcError.self) { try await worker.syncOnce() }
-        await #expect(throws: ArcError.self) { try await TrackerSyncEnrollment(store: source, transport: transport).beginSeed() }
+        await #expect(throws: ArcError.self) {
+            try await TrackerSyncEnrollment(store: source, transport: transport).beginSeed()
+        }
         #expect(!FileManager.default.fileExists(atPath: source.path + ".tracker-sync.lock"))
         #expect(await fixture.cloud.validationCount == 0)
         try await assertUnenrolled(source)
@@ -432,7 +458,9 @@ import Testing
         let production = try TrackerSyncProductionStore(path: source.path, container: fixture.scope.container)
         let lease = TrackerSyncFence().lease()
         let id = UUID()
-        let scope = TrackerSyncScope(trackerID: id, container: fixture.scope.container, environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: id, container: fixture.scope.container, environment: "Production", account: fixture.scope.account
+        )
         let transport = FakeTransport(scope: scope, cloud: fixture.cloud, lease: lease)
         await #expect(throws: ArcError.self) {
             try await TrackerSyncEnrollment(productionStore: production, transport: transport, lease: lease).beginSeed()
@@ -440,10 +468,13 @@ import Testing
         try await fixture.bindLegacySource(production, scope: scope)
         let validations = await fixture.cloud.validationCount
         for rejected in [
-            TrackerSyncScope(trackerID: UUID(), container: scope.container, environment: scope.environment, account: scope.account),
+            TrackerSyncScope(
+                trackerID: UUID(), container: scope.container, environment: scope.environment, account: scope.account),
             TrackerSyncScope(trackerID: id, container: "wrong", environment: scope.environment, account: scope.account),
-            TrackerSyncScope(trackerID: id, container: scope.container, environment: "Development", account: scope.account),
-            TrackerSyncScope(trackerID: id, container: scope.container, environment: scope.environment, account: "other"),
+            TrackerSyncScope(
+                trackerID: id, container: scope.container, environment: "Development", account: scope.account),
+            TrackerSyncScope(
+                trackerID: id, container: scope.container, environment: scope.environment, account: "other"),
         ] {
             let wrong = FakeTransport(scope: rejected, cloud: fixture.cloud, lease: lease)
             await #expect(throws: ArcError.self) {
@@ -466,7 +497,9 @@ import Testing
         let fixture = try Fixture(persistent: true)
         defer { fixture.remove() }
         let lease = TrackerSyncFence().lease()
-        let scope = TrackerSyncScope(trackerID: UUID(), container: fixture.scope.container, environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: fixture.scope.container, environment: "Production",
+            account: fixture.scope.account)
         let transport = FakeTransport(scope: scope, cloud: fixture.cloud, lease: lease)
         let unrelated = try fixture.store("unrelated")
         let existing = try TrackerSyncProductionStore(path: unrelated.path, container: scope.container)
@@ -477,10 +510,12 @@ import Testing
         let history = try await deleted.store.createProject(name: "Issued number history")
         _ = try await deleted.store.createTicket(NewTicket(title: "Issued ticket", projectId: history.id))
         try await deleted.store.deleteProject(id: history.id)
-        try FileManager.default.createDirectory(at: hasAttachments.store.attachmentsDirectory, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(
+            at: hasAttachments.store.attachmentsDirectory, withIntermediateDirectories: false)
         for rejected in [existing, populated, deleted, hasAttachments] {
             await #expect(throws: ArcError.self) {
-                try await TrackerSyncEnrollment(productionStore: rejected, transport: transport, lease: lease).beginJoin()
+                try await TrackerSyncEnrollment(productionStore: rejected, transport: transport, lease: lease)
+                    .beginJoin()
             }
             try await assertUnenrolled(rejected.store)
         }
@@ -494,13 +529,17 @@ import Testing
         defer { fixture.remove() }
         let peer = try fixture.productionJoinStore("peer")
         let lease = TrackerSyncFence().lease()
-        let scope = TrackerSyncScope(trackerID: UUID(), container: fixture.scope.container, environment: "Production", account: fixture.scope.account)
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: fixture.scope.container, environment: "Production",
+            account: fixture.scope.account)
         let transport = FakeTransport(scope: scope, cloud: fixture.cloud, lease: lease)
         _ = await fixture.cloud.setSeed(id: UUID(), highWater: 0, complete: true)
         let remoteRead = Gate()
         defer { remoteRead.release() }
         await fixture.cloud.holdSeedRead(behind: remoteRead)
-        let join = Task { try await TrackerSyncEnrollment(productionStore: peer, transport: transport, lease: lease).beginJoin() }
+        let join = Task {
+            try await TrackerSyncEnrollment(productionStore: peer, transport: transport, lease: lease).beginJoin()
+        }
         defer { join.cancel() }
         try await until { await fixture.cloud.seedReadWaiting }
         let local = try ArcStore(path: peer.store.path)
@@ -512,15 +551,19 @@ import Testing
     }
 
     @Test(arguments: [false, true], [false, true])
-    func accountSwitchDuringUploadDoesNotCrossScopeOrAcknowledgeOldData(afterCommit: Bool, production: Bool) async throws {
+    func accountSwitchDuringUploadDoesNotCrossScopeOrAcknowledgeOldData(afterCommit: Bool, production: Bool)
+        async throws
+    {
         let fixture = try Fixture(persistent: production)
         defer { fixture.remove() }
         let store = try fixture.store("origin")
-        let session = if production {
-            fixture.productionSession(try TrackerSyncProductionStore(path: store.path, container: fixture.scope.container))
-        } else {
-            fixture.session(store)
-        }
+        let session =
+            if production {
+                fixture.productionSession(
+                    try TrackerSyncProductionStore(path: store.path, container: fixture.scope.container))
+            } else {
+                fixture.session(store)
+            }
         session.start()
         defer { session.stop() }
         try await until { session.canEnroll }
@@ -556,7 +599,8 @@ import Testing
         await fixture.changeAccount(to: nil)
         try await until { session.status == .paused && session.detail.contains("Sign in") }
         let separateLocalWriter = try ArcStore(path: store.path)
-        let offline = try await separateLocalWriter.createTicket(NewTicket(title: "Writable signed out", projectId: project.id))
+        let offline = try await separateLocalWriter.createTicket(
+            NewTicket(title: "Writable signed out", projectId: project.id))
         #expect(offline.identifier == "TEMP-2")
 
         await fixture.changeAccount(to: fixture.scope.account)
@@ -634,10 +678,13 @@ import Testing
         }
     }
 
-    private func until(_ predicate: () async throws -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    private func until(_ predicate: () async throws -> Bool, sourceLocation: SourceLocation = #_sourceLocation)
+        async throws
+    {
         let deadline = ContinuousClock.now + .seconds(5)
         while try await !predicate() {
-            try #require(ContinuousClock.now < deadline, "Timed out waiting for sync state", sourceLocation: sourceLocation)
+            try #require(
+                ContinuousClock.now < deadline, "Timed out waiting for sync state", sourceLocation: sourceLocation)
             try await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -645,38 +692,46 @@ import Testing
     private func assertUnenrolled(_ store: ArcStore) async throws {
         #expect(try await !store.isTrackerSyncEnrolled())
         let untouched = try await store.pool.read { db in
-            try Bool.fetchOne(db, sql: """
-                SELECT NOT (EXISTS (SELECT 1 FROM tracker_sync_exchange)
-                    OR EXISTS (SELECT 1 FROM tracker_sync_enrollment)
-                    OR EXISTS (SELECT 1 FROM tracker_sync_outbox))
-                """) == true
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT NOT (EXISTS (SELECT 1 FROM tracker_sync_exchange)
+                        OR EXISTS (SELECT 1 FROM tracker_sync_enrollment)
+                        OR EXISTS (SELECT 1 FROM tracker_sync_outbox))
+                    """) == true
         }
         #expect(untouched)
     }
 
     private func queued(_ id: String, in store: ArcStore) async throws -> Bool {
         try await store.pool.read { db in
-            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM tracker_sync_outbox WHERE entity_id = ?)", arguments: [id]) == true
+            try Bool.fetchOne(
+                db, sql: "SELECT EXISTS (SELECT 1 FROM tracker_sync_outbox WHERE entity_id = ?)", arguments: [id])
+                == true
         }
     }
 
     private struct Fixture {
         let directory: URL
-        let scope = TrackerSyncScope(trackerID: UUID(), container: "test.container", environment: "Development", account: "original")
+        let scope = TrackerSyncScope(
+            trackerID: UUID(), container: "test.container", environment: "Development", account: "original")
         let cloud = FakeCloud()
         let notifications = NotificationCenter()
 
         init(persistent: Bool = false) throws {
             let parent = persistent ? URL.cachesDirectory : FileManager.default.temporaryDirectory
             directory = parent.appendingPathComponent("arc-test-\(UUID())", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
 
         func productionJoinStore(_ name: String) throws -> TrackerSyncProductionStore {
             let peer = directory.appendingPathComponent(name, isDirectory: true)
-            try FileManager.default.createDirectory(at: peer, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            return try TrackerSyncProductionStore(path: peer.appendingPathComponent("tracker.sqlite").path,
-                                                  container: scope.container, prepareJoin: true)
+            try FileManager.default.createDirectory(
+                at: peer, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            return try TrackerSyncProductionStore(
+                path: peer.appendingPathComponent("tracker.sqlite").path,
+                container: scope.container, prepareJoin: true)
         }
 
         func store(_ name: String) throws -> ArcStore {
@@ -685,39 +740,53 @@ import Testing
 
         @MainActor func session(_ store: ArcStore, rearmInterval: Duration = .seconds(300)) -> TrackerSyncSession {
             let cloud = cloud
-            return TrackerSyncSession(store: store, configuration: .init(
-                mode: .development(scope.trackerID), container: scope.container, account: { _ in try await cloud.currentAccount() },
-                makeTransport: { scope, lease in FakeTransport(scope: scope, cloud: cloud, lease: lease) }
-            ), notifications: notifications, pollInterval: .milliseconds(25), rearmInterval: rearmInterval)
+            return TrackerSyncSession(
+                store: store,
+                configuration: .init(
+                    mode: .development(scope.trackerID), container: scope.container,
+                    account: { _ in try await cloud.currentAccount() },
+                    makeTransport: { scope, lease in FakeTransport(scope: scope, cloud: cloud, lease: lease) }
+                ), notifications: notifications, pollInterval: .milliseconds(25), rearmInterval: rearmInterval)
         }
 
         var peerRoot: URL { directory.appendingPathComponent("Peers", isDirectory: true) }
 
-        @MainActor func normalLaunch(local: ArcStore, defaults: UserDefaults, environment: [String: String] = [:]) throws
-            -> (store: ArcStore, session: TrackerSyncSession?, warning: String?) {
-            try TrackerSyncProductionUI.openNormal(environment: environment, defaultPath: local.path, defaults: defaults,
-                peerRoot: peerRoot, signedContainer: { scope.container }, makeSession: { production, selection, _ in
+        @MainActor func normalLaunch(local: ArcStore, defaults: UserDefaults, environment: [String: String] = [:])
+            throws
+            -> (store: ArcStore, session: TrackerSyncSession?, warning: String?)
+        {
+            try TrackerSyncProductionUI.openNormal(
+                environment: environment, defaultPath: local.path, defaults: defaults,
+                peerRoot: peerRoot, signedContainer: { scope.container },
+                makeSession: { production, selection, _ in
                     productionSession(production, selection: selection)
                 })
         }
 
-        @MainActor func productionSession(_ production: TrackerSyncProductionStore, selection: TrackerSyncDataSelection? = nil) -> TrackerSyncSession {
+        @MainActor func productionSession(
+            _ production: TrackerSyncProductionStore, selection: TrackerSyncDataSelection? = nil
+        ) -> TrackerSyncSession {
             let cloud = cloud
             let backupRoot = directory.appendingPathComponent("Backups", isDirectory: true)
-            let setup = TrackerSyncProductionSetup(account: { _ in try await cloud.lookupAccount() }, makeTransport: { scope, lease in
-                FakeTransport(scope: scope, cloud: cloud, lease: lease)
-            }, makeBackup: { try TrackerSyncLocalBackup.create(for: $0, in: backupRoot) },
+            let setup = TrackerSyncProductionSetup(
+                account: { _ in try await cloud.lookupAccount() },
+                makeTransport: { scope, lease in
+                    FakeTransport(scope: scope, cloud: cloud, lease: lease)
+                }, makeBackup: { try TrackerSyncLocalBackup.create(for: $0, in: backupRoot) },
                 peerRoot: peerRoot)
-            return TrackerSyncSession(store: production.store, configuration: .init(
-                mode: .production(production), container: scope.container, account: setup.account,
-                makeTransport: { setup.makeTransport($0, $1) }, productionSetup: setup
-            ), dataSelection: selection, notifications: notifications, pollInterval: .milliseconds(25))
+            return TrackerSyncSession(
+                store: production.store,
+                configuration: .init(
+                    mode: .production(production), container: scope.container, account: setup.account,
+                    makeTransport: { setup.makeTransport($0, $1) }, productionSetup: setup
+                ), dataSelection: selection, notifications: notifications, pollInterval: .milliseconds(25))
         }
 
         func bindLegacySource(_ source: TrackerSyncProductionStore, scope: TrackerSyncScope) async throws {
             try await source.store.pool.write { db in
                 let seedID = UUID()
-                try TrackerSyncEnrollmentStorage.begin(db, scope: scope, seedID: seedID,
+                try TrackerSyncEnrollmentStorage.begin(
+                    db, scope: scope, seedID: seedID,
                     highWater: ArcDatabase.arcTicketNumberHighWater(db), phase: .seeding)
                 try source.recordSeed(db, trackerID: scope.trackerID)
                 try TrackerSyncEnrollmentStorage.freezeSnapshot(db, seedID: seedID)
@@ -762,16 +831,25 @@ import Testing
         func requireGuidedClaim(_ id: UUID) async throws {
             guard await cloud.claim == id else { throw ArcError.conflict("Wrong claim") }
         }
-        func changes(since token: Data?) async throws -> TrackerSyncPage { try await cloud.page(account: scope.account) }
-        func record(for key: TrackerSyncStorage.Key) async -> TrackerSyncRecord? { await cloud.savedRecord(key.id, account: scope.account) }
+        func changes(since token: Data?) async throws -> TrackerSyncPage {
+            try await cloud.page(account: scope.account)
+        }
+        func record(for key: TrackerSyncStorage.Key) async -> TrackerSyncRecord? {
+            await cloud.savedRecord(key.id, account: scope.account)
+        }
         func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async -> TrackerSyncSeedBatch {
             await cloud.lookupSeedRecords(keys, owner: scope.account)
         }
-        func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
+        func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws
+            -> TrackerSyncSeedBatch
+        {
             var outcomes: [TrackerSyncStorage.Key: Result<TrackerSyncSeedBatch.Receipt, any Error>] = [:]
             for (key, body) in bodies {
                 do {
-                    outcomes[key] = .success(.record(try await cloud.save(body, key: key, expected: nil, advance: nil, owner: scope.account, lease: lease)))
+                    outcomes[key] = .success(
+                        .record(
+                            try await cloud.save(
+                                body, key: key, expected: nil, advance: nil, owner: scope.account, lease: lease)))
                 } catch {
                     outcomes[key] = .failure(error)
                 }
@@ -780,15 +858,25 @@ import Testing
         }
         func counter() async -> TrackerSyncCounter? { await cloud.seed?.counter }
         func seed() async -> TrackerSyncRemoteSeed? { await cloud.seedReceipt() }
-        func reserveSeed(id: UUID, highWater: Int) async -> TrackerSyncRemoteSeed { await cloud.setSeed(id: id, highWater: highWater, complete: false) }
+        func reserveSeed(id: UUID, highWater: Int) async -> TrackerSyncRemoteSeed {
+            await cloud.setSeed(id: id, highWater: highWater, complete: false)
+        }
         func completeSeed(_ seed: TrackerSyncRemoteSeed) async -> TrackerSyncRemoteSeed {
             await cloud.finishSeed(seed)
         }
-        func save(_ body: TrackerSyncRecordBody, for key: TrackerSyncStorage.Key, expectedRevision: String?, advancing counter: TrackerSyncCounterAdvance?) async throws -> TrackerSyncRecord {
-            try await cloud.save(body, key: key, expected: expectedRevision, advance: counter, owner: scope.account, lease: lease)
+        func save(
+            _ body: TrackerSyncRecordBody, for key: TrackerSyncStorage.Key, expectedRevision: String?,
+            advancing counter: TrackerSyncCounterAdvance?
+        ) async throws -> TrackerSyncRecord {
+            try await cloud.save(
+                body, key: key, expected: expectedRevision, advance: counter, owner: scope.account, lease: lease)
         }
-        func confirmAsset(_ asset: TrackerSyncAsset, data: Data) async throws { try await cloud.setAsset(asset, data: data, lease: lease) }
-        func downloadAsset(_ asset: TrackerSyncAsset) async -> Data? { await cloud.download(asset, owner: scope.account) }
+        func confirmAsset(_ asset: TrackerSyncAsset, data: Data) async throws {
+            try await cloud.setAsset(asset, data: data, lease: lease)
+        }
+        func downloadAsset(_ asset: TrackerSyncAsset) async -> Data? {
+            await cloud.download(asset, owner: scope.account)
+        }
     }
 
     private actor FakeCloud {
@@ -824,9 +912,11 @@ import Testing
         private(set) var requestedAccounts: Set<String> = []
 
         func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key], owner: String) -> TrackerSyncSeedBatch {
-            .init(outcomes: Dictionary(uniqueKeysWithValues: keys.map { key in
-                (key, .success(records[owner]?[key.id].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent))
-            }))
+            .init(
+                outcomes: Dictionary(
+                    uniqueKeysWithValues: keys.map { key in
+                        (key, .success(records[owner]?[key.id].map(TrackerSyncSeedBatch.Receipt.record) ?? .absent))
+                    }))
         }
 
         func currentAccount() throws -> String {
@@ -859,8 +949,9 @@ import Testing
                 heldPage = nil
                 await gate.wait()
             }
-            return .init(records: (records[account] ?? [:]).values.map { $0 }, token: Data([1]), moreComing: false,
-                  containsCounter: seed != nil, completedSeedID: seed?.isComplete == true ? seed?.id : nil)
+            return .init(
+                records: (records[account] ?? [:]).values.map { $0 }, token: Data([1]), moreComing: false,
+                containsCounter: seed != nil, completedSeedID: seed?.isComplete == true ? seed?.id : nil)
         }
         func holdSeedRead(behind gate: Gate, skipping skip: Int = 0) {
             heldSeedRead = (gate, skip)
@@ -879,7 +970,8 @@ import Testing
             return seed
         }
         func setSeed(id: UUID, highWater: Int, complete: Bool) -> TrackerSyncRemoteSeed {
-            let marker = TrackerSyncRemoteSeed(id: id, counter: .init(highWater: highWater, revision: UUID().uuidString), isComplete: complete)
+            let marker = TrackerSyncRemoteSeed(
+                id: id, counter: .init(highWater: highWater, revision: UUID().uuidString), isComplete: complete)
             seed = marker
             return marker
         }
@@ -895,7 +987,10 @@ import Testing
         func savedRecord(_ id: String, account: String) -> TrackerSyncRecord? { records[account]?[id] }
         func acceptedSaves(for id: String) -> Int { writes[id, default: 0] }
 
-        func save(_ body: TrackerSyncRecordBody, key: TrackerSyncStorage.Key, expected: String?, advance: TrackerSyncCounterAdvance?, owner: String, lease: TrackerSyncFence.Lease) async throws -> TrackerSyncRecord {
+        func save(
+            _ body: TrackerSyncRecordBody, key: TrackerSyncStorage.Key, expected: String?,
+            advance: TrackerSyncCounterAdvance?, owner: String, lease: TrackerSyncFence.Lease
+        ) async throws -> TrackerSyncRecord {
             let hold = key.kind == .ticket ? heldWrite : nil
             if hold != nil { heldWrite = nil }
             if let hold, !hold.afterCommit {
@@ -905,7 +1000,9 @@ import Testing
             }
             try lease.check()
             try validate(owner)
-            guard records[owner]?[key.id]?.revision == expected else { throw TrackerSyncTransportError.conditionalConflict }
+            guard records[owner]?[key.id]?.revision == expected else {
+                throw TrackerSyncTransportError.conditionalConflict
+            }
             if let advance, let seed {
                 _ = setSeed(id: seed.id, highWater: advance.highWater, complete: seed.isComplete)
             }

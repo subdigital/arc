@@ -31,7 +31,7 @@ final class AppKeyboardMonitor {
     func install() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            nonisolated(unsafe) let event = event // delivered on the main thread
+            nonisolated(unsafe) let event = event  // delivered on the main thread
             let consumed = MainActor.assumeIsolated { self?.handle(event) ?? false }
             return consumed ? nil : event
         }
@@ -44,29 +44,40 @@ final class AppKeyboardMonitor {
 
     /// Mouse side buttons: 3 is Back and 4 is Forward, as in browsers.
     private func handleMouse(_ event: NSEvent) -> Bool {
-        guard isKeyWindow, NSApp.keyWindow?.attachedSheet == nil, !app.showingSearch, app.creation == nil, app.projectEditor == nil else { return false }
+        guard isKeyWindow, NSApp.keyWindow?.attachedSheet == nil, !app.showingSearch, app.creation == nil,
+            app.projectEditor == nil
+        else { return false }
         switch event.buttonNumber {
-        case 3: app.navigateBack(); return true
-        case 4: app.navigateForward(); return true
+        case 3:
+            app.navigateBack()
+            return true
+        case 4:
+            app.navigateForward()
+            return true
         default: return false
         }
     }
 
     private func handle(_ event: NSEvent) -> Bool {
         guard isKeyWindow, let window = NSApp.keyWindow, window.sheetParent == nil, window.attachedSheet == nil,
-              window.firstResponder as? NSText == nil, !app.showingShortcuts, !app.showingSearch, app.creation == nil, app.projectEditor == nil
+            window.firstResponder as? NSText == nil, !app.showingShortcuts, !app.showingSearch, app.creation == nil,
+            app.projectEditor == nil
         else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command {
             switch event.keyCode {
-            case 9: // ⌘V adds pasted images to an open ticket when no text control has focus.
+            case 9:  // ⌘V adds pasted images to an open ticket when no text control has focus.
                 guard let ticketID = app.openTicketID else { return false }
                 let images = PastedImages.read()
                 guard !images.isEmpty else { return false }
                 Task { await app.attach(images, to: ticketID) }
                 return true
-            case 123: app.navigateBack(); return true      // ⌘←
-            case 124: app.navigateForward(); return true   // ⌘→
+            case 123:
+                app.navigateBack()
+                return true  // ⌘←
+            case 124:
+                app.navigateForward()
+                return true  // ⌘→
             default: return false
             }
         }
@@ -75,7 +86,8 @@ final class AppKeyboardMonitor {
             case 53 where !app.path.isEmpty:  // Esc leaves the ticket page
                 app.goBack()
                 return true
-            case 51 where app.path.isEmpty && app.selection != .parents, 117 where app.path.isEmpty && app.selection != .parents:  // Delete / Backspace
+            case 51 where app.path.isEmpty && app.selection != .parents,
+                117 where app.path.isEmpty && app.selection != .parents:  // Delete / Backspace
                 let targets = app.actionTargets
                 guard !targets.isEmpty else { return false }
                 app.pendingDeletionIDs = targets

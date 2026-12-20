@@ -1,6 +1,6 @@
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 /// Everything shown for one scope: filter bar, then the list or the board.
 struct TicketsView: View {
@@ -19,7 +19,8 @@ struct TicketsView: View {
     }
 
     private var reloadKey: ReloadKey {
-        ReloadKey(generation: app.feed.generation, query: TicketListModel.query(for: model.scope, settings: model.settings))
+        ReloadKey(
+            generation: app.feed.generation, query: TicketListModel.query(for: model.scope, settings: model.settings))
     }
 
     private var title: String {
@@ -143,7 +144,8 @@ struct FilterBar: View {
             if model.scope == .allTasks || model.scope == .waitingOnMe {
                 projectMenu
             }
-            if case .children = model.scope {} else {
+            if case .children = model.scope {
+            } else {
                 parentMenu
             }
             if !model.availableLabels.isEmpty { labelMenu }
@@ -184,16 +186,23 @@ struct FilterBar: View {
     private var projectMenu: some View {
         Menu {
             ForEach(app.projects) { project in
-                Toggle(project.name, isOn: Binding(
-                    get: { model.settings.projectFilter.contains(project.id) },
-                    set: { isOn in
-                        if isOn { model.settings.projectFilter.insert(project.id) } else { model.settings.projectFilter.remove(project.id) }
-                    }
-                ))
+                Toggle(
+                    project.name,
+                    isOn: Binding(
+                        get: { model.settings.projectFilter.contains(project.id) },
+                        set: { isOn in
+                            if isOn {
+                                model.settings.projectFilter.insert(project.id)
+                            } else {
+                                model.settings.projectFilter.remove(project.id)
+                            }
+                        }
+                    ))
             }
         } label: {
             FlatChip(
-                title: model.settings.projectFilter.isEmpty ? "Project" : "Project · \(model.settings.projectFilter.count)",
+                title: model.settings.projectFilter.isEmpty
+                    ? "Project" : "Project · \(model.settings.projectFilter.count)",
                 systemImage: "folder",
                 isActive: !model.settings.projectFilter.isEmpty
             )
@@ -212,7 +221,9 @@ struct FilterBar: View {
                 Button {
                     model.settings.parentFilter = parent.id
                 } label: {
-                    Label("\(parent.identifier) \(parent.title)", systemImage: model.settings.parentFilter == parent.id ? "checkmark" : "")
+                    Label(
+                        "\(parent.identifier) \(parent.title)",
+                        systemImage: model.settings.parentFilter == parent.id ? "checkmark" : "")
                 }
             }
         } label: {
@@ -236,12 +247,18 @@ struct FilterBar: View {
     private var labelMenu: some View {
         Menu {
             ForEach(model.availableLabels) { label in
-                Toggle(label.name, isOn: Binding(
-                    get: { model.settings.labelFilter.contains(label.id) },
-                    set: { isOn in
-                        if isOn { model.settings.labelFilter.insert(label.id) } else { model.settings.labelFilter.remove(label.id) }
-                    }
-                ))
+                Toggle(
+                    label.name,
+                    isOn: Binding(
+                        get: { model.settings.labelFilter.contains(label.id) },
+                        set: { isOn in
+                            if isOn {
+                                model.settings.labelFilter.insert(label.id)
+                            } else {
+                                model.settings.labelFilter.remove(label.id)
+                            }
+                        }
+                    ))
             }
         } label: {
             FlatChip(
@@ -264,12 +281,16 @@ struct FilterBar: View {
                 Button {
                     model.settings.milestoneFilter = milestone.id
                 } label: {
-                    Label("\(milestone.name) · \(model.openMilestoneCounts[milestone.id] ?? 0) left", systemImage: model.settings.milestoneFilter == milestone.id ? "checkmark" : "")
+                    Label(
+                        "\(milestone.name) · \(model.openMilestoneCounts[milestone.id] ?? 0) left",
+                        systemImage: model.settings.milestoneFilter == milestone.id ? "checkmark" : "")
                 }
             }
         } label: {
             FlatChip(
-                title: model.availableMilestones.first { $0.id == model.settings.milestoneFilter }.map { "Milestone · \($0.name)" } ?? "Milestone",
+                title: model.availableMilestones.first { $0.id == model.settings.milestoneFilter }.map {
+                    "Milestone · \($0.name)"
+                } ?? "Milestone",
                 systemImage: "flag",
                 isActive: model.settings.milestoneFilter != nil
             )
@@ -283,16 +304,23 @@ struct FilterBar: View {
     private var priorityMenu: some View {
         Menu {
             ForEach(TicketPriority.menuOrder, id: \.self) { priority in
-                Toggle(priority.displayName, isOn: Binding(
-                    get: { model.settings.priorityFilter.contains(priority.rawValue) },
-                    set: { isOn in
-                        if isOn { model.settings.priorityFilter.insert(priority.rawValue) } else { model.settings.priorityFilter.remove(priority.rawValue) }
-                    }
-                ))
+                Toggle(
+                    priority.displayName,
+                    isOn: Binding(
+                        get: { model.settings.priorityFilter.contains(priority.rawValue) },
+                        set: { isOn in
+                            if isOn {
+                                model.settings.priorityFilter.insert(priority.rawValue)
+                            } else {
+                                model.settings.priorityFilter.remove(priority.rawValue)
+                            }
+                        }
+                    ))
             }
         } label: {
             FlatChip(
-                title: model.settings.priorityFilter.isEmpty ? "Priority" : "Priority · \(model.settings.priorityFilter.count)",
+                title: model.settings.priorityFilter.isEmpty
+                    ? "Priority" : "Priority · \(model.settings.priorityFilter.count)",
                 systemImage: "chart.bar",
                 isActive: !model.settings.priorityFilter.isEmpty
             )

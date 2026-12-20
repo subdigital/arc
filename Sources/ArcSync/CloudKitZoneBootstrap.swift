@@ -25,7 +25,10 @@ package struct CloudKitZoneBootstrap: Sendable {
         self.recordFailure = recordFailure
     }
 
-    package init(containerIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier") as? String) {
+    package init(
+        containerIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ArcCloudKitContainerIdentifier")
+            as? String
+    ) {
         let logger = Logger(subsystem: "com.ficklebits.arc", category: "CloudKit")
         guard let containerIdentifier, !containerIdentifier.isEmpty else {
             self.init(
@@ -40,7 +43,8 @@ package struct CloudKitZoneBootstrap: Sendable {
             canUseContainer: {
                 Self.hasCloudKitEntitlement(for: containerIdentifier)
             },
-            missingEntitlementDiagnostic: "CloudKit is disabled because this build is not signed for \(containerIdentifier)",
+            missingEntitlementDiagnostic:
+                "CloudKit is disabled because this build is not signed for \(containerIdentifier)",
             saveZone: { zoneName in
                 let database = CKContainer(identifier: containerIdentifier).privateCloudDatabase
                 _ = try await database.save(CKRecordZone(zoneName: zoneName))
@@ -72,21 +76,21 @@ package struct CloudKitZoneBootstrap: Sendable {
 
     private static func hasCloudKitEntitlement(for containerIdentifier: String) -> Bool {
         #if os(macOS)
-        guard let task = SecTaskCreateFromSelf(nil),
-              let containers = SecTaskCopyValueForEntitlement(
-                  task,
-                  "com.apple.developer.icloud-container-identifiers" as CFString,
-                  nil
-              ) as? [String]
-        else {
-            return false
-        }
-        return containers.contains(containerIdentifier)
+            guard let task = SecTaskCreateFromSelf(nil),
+                let containers = SecTaskCopyValueForEntitlement(
+                    task,
+                    "com.apple.developer.icloud-container-identifiers" as CFString,
+                    nil
+                ) as? [String]
+            else {
+                return false
+            }
+            return containers.contains(containerIdentifier)
         #else
-        // iOS cannot read its own entitlements. An installed iOS app always runs with the provisioned
-        // entitlements, and the build writes the container key and the entitlement from one config, so
-        // a configured container identifier means the entitlement is present.
-        return true
+            // iOS cannot read its own entitlements. An installed iOS app always runs with the provisioned
+            // entitlements, and the build writes the container key and the entitlement from one config, so
+            // a configured container identifier means the entitlement is present.
+            return true
         #endif
     }
 

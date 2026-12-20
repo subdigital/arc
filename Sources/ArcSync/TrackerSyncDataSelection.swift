@@ -31,8 +31,9 @@ package final class TrackerSyncDataSelection {
         self.defaults = defaults
         guard defaults.object(forKey: Self.defaultsKey) != nil else { return }
         guard let entry = defaults.dictionary(forKey: Self.defaultsKey),
-              let source = (entry["source"] as? String).flatMap(Source.init(rawValue:)),
-              let id = (entry["peer"] as? String).flatMap(UUID.init(uuidString:)) else {
+            let source = (entry["source"] as? String).flatMap(Source.init(rawValue:)),
+            let id = (entry["peer"] as? String).flatMap(UUID.init(uuidString:))
+        else {
             useLocalFallback()
             return
         }
@@ -64,7 +65,8 @@ package final class TrackerSyncDataSelection {
     }
 
     package func selectDownloadedPeer(_ peer: TrackerSyncProductionStore, lease: TrackerSyncFence.Lease) throws {
-        guard let id = UUID(uuidString: URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent) else {
+        guard let id = UUID(uuidString: URL(filePath: peer.store.path).deletingLastPathComponent().lastPathComponent)
+        else {
             throw ArcError.conflict("Arc couldn’t save the choice to open your iCloud data.")
         }
         try lease.check()
@@ -78,6 +80,7 @@ package final class TrackerSyncDataSelection {
         // Do not silently rewrite the user's selection or create a replacement peer.
         next = .local
         peerID = nil
-        warning = "Arc couldn’t reopen your saved iCloud data. You’re using this Mac’s Arc data instead. Nothing was replaced."
+        warning =
+            "Arc couldn’t reopen your saved iCloud data. You’re using this Mac’s Arc data instead. Nothing was replaced."
     }
 }

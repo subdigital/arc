@@ -1,7 +1,7 @@
 import AppKit
 import ArcCore
-import SwiftUI
 import ArcUI
+import SwiftUI
 
 struct TicketListView: View {
     @Environment(AppModel.self) private var app
@@ -64,7 +64,8 @@ struct GroupHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(group.status.displayName), \(group.count) tickets, \(isCollapsed ? "collapsed" : "expanded")")
+        .accessibilityLabel(
+            "\(group.status.displayName), \(group.count) tickets, \(isCollapsed ? "collapsed" : "expanded")")
     }
 }
 
@@ -135,7 +136,11 @@ struct TicketRowView: View {
         .padding(.leading, 10 + CGFloat(item.depth) * 30)
         .padding(.trailing, 14)
         .frame(height: Theme.rowHeight)
-        .background(isChecked ? Theme.accent.opacity(0.18) : (isSelected ? Theme.bgSelected : (hovering ? Theme.bgHover : Color.clear)))
+        .background(
+            isChecked
+                ? Theme.accent.opacity(0.18)
+                : (isSelected ? Theme.bgSelected : (hovering ? Theme.bgHover : Color.clear))
+        )
         .overlay(alignment: .leading) {
             if isSelected { Rectangle().fill(Theme.accent).frame(width: 2) }
         }

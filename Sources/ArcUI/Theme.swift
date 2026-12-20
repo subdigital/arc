@@ -1,8 +1,9 @@
 import ArcCore
 import ArcMarkdown
 import SwiftUI
+
 #if os(iOS)
-import UIKit
+    import UIKit
 #endif
 
 extension Color {
@@ -38,22 +39,22 @@ package enum Theme {
     package static let urgent = Color(hex: 0xF2994A)
 
     #if os(macOS)
-    // Dense desktop sizes (app-appearance: Dense typography).
-    package static let rowFont = Font.system(size: 13)
-    package static let metaFont = Font.system(size: 12)
-    package static let headerFont = Font.system(size: 12, weight: .medium)
-    package static let titleFont = Font.system(size: 22, weight: .semibold)
+        // Dense desktop sizes (app-appearance: Dense typography).
+        package static let rowFont = Font.system(size: 13)
+        package static let metaFont = Font.system(size: 12)
+        package static let headerFont = Font.system(size: 12, weight: .medium)
+        package static let titleFont = Font.system(size: 22, weight: .semibold)
 
-    package static let rowHeight: CGFloat = 32
+        package static let rowHeight: CGFloat = 32
     #else
-    // Dynamic Type styles, so text follows the user's size setting (ios-appearance).
-    package static let rowFont = Font.body
-    package static let metaFont = Font.subheadline
-    package static let headerFont = Font.footnote.weight(.semibold)
-    package static let titleFont = Font.title2.weight(.semibold)
+        // Dynamic Type styles, so text follows the user's size setting (ios-appearance).
+        package static let rowFont = Font.body
+        package static let metaFont = Font.subheadline
+        package static let headerFont = Font.footnote.weight(.semibold)
+        package static let titleFont = Font.title2.weight(.semibold)
 
-    /// The smallest touch target iOS allows for a row.
-    package static let rowHeight: CGFloat = 44
+        /// The smallest touch target iOS allows for a row.
+        package static let rowHeight: CGFloat = 44
     #endif
 
     package static var markdownStyle: MarkdownStyle {
@@ -64,11 +65,11 @@ package enum Theme {
         style.border = border
         style.codeBackground = bgElevated
         #if os(iOS)
-        let metrics = UIFontMetrics(forTextStyle: .body)
-        style.bodySize = metrics.scaledValue(for: 17)
-        style.codeSize = metrics.scaledValue(for: 15)
-        style.headingSizes = [28, 22, 20, 18, 17, 17].map { metrics.scaledValue(for: $0) }
-        style.blockSpacing = 12
+            let metrics = UIFontMetrics(forTextStyle: .body)
+            style.bodySize = metrics.scaledValue(for: 17)
+            style.codeSize = metrics.scaledValue(for: 15)
+            style.headingSizes = [28, 22, 20, 18, 17, 17].map { metrics.scaledValue(for: $0) }
+            style.blockSpacing = 12
         #endif
         return style
     }

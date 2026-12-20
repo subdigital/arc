@@ -5,16 +5,20 @@ import Markdown
 /// Upgrades only destinations backed by an attachment on the ticket that owns the Markdown.
 enum AttachmentMarkdownMigration {
     static func rewriteLegacyPaths(_ db: Database, ticketID: String, directory: URL) throws {
-        let files = try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE ticket_id = ? AND kind = 'file'", arguments: [ticketID])
+        let files = try Attachment.fetchAll(
+            db, sql: "SELECT * FROM attachment WHERE ticket_id = ? AND kind = 'file'", arguments: [ticketID])
         let paths = Dictionary(grouping: files, by: \.path)
         let references = paths.compactMap { path, rows -> Reference? in
             guard let path, rows.count == 1, let row = rows.first, let stable = row.referenceURL,
-                  let location = AttachmentFiles.location(path, in: directory, allowingMissing: true) else { return nil }
+                let location = AttachmentFiles.location(path, in: directory, allowingMissing: true)
+            else { return nil }
             let parts = AttachmentFiles.components(path) ?? []
-            let imported = row.externalId?.hasPrefix("linear:file:") == true && parts.count == 3 && parts.first == "linear"
+            let imported =
+                row.externalId?.hasPrefix("linear:file:") == true && parts.count == 3 && parts.first == "linear"
                 && row.url.map { FileDownloader.key(for: $0) == parts[1] } == true
             let relocatable = row.ownedPath != nil || imported
-            return Reference(location: location, suffix: relocatable ? "/attachments/\(path)" : nil, stable: stable.absoluteString)
+            return Reference(
+                location: location, suffix: relocatable ? "/attachments/\(path)" : nil, stable: stable.absoluteString)
         }
         guard !references.isEmpty else { return }
         try rewriteTicket(db, ticketID: ticketID) { destination in
@@ -25,9 +29,11 @@ enum AttachmentMarkdownMigration {
     }
 
     static func rewriteLinearUploads(_ db: Database, ticketID: String) throws {
-        let rows = try Attachment.fetchAll(db, sql: """
-            SELECT * FROM attachment WHERE ticket_id = ? AND kind = 'file' AND external_id LIKE 'linear:file:%'
-            """, arguments: [ticketID])
+        let rows = try Attachment.fetchAll(
+            db,
+            sql: """
+                SELECT * FROM attachment WHERE ticket_id = ? AND kind = 'file' AND external_id LIKE 'linear:file:%'
+                """, arguments: [ticketID])
         let references = Dictionary(grouping: rows, by: \.url)
         guard !references.isEmpty else { return }
         try rewriteTicket(db, ticketID: ticketID) { destination in
@@ -43,7 +49,8 @@ enum AttachmentMarkdownMigration {
                 try db.execute(sql: "UPDATE ticket SET description = ? WHERE id = ?", arguments: [rewritten, ticketID])
             }
         }
-        for comment in try Comment.fetchAll(db, sql: "SELECT * FROM comment WHERE ticket_id = ?", arguments: [ticketID]) {
+        for comment in try Comment.fetchAll(db, sql: "SELECT * FROM comment WHERE ticket_id = ?", arguments: [ticketID])
+        {
             let rewritten = rewrite(comment.body, destination: destination)
             if rewritten != comment.body {
                 try db.execute(sql: "UPDATE comment SET body = ? WHERE id = ?", arguments: [rewritten, comment.id])
@@ -75,14 +82,17 @@ enum AttachmentMarkdownMigration {
         func visit(_ node: any Markup) {
             let link = (node as? Image)?.source ?? (node as? Link)?.destination
             if let link, let stable = destination(link), let range = node.range,
-               let lower = offset(range.lowerBound), let upper = offset(range.upperBound), lower < upper {
+                let lower = offset(range.lowerBound), let upper = offset(range.upperBound), lower < upper
+            {
                 let markdown = String(decoding: bytes[lower..<upper], as: UTF8.self)
                 // Replace the destination, not label text, code, or a substring in the title.
                 let escaped = NSRegularExpression.escapedPattern(for: link)
-                let pattern = #"\]\(\s*(?:<("# + escaped + #")>|("# + escaped
+                let pattern =
+                    #"\]\(\s*(?:<("# + escaped + #")>|("# + escaped
                     + #"))(?=(?:\s+(?:"[\s\S]*"|'[\s\S]*'|\([\s\S]*\)))?\s*\)$)"#
                 if let regex = try? NSRegularExpression(pattern: pattern),
-                   let match = regex.firstMatch(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)) {
+                    let match = regex.firstMatch(in: markdown, range: NSRange(markdown.startIndex..., in: markdown))
+                {
                     let location = match.range(at: 1).location == NSNotFound ? match.range(at: 2) : match.range(at: 1)
                     if let range = Range(location, in: markdown) {
                         let start = lower + markdown[..<range.lowerBound].utf8.count
@@ -102,8 +112,9 @@ enum AttachmentMarkdownMigration {
     private static func localPath(_ destination: String) -> String? {
         if destination.hasPrefix("/") { return destination }
         guard let url = URL(string: destination), url.isFileURL,
-              (url.host ?? "").isEmpty || url.host == "localhost", url.user == nil, url.password == nil,
-              url.query == nil, url.fragment == nil, url.path.hasPrefix("/") else { return nil }
+            (url.host ?? "").isEmpty || url.host == "localhost", url.user == nil, url.password == nil,
+            url.query == nil, url.fragment == nil, url.path.hasPrefix("/")
+        else { return nil }
         return url.path
     }
 }

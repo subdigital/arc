@@ -1,10 +1,12 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite(.timeLimit(.minutes(1))) struct TrackerSyncWorkerTests {
-    private let scope = TrackerSyncScope(trackerID: UUID(), container: "example.container", environment: "Development", account: "fixture")
+    private let scope = TrackerSyncScope(
+        trackerID: UUID(), container: "example.container", environment: "Development", account: "fixture")
 
     @Test func firstAssignmentUsesDeletedHighWaterAndKeepsLocalAliasAndExistingKeys() async throws {
         let store = try makeStore()
@@ -17,10 +19,11 @@ import Testing
         let ticket = try await store.task("Unnumbered", in: project)
         let importedID = UUID().uuidString
         try await store.pool.write { db in
-            try db.execute(sql: """
-                INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
-                VALUES (?, 'TEMP', 29, ?, 'Imported', 'todo', 0, 0, 1, 1, 'linear-id');
-                """, arguments: [importedID, project.id])
+            try db.execute(
+                sql: """
+                    INSERT INTO ticket (id, prefix, number, project_id, title, status, priority, sort_key, created_at, updated_at, external_id)
+                    VALUES (?, 'TEMP', 29, ?, 'Imported', 'todo', 0, 0, 1, 1, 'linear-id');
+                    """, arguments: [importedID, project.id])
         }
         let cloud = FakeTrackerSyncTransport(scope: scope)
         let worker = TrackerSyncWorker(store: store, transport: cloud, allowInitialCounterCreation: true)
@@ -56,8 +59,11 @@ import Testing
         await cloud.beforeSaving(ticketKey(secondTicket.id)) { await gate.pause() }
 
         // Two attempts against a missing counter model a race on the seed-only conditional create.
-        async let firstRun: Void = TrackerSyncWorker(store: first, transport: cloud, allowInitialCounterCreation: true).syncOnce()
-        async let secondRun: Void = TrackerSyncWorker(store: second, transport: cloud, allowInitialCounterCreation: true).syncOnce()
+        async let firstRun: Void = TrackerSyncWorker(store: first, transport: cloud, allowInitialCounterCreation: true)
+            .syncOnce()
+        async let secondRun: Void = TrackerSyncWorker(
+            store: second, transport: cloud, allowInitialCounterCreation: true
+        ).syncOnce()
         await gate.waitForArrivals(2)
         await gate.release()
         _ = try await (firstRun, secondRun)
@@ -195,7 +201,9 @@ import Testing
         let reopened = try ArcStore(path: store.path)
         let restarted = TrackerSyncWorker(store: reopened, transport: cloud)
         try await restarted.syncOnce()
-        await #expect(throws: ArcError.notFound("Ticket TEMP-1 not found.")) { try await reopened.resolveTicket(ticket.identifier) }
+        await #expect(throws: ArcError.notFound("Ticket TEMP-1 not found.")) {
+            try await reopened.resolveTicket(ticket.identifier)
+        }
         #expect(try await reopened.pool.read { try ArcDatabase.arcTicketNumberHighWater($0) } == 1)
         #expect(try await baseline(in: reopened, for: key) == .init(revision: tombstone.revision, fields: nil))
         #expect(try await pending(in: reopened).isEmpty)
@@ -257,7 +265,11 @@ import Testing
         try await TrackerSyncWorker(store: reopened, transport: cloud).syncOnce()
         #expect(try await storedToken(in: reopened) == FakeTrackerSyncTransport.token(5))
         #expect(try await inboxRevisions(in: reopened).isEmpty)
-        #expect(await cloud.requestedTokens == [nil, FakeTrackerSyncTransport.token(2), FakeTrackerSyncTransport.token(2), FakeTrackerSyncTransport.token(4)])
+        #expect(
+            await cloud.requestedTokens == [
+                nil, FakeTrackerSyncTransport.token(2), FakeTrackerSyncTransport.token(2),
+                FakeTrackerSyncTransport.token(4),
+            ])
         #expect(try await reopened.projects().map(\.name) == (1...5).map { "Project \($0)" })
         #expect(try await pending(in: reopened).isEmpty)
         #expect(await cloud.saved.isEmpty)
@@ -279,7 +291,10 @@ import Testing
         let unrelated = UUID().uuidString
         _ = await cloud.publish(projectKey(unrelated), fields: cloudProjectFields(name: "Unrelated"))
         await #expect(throws: ArcError.self) { try await worker.syncOnce() }
-        #expect(await cloud.requestedTokens == [nil, FakeTrackerSyncTransport.token(1), nil, FakeTrackerSyncTransport.token(1)])
+        #expect(
+            await cloud.requestedTokens == [
+                nil, FakeTrackerSyncTransport.token(1), nil, FakeTrackerSyncTransport.token(1),
+            ])
         #expect(try await inboxRevisions(in: store) == [incoming.revision])
         #expect(try await pending(in: store) == queued)
         #expect(try await baseline(in: store, for: key) == nil)
@@ -359,7 +374,9 @@ import Testing
         let rival = TrackerSyncWorker(store: second, transport: cloud)
         async let pass: Void = worker.syncOnce()
         await gate.waitForArrivals(1)
-        await #expect(throws: ArcError.conflict("A sync worker is already running for this database.")) { try await rival.syncOnce() }
+        await #expect(throws: ArcError.conflict("A sync worker is already running for this database.")) {
+            try await rival.syncOnce()
+        }
         await gate.release()
         try await pass
         try await rival.syncOnce()
@@ -375,8 +392,10 @@ import Testing
         try await store.setSyncTrackerIDForTesting(scope.trackerID)
         try await worker.syncOnce()
 
-        let wrong = FakeTrackerSyncTransport(scope: .init(
-            trackerID: scope.trackerID, container: scope.container, environment: scope.environment, account: "other"))
+        let wrong = FakeTrackerSyncTransport(
+            scope: .init(
+                trackerID: scope.trackerID, container: scope.container, environment: scope.environment, account: "other"
+            ))
         await #expect(throws: ArcError.self) { try await TrackerSyncWorker(store: store, transport: wrong).syncOnce() }
         #expect(await wrong.requestedTokens.isEmpty)
         #expect(try await storedToken(in: store) == FakeTrackerSyncTransport.token(0))
@@ -402,7 +421,9 @@ import Testing
 
     private func conflicts(in store: ArcStore, for key: TrackerSyncStorage.Key) async throws -> [String] {
         try await store.pool.read { db in
-            try String.fetchAll(db, sql: "SELECT local_fields FROM tracker_sync_conflict WHERE entity_id = ? ORDER BY id", arguments: [key.id])
+            try String.fetchAll(
+                db, sql: "SELECT local_fields FROM tracker_sync_conflict WHERE entity_id = ? ORDER BY id",
+                arguments: [key.id])
         }
     }
 
@@ -411,10 +432,14 @@ import Testing
     }
 
     private func inboxRevisions(in store: ArcStore) async throws -> [String] {
-        try await store.read { try String.fetchAll($0, sql: "SELECT revision FROM tracker_sync_inbox ORDER BY sequence") }
+        try await store.read {
+            try String.fetchAll($0, sql: "SELECT revision FROM tracker_sync_inbox ORDER BY sequence")
+        }
     }
 
-    private func baseline(in store: ArcStore, for key: TrackerSyncStorage.Key) async throws -> TrackerSyncStorage.Baseline? {
+    private func baseline(in store: ArcStore, for key: TrackerSyncStorage.Key) async throws -> TrackerSyncStorage
+        .Baseline?
+    {
         try await store.read { try TrackerSyncStorage.baseline($0, for: key) }
     }
 }
@@ -439,7 +464,9 @@ private actor WorkerGate {
     }
 
     func release() {
-        paused.forEach { $0.resume() }
+        for continuation in paused {
+            continuation.resume()
+        }
         paused.removeAll()
     }
 }

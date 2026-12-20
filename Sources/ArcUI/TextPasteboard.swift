@@ -1,7 +1,7 @@
 #if canImport(AppKit)
-import AppKit
+    import AppKit
 #else
-import UIKit
+    import UIKit
 #endif
 
 /// Where copy actions put plain text. Tests pass a private pasteboard instead of the general one.
@@ -14,19 +14,19 @@ package struct TextPasteboard {
     }
 
     #if canImport(AppKit)
-    package init(_ pasteboard: NSPasteboard) {
-        setString = { text in
-            pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+        package init(_ pasteboard: NSPasteboard) {
+            setString = { text in
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            }
         }
-    }
 
-    package static var general: TextPasteboard { TextPasteboard(.general) }
+        package static var general: TextPasteboard { TextPasteboard(.general) }
     #else
-    package init(_ pasteboard: UIPasteboard) {
-        setString = { text in pasteboard.string = text }
-    }
+        package init(_ pasteboard: UIPasteboard) {
+            setString = { text in pasteboard.string = text }
+        }
 
-    package static var general: TextPasteboard { TextPasteboard(.general) }
+        package static var general: TextPasteboard { TextPasteboard(.general) }
     #endif
 }

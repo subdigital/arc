@@ -1,8 +1,8 @@
 import AppKit
 import ArcCore
+import ArcUI
 import SwiftUI
 import UniformTypeIdentifiers
-import ArcUI
 
 /// What travels during a drag: the ticket's id.
 struct TicketDragItem: Codable, Transferable {
@@ -65,7 +65,9 @@ private struct BoardColumnView: View {
                 guard let item = items.first else { return false }
                 move(item.id, to: .bottom)
                 return true
-            } isTargeted: { isTargeted = $0 }
+            } isTargeted: {
+                isTargeted = $0
+            }
         }
         .padding(8)
         .frame(width: 280)
@@ -144,17 +146,26 @@ struct BoardCardView: View {
             }
         }
         .padding(10)
-        .background(isChecked ? Theme.accent.opacity(0.18) : (hovering ? Theme.bgHover : Theme.bgElevated), in: RoundedRectangle(cornerRadius: 6))
+        .background(
+            isChecked ? Theme.accent.opacity(0.18) : (hovering ? Theme.bgHover : Theme.bgElevated),
+            in: RoundedRectangle(cornerRadius: 6)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isSelected || isChecked ? Theme.accent : Theme.border, lineWidth: isSelected || isChecked ? 1.5 : 1)
+                .strokeBorder(
+                    isSelected || isChecked ? Theme.accent : Theme.border, lineWidth: isSelected || isChecked ? 1.5 : 1)
         )
         .overlay(alignment: dropEdge == .top ? .top : .bottom) {
             if dropEdge != nil {
-                Capsule().fill(Theme.accent).frame(height: 2).padding(.horizontal, 2).offset(y: dropEdge == .top ? -4 : 4)
+                Capsule().fill(Theme.accent).frame(height: 2).padding(.horizontal, 2).offset(
+                    y: dropEdge == .top ? -4 : 4)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            height = $0
+        }
         .contentShape(RoundedRectangle(cornerRadius: 6))
         .onHover { hovering = $0 }
         .onTapGesture {

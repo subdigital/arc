@@ -23,12 +23,14 @@ package enum TrackerSyncLocalBackup {
     }
 
     @concurrent package static func create(for store: ArcStore) async throws -> Receipt {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                  appropriateFor: nil, create: false)
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false)
         return try create(for: store, in: support.appendingPathComponent("Arc Backups", isDirectory: true))
     }
 
-    static func create(for store: ArcStore, in backupRoot: URL, afterSnapshot: () throws -> Void = {}) throws -> Receipt {
+    static func create(for store: ArcStore, in backupRoot: URL, afterSnapshot: () throws -> Void = {}) throws -> Receipt
+    {
         try Task.checkCancellation()
         let requested = URL(filePath: store.path).standardizedFileURL
         let sourceParent = requested.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -62,7 +64,8 @@ package enum TrackerSyncLocalBackup {
                 try afterSnapshot()
                 let after = try scanAttachments(in: sourceParent, copyingTo: nil)
                 guard before == after, let generation, generation == (try Int.fetchOne(db, sql: "PRAGMA data_version")),
-                      try status(at: source.path).isSameObject(as: identity) else {
+                    try status(at: source.path).isSameObject(as: identity)
+                else {
                     throw ArcError.conflict("The tracker changed during backup. Try again.")
                 }
                 return before
@@ -81,13 +84,16 @@ package enum TrackerSyncLocalBackup {
             }
             incomplete = final
             try synchronizeDirectory(root)
-            return Receipt(sourceDatabase: source, directory: final, attachmentFileCount: tree.files.count, verifiedAt: Date(),
-                           sourceIdentity: identity, databaseIdentity: databaseIdentity, fingerprint: fingerprint, tree: tree)
+            return Receipt(
+                sourceDatabase: source, directory: final, attachmentFileCount: tree.files.count, verifiedAt: Date(),
+                sourceIdentity: identity, databaseIdentity: databaseIdentity, fingerprint: fingerprint, tree: tree)
         } catch {
             let backupError = error
-            do { try FileManager.default.removeItem(at: incomplete) }
-            catch {
-                throw ArcError(.internal, "Backup failed (\(backupError)) and could not remove the incomplete copy at \(incomplete.path): \(error)")
+            do { try FileManager.default.removeItem(at: incomplete) } catch {
+                throw ArcError(
+                    .internal,
+                    "Backup failed (\(backupError)) and could not remove the incomplete copy at \(incomplete.path): \(error)"
+                )
             }
             if backupError is CancellationError { throw backupError }
             throw ArcError.wrapping(backupError)
@@ -113,8 +119,10 @@ package enum TrackerSyncLocalBackup {
         }
         let info = try status(at: root.path)
         guard info.kind == S_IFDIR, info.owner == geteuid(), info.mode & 0o777 == 0o700,
-              !info.isSameObject(as: live), try hasNoExtendedACL(at: root) else {
-            throw ArcError.invalidArgument("The backup folder must be a separate private directory owned by the current user.")
+            !info.isSameObject(as: live), try hasNoExtendedACL(at: root)
+        else {
+            throw ArcError.invalidArgument(
+                "The backup folder must be a separate private directory owned by the current user.")
         }
         try synchronizeDirectory(parent)
         return root
@@ -170,19 +178,22 @@ package enum TrackerSyncLocalBackup {
     }
 
     // Call inside the transaction that records the claim or freezes the seed, not before waiting for the writer.
-    static func validate(_ receipt: Receipt, for store: ArcStore, in db: Database) throws -> [String: TrackerSyncAsset] {
+    static func validate(_ receipt: Receipt, for store: ArcStore, in db: Database) throws -> [String: TrackerSyncAsset]
+    {
         let source = URL(filePath: store.path).standardizedFileURL
         let expected = receipt.tree.files.mapValues(\.asset)
         guard source.path == receipt.sourceDatabase.path,
-              try status(at: source.path).isSameObject(as: receipt.sourceIdentity),
-              try status(at: receipt.database.path) == receipt.databaseIdentity,
-              try fingerprint(db) == receipt.fingerprint else { throw staleReceipt() }
+            try status(at: source.path).isSameObject(as: receipt.sourceIdentity),
+            try status(at: receipt.database.path) == receipt.databaseIdentity,
+            try fingerprint(db) == receipt.fingerprint
+        else { throw staleReceipt() }
         for parent in [source.deletingLastPathComponent(), receipt.directory] {
             let tree = try scanAttachments(in: parent, copyingTo: nil)
             // The backup always includes an attachments directory, even when the live tree had none.
             guard parent != receipt.directory || tree.directories[""] != nil,
-                  tree.files.mapValues(\.asset) == expected,
-                  Set(tree.directories.keys).subtracting([""]) == Set(receipt.tree.directories.keys).subtracting([""]) else {
+                tree.files.mapValues(\.asset) == expected,
+                Set(tree.directories.keys).subtracting([""]) == Set(receipt.tree.directories.keys).subtracting([""])
+            else {
                 throw staleReceipt()
             }
         }
@@ -190,7 +201,9 @@ package enum TrackerSyncLocalBackup {
     }
 
     private static func staleReceipt() -> ArcError {
-        .conflict("The verified backup no longer matches this tracker or is unavailable. Make a new backup and confirm again.")
+        .conflict(
+            "The verified backup no longer matches this tracker or is unavailable. Make a new backup and confirm again."
+        )
     }
 
     private static func fingerprint(_ db: Database) throws -> SHA256.Digest {
@@ -203,9 +216,11 @@ package enum TrackerSyncLocalBackup {
                 hash.update(bufferPointer: buffer)
             }
         }
-        let tables = try Row.fetchAll(db, sql: """
-            SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name
-            """)
+        let tables = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name
+                """)
         for table in tables {
             let name: String = table["name"]
             let schema: String = table["sql"]
@@ -213,19 +228,32 @@ package enum TrackerSyncLocalBackup {
             let columns = try db.columns(in: name).map { $0.name.quotedDatabaseIdentifier + " COLLATE BINARY" }
             let predicate = name == "meta" ? " WHERE key <> ?" : ""
             let arguments: StatementArguments = name == "meta" ? [TrackerSyncProductionStore.guidedClaimKey] : []
-            let rows = try Row.fetchCursor(db, sql: "SELECT * FROM \(name.quotedDatabaseIdentifier)\(predicate) ORDER BY \(columns.joined(separator: ", "))",
-                                           arguments: arguments)
+            let rows = try Row.fetchCursor(
+                db,
+                sql:
+                    "SELECT * FROM \(name.quotedDatabaseIdentifier)\(predicate) ORDER BY \(columns.joined(separator: ", "))",
+                arguments: arguments)
             while let row = try rows.next() {
                 try Task.checkCancellation()
                 for value in row.databaseValues {
                     let type: UInt8
                     let bytes: Data
                     switch value.storage {
-                    case .null: type = 0; bytes = Data()
-                    case .int64(let integer): type = 1; bytes = withUnsafeBytes(of: integer.bigEndian) { Data($0) }
-                    case .double(let double): type = 2; bytes = withUnsafeBytes(of: double.bitPattern.bigEndian) { Data($0) }
-                    case .string(let string): type = 3; bytes = Data(string.utf8)
-                    case .blob(let data): type = 4; bytes = data
+                    case .null:
+                        type = 0
+                        bytes = Data()
+                    case .int64(let integer):
+                        type = 1
+                        bytes = withUnsafeBytes(of: integer.bigEndian) { Data($0) }
+                    case .double(let double):
+                        type = 2
+                        bytes = withUnsafeBytes(of: double.bitPattern.bigEndian) { Data($0) }
+                    case .string(let string):
+                        type = 3
+                        bytes = Data(string.utf8)
+                    case .blob(let data):
+                        type = 4
+                        bytes = data
                     }
                     hash.update(data: [type])
                     append(bytes)
@@ -236,21 +264,27 @@ package enum TrackerSyncLocalBackup {
         return hash.finalize()
     }
 
-    private static func verifyDatabase(at url: URL, tree: AttachmentTree, configuration: Configuration) throws -> SHA256.Digest {
+    private static func verifyDatabase(at url: URL, tree: AttachmentTree, configuration: Configuration) throws
+        -> SHA256.Digest
+    {
         let target = try DatabaseQueue(path: url.path, configuration: configuration)
         let fingerprint = try target.read { db in
             guard try String.fetchOne(db, sql: "PRAGMA journal_mode") == "delete",
-                  try String.fetchAll(db, sql: "PRAGMA integrity_check") == ["ok"],
-                  try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil else {
+                try String.fetchAll(db, sql: "PRAGMA integrity_check") == ["ok"],
+                try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil
+            else {
                 throw ArcError(.internal, "The SQLite backup failed its integrity checks.")
             }
             let files = try Attachment.fetchCursor(db, sql: "SELECT * FROM attachment WHERE kind = 'file'")
             while let attachment = try files.next() {
                 try Task.checkCancellation()
                 guard let path = attachment.path, let asset = tree.files[path]?.asset,
-                      attachment.size.map({ $0 == asset.size }) ?? true,
-                      attachment.assetDigest.map({ $0 == asset.digest }) ?? true else {
-                    throw ArcError.conflict("The backup could not verify the local bytes for '\(attachment.title)'. Restore the attachment and try again.")
+                    attachment.size.map({ $0 == asset.size }) ?? true,
+                    attachment.assetDigest.map({ $0 == asset.digest }) ?? true
+                else {
+                    throw ArcError.conflict(
+                        "The backup could not verify the local bytes for '\(attachment.title)'. Restore the attachment and try again."
+                    )
                 }
             }
             return try Self.fingerprint(db)
@@ -291,8 +325,10 @@ package enum TrackerSyncLocalBackup {
         return tree
     }
 
-    private static func scanDirectory(_ descriptor: Int32, path: String, copyingTo destination: URL?,
-                                      tree: inout AttachmentTree) throws {
+    private static func scanDirectory(
+        _ descriptor: Int32, path: String, copyingTo destination: URL?,
+        tree: inout AttachmentTree
+    ) throws {
         let before = try status(of: descriptor, path: path)
         guard tree.directories.updateValue(before, forKey: path) == nil else { throw changedAttachment(path) }
         for name in try directoryNames(descriptor, path: path) {
@@ -317,7 +353,8 @@ package enum TrackerSyncLocalBackup {
                 let output = destination?.appendingPathComponent(name)
                 let asset = try copyAndHash(input, to: output)
                 guard try status(of: file, path: relative) == info, asset.size == info.size,
-                      tree.files.updateValue(.init(status: info, asset: asset), forKey: relative) == nil else {
+                    tree.files.updateValue(.init(status: info, asset: asset), forKey: relative) == nil
+                else {
                     throw changedAttachment(relative)
                 }
             default:
@@ -349,7 +386,9 @@ package enum TrackerSyncLocalBackup {
             let name = withUnsafePointer(to: &entry.pointee.d_name) {
                 $0.withMemoryRebound(to: CChar.self, capacity: length + 1) { String(validatingCString: $0) }
             }
-            guard let name else { throw ArcError.conflict("The attachment tree contains a filename that is not valid UTF-8.") }
+            guard let name else {
+                throw ArcError.conflict("The attachment tree contains a filename that is not valid UTF-8.")
+            }
             if name != ".", name != ".." { names.append(name) }
         }
     }

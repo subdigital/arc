@@ -1,4 +1,5 @@
 import Foundation
+
 @testable import ArcCore
 
 /// In-memory zone with a conditional atomic batch and a separately controllable paginated feed.
@@ -58,7 +59,6 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     }
     func setAccountMatches(_ matches: Bool) { accountMatches = matches }
 
-
     func changes(since token: Data?) async throws -> TrackerSyncPage {
         requestedTokens.append(token)
         if let failure = changeFailures.removeValue(forKey: requestedTokens.count) { throw failure }
@@ -72,8 +72,10 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
         let visibleEnd = max(start, min(history.count, maximumFeedOffset ?? history.count))
         let end = start + min(pageSize, visibleEnd - start)
         let seedInFeed = completedSeedOffset.flatMap { $0 <= end ? seedID : nil }
-        return .init(records: history[start..<end].filter { !omittedFeedRevisions.contains($0.revision) }, token: Self.token(end),
-                     moreComing: end < visibleEnd, containsCounter: currentCounter != nil, completedSeedID: seedInFeed)
+        return .init(
+            records: history[start..<end].filter { !omittedFeedRevisions.contains($0.revision) },
+            token: Self.token(end),
+            moreComing: end < visibleEnd, containsCounter: currentCounter != nil, completedSeedID: seedInFeed)
     }
 
     func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord? {
@@ -98,7 +100,9 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
         return .init(outcomes: outcomes)
     }
 
-    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
+    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws
+        -> TrackerSyncSeedBatch
+    {
         seedCreateCalls.append(Set(bodies.keys))
         saveAttempts.append(contentsOf: bodies.keys)
         var outcomes: [TrackerSyncStorage.Key: Result<TrackerSyncSeedBatch.Receipt, any Error>] = [:]
@@ -127,12 +131,13 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     }
 
     func omitSeedLookup(for key: TrackerSyncStorage.Key) { seedLookupOmissions.insert(key) }
-    func failSeedLookup(for key: TrackerSyncStorage.Key, error: TrackerSyncTransportError) { seedLookupFailures[key] = error }
+    func failSeedLookup(for key: TrackerSyncStorage.Key, error: TrackerSyncTransportError) {
+        seedLookupFailures[key] = error
+    }
     func afterNextSeedLookup(_ hook: @escaping @Sendable () async -> Void) { afterSeedLookup = hook }
     func afterNextSeedCreate(_ hook: @escaping @Sendable () async -> Void) { afterSeedCreate = hook }
     func loseNextSeedCreateReply(_ error: TrackerSyncTransportError) { lostSeedCreateReply = error }
     func failNextSeedCreateRequest(_ error: TrackerSyncTransportError) { seedCreateRequestFailure = error }
-
 
     func counter() async throws -> TrackerSyncCounter? { storedCounter }
 
@@ -212,8 +217,10 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
 
     func replaceHistoryFields(at index: Int, with fields: String) {
         let record = history[index]
-        let replacement = TrackerSyncRecord(key: record.key, revision: record.revision, body: .init(
-            operationID: record.body.operationID, fields: fields, assignedArcNumber: record.body.assignedArcNumber))
+        let replacement = TrackerSyncRecord(
+            key: record.key, revision: record.revision,
+            body: .init(
+                operationID: record.body.operationID, fields: fields, assignedArcNumber: record.body.assignedArcNumber))
         history[index] = replacement
         current[record.key] = replacement
     }
@@ -227,7 +234,9 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
     func failPageRequest(_ request: Int, with error: TrackerSyncTransportError) { changeFailures[request] = error }
     func failPageRequest(_ request: Int, throwing error: any Error) { changeFailures[request] = error }
     func beforeNextPage(_ hook: @escaping @Sendable () async -> Void) { beforePage = hook }
-    func beforeSaving(_ key: TrackerSyncStorage.Key, _ hook: @escaping @Sendable () async throws -> Void) { beforeSave[key] = hook }
+    func beforeSaving(_ key: TrackerSyncStorage.Key, _ hook: @escaping @Sendable () async throws -> Void) {
+        beforeSave[key] = hook
+    }
     func loseReplySaving(_ key: TrackerSyncStorage.Key) { loseResponse.insert(key) }
     func removeCounter() { currentCounter = nil }
 

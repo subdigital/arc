@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite struct SyncConflictCLITests {
@@ -9,7 +10,8 @@ import Testing
         defer { removeDatabaseDirectory(path) }
         let store = try ArcStore(path: path)
         try await store.write { db in
-            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+            try db.execute(
+                sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
         }
         let project = try await store.createProject(name: "Tracker")
         let first = try await store.createTicket(NewTicket(title: "Still here", projectId: project.id))
@@ -20,28 +22,38 @@ import Testing
         let deletedKey = TrackerSyncStorage.Key(kind: .ticket, id: deleted.id)
         try await store.write { db in
             for pending in try TrackerSyncStorage.pendingChanges(db) {
-                try TrackerSyncStorage.saveBaseline(db, .init(revision: "base", fields: pending.fields), for: pending.key)
+                try TrackerSyncStorage.saveBaseline(
+                    db, .init(revision: "base", fields: pending.fields), for: pending.key)
                 try TrackerSyncStorage.clear(db, matching: pending)
             }
         }
 
         let localDescription = "## Local draft\nA \"quoted\" line and a link: https://example.com/"
         _ = try await store.updateTicket(id: edited.id, TicketPatch(description: localDescription, priority: .high))
-        _ = try await store.updateTicket(id: deleted.id, TicketPatch(title: "Displaced title", description: "Draft after deletion"))
+        _ = try await store.updateTicket(
+            id: deleted.id, TicketPatch(title: "Displaced title", description: "Draft after deletion"))
         try await store.write { db in
             let baseline = try #require(try TrackerSyncStorage.baseline(db, for: editedKey)?.fields)
-            let accepted = try #require(try String.fetchOne(db, sql: "SELECT json_set(?, '$.description', 'Cloud winner')", arguments: [baseline]))
-            try TrackerSyncExchangeStorage.saveIncoming(db, .init(
-                key: editedKey, revision: "edit", body: .init(operationID: UUID(), fields: accepted)
-            ))
-            try TrackerSyncExchangeStorage.saveIncoming(db, .init(
-                key: deletedKey, revision: "delete", body: .init(operationID: UUID(), fields: nil)
-            ))
+            let accepted = try #require(
+                try String.fetchOne(
+                    db, sql: "SELECT json_set(?, '$.description', 'Cloud winner')", arguments: [baseline]))
+            try TrackerSyncExchangeStorage.saveIncoming(
+                db,
+                .init(
+                    key: editedKey, revision: "edit", body: .init(operationID: UUID(), fields: accepted)
+                ))
+            try TrackerSyncExchangeStorage.saveIncoming(
+                db,
+                .init(
+                    key: deletedKey, revision: "delete", body: .init(operationID: UUID(), fields: nil)
+                ))
             try TrackerSyncMaterialization.apply(db)
         }
         // Check on the same SQLite connection before and after the CLI subprocesses so any
         // intervening committed write (tracker rows, outbox, baselines, or conflicts) is detected.
-        let version = try await store.pool.writeWithoutTransaction { try #require(try Int.fetchOne($0, sql: "PRAGMA data_version")) }
+        let version = try await store.pool.writeWithoutTransaction {
+            try #require(try Int.fetchOne($0, sql: "PRAGMA data_version"))
+        }
 
         let list = try runArc(["sync", "conflicts", "--json"], db: path)
         #expect(list.status == 0)
@@ -80,16 +92,21 @@ import Testing
         #expect(humanDraft.stdout.contains("Displaced local fields:"))
         #expect(humanDraft.stdout.contains("Draft after deletion"))
 
-        #expect(try await store.pool.writeWithoutTransaction { try Int.fetchOne($0, sql: "PRAGMA data_version") } == version)
+        #expect(
+            try await store.pool.writeWithoutTransaction { try Int.fetchOne($0, sql: "PRAGMA data_version") } == version
+        )
         let acceptedTicket = try await store.ticket(id: edited.id)
         #expect(acceptedTicket.description == "Cloud winner")
         #expect(acceptedTicket.priority == .high)
         await #expect(throws: ArcError.notFound("Ticket not found.")) { try await store.ticket(id: deleted.id) }
 
-        let reapplied = try runArc(["update", edited.identifier, "--description", "-", "--json"], db: path, stdin: fields["description"])
+        let reapplied = try runArc(
+            ["update", edited.identifier, "--description", "-", "--json"], db: path, stdin: fields["description"])
         #expect(reapplied.status == 0)
         #expect(try reapplied.json()["description"] as? String == localDescription)
-        #expect(try await store.pool.writeWithoutTransaction { try Int.fetchOne($0, sql: "PRAGMA data_version") } != version)
+        #expect(
+            try await store.pool.writeWithoutTransaction { try Int.fetchOne($0, sql: "PRAGMA data_version") } != version
+        )
     }
 
     @Test func showRecoversAnOfflineReplyDisplacedByATicketCascade() async throws {
@@ -97,19 +114,25 @@ import Testing
         defer { removeDatabaseDirectory(path) }
         let store = try ArcStore(path: path)
         try await store.write { db in
-            try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
+            try db.execute(
+                sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
         }
         let project = try await store.createProject(name: "Fixture")
         let ticket = try await store.createTicket(NewTicket(title: "Fixture", projectId: project.id))
         let parent = try await store.addComment(ticketId: ticket.id, body: "Parent", author: .agent)
         let reply = try await store.addComment(ticketId: ticket.id, body: "Reply", author: .user, parentId: parent.id)
         try await store.write { db in
-            for change in try TrackerSyncStorage.pendingChanges(db) { try TrackerSyncStorage.clear(db, matching: change) }
+            for change in try TrackerSyncStorage.pendingChanges(db) {
+                try TrackerSyncStorage.clear(db, matching: change)
+            }
         }
         _ = try await store.updateComment(id: reply.id, body: "Offline reply text")
         try await store.write { db in
-            try TrackerSyncExchangeStorage.saveIncoming(db, .init(key: .init(kind: .ticket, id: ticket.id), revision: "delete",
-                                                                   body: .init(operationID: UUID(), fields: nil)))
+            try TrackerSyncExchangeStorage.saveIncoming(
+                db,
+                .init(
+                    key: .init(kind: .ticket, id: ticket.id), revision: "delete",
+                    body: .init(operationID: UUID(), fields: nil)))
             try TrackerSyncMaterialization.apply(db)
         }
         try store.pool.close()
@@ -164,7 +187,8 @@ import Testing
         let list = try runArc(["sync", "conflicts", "--json"], db: path)
         #expect(list.status == 0)
         #expect(try list.jsonArray().isEmpty)
-        #expect(try legacy.read { try !migrator.hasCompletedMigrations($0) && !$0.tableExists("tracker_sync_conflict") })
+        #expect(
+            try legacy.read { try !migrator.hasCompletedMigrations($0) && !$0.tableExists("tracker_sync_conflict") })
 
         try legacy.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v999')") }
         let newer = try runArc(["sync", "conflicts", "--json"], db: path)

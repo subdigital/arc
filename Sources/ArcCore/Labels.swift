@@ -24,18 +24,24 @@ extension ArcStore {
     }
 
     static func labels(_ db: Database, ticketId: String) throws -> [TicketLabel] {
-        try TicketLabel.fetchAll(db, sql: """
-            SELECT label.* FROM label JOIN ticket_label ON ticket_label.label_id = label.id
-            WHERE ticket_label.ticket_id = ? ORDER BY label.name_key
-            """, arguments: [ticketId])
+        try TicketLabel.fetchAll(
+            db,
+            sql: """
+                SELECT label.* FROM label JOIN ticket_label ON ticket_label.label_id = label.id
+                WHERE ticket_label.ticket_id = ? ORDER BY label.name_key
+                """, arguments: [ticketId])
     }
 
     /// Finds a label by name (case-insensitive) or creates it. Labels exist on demand: there is no setup step.
     @discardableResult
-    static func findOrCreateLabel(_ db: Database, name: String, color: String? = nil, at timestamp: Date) throws -> TicketLabel {
+    static func findOrCreateLabel(_ db: Database, name: String, color: String? = nil, at timestamp: Date) throws
+        -> TicketLabel
+    {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ArcError.invalidArgument("A label name is required.") }
-        if let existing = try TicketLabel.fetchOne(db, sql: "SELECT * FROM label WHERE name_key = ?", arguments: [labelKey(trimmed)]) {
+        if let existing = try TicketLabel.fetchOne(
+            db, sql: "SELECT * FROM label WHERE name_key = ?", arguments: [labelKey(trimmed)])
+        {
             return existing
         }
         let label = TicketLabel(
@@ -55,7 +61,8 @@ extension ArcStore {
             let wanted = try names.map { try Self.findOrCreateLabel(db, name: $0, at: timestamp) }
             try db.execute(sql: "DELETE FROM ticket_label WHERE ticket_id = ?", arguments: [ticketId])
             for label in Set(wanted.map(\.id)) {
-                try db.execute(sql: "INSERT INTO ticket_label (ticket_id, label_id) VALUES (?, ?)", arguments: [ticketId, label])
+                try db.execute(
+                    sql: "INSERT INTO ticket_label (ticket_id, label_id) VALUES (?, ?)", arguments: [ticketId, label])
             }
             try db.execute(sql: "UPDATE ticket SET updated_at = ? WHERE id = ?", arguments: [timestamp, ticketId])
             return try Self.labels(db, ticketId: ticketId)
@@ -68,7 +75,9 @@ extension ArcStore {
         return try await write { db in
             _ = try Self.requireTicket(db, id: ticketId)
             let label = try Self.findOrCreateLabel(db, name: name, at: timestamp)
-            try db.execute(sql: "INSERT OR IGNORE INTO ticket_label (ticket_id, label_id) VALUES (?, ?)", arguments: [ticketId, label.id])
+            try db.execute(
+                sql: "INSERT OR IGNORE INTO ticket_label (ticket_id, label_id) VALUES (?, ?)",
+                arguments: [ticketId, label.id])
             try db.execute(sql: "UPDATE ticket SET updated_at = ? WHERE id = ?", arguments: [timestamp, ticketId])
             return try Self.labels(db, ticketId: ticketId)
         }
@@ -79,22 +88,28 @@ extension ArcStore {
         let timestamp = now()
         return try await write { db in
             _ = try Self.requireTicket(db, id: ticketId)
-            try db.execute(sql: "DELETE FROM ticket_label WHERE ticket_id = ? AND label_id = ?", arguments: [ticketId, labelId])
+            try db.execute(
+                sql: "DELETE FROM ticket_label WHERE ticket_id = ? AND label_id = ?", arguments: [ticketId, labelId])
             try db.execute(sql: "UPDATE ticket SET updated_at = ? WHERE id = ?", arguments: [timestamp, ticketId])
             return try Self.labels(db, ticketId: ticketId)
         }
     }
 
     @discardableResult
-    public func updateLabel(id: String, name: String? = nil, color: String? = nil, description: String? = nil) async throws -> TicketLabel {
+    public func updateLabel(id: String, name: String? = nil, color: String? = nil, description: String? = nil)
+        async throws -> TicketLabel
+    {
         try await write { db in
-            guard var label = try TicketLabel.fetchOne(db, sql: "SELECT * FROM label WHERE id = ?", arguments: [id]) else {
+            guard var label = try TicketLabel.fetchOne(db, sql: "SELECT * FROM label WHERE id = ?", arguments: [id])
+            else {
                 throw ArcError.notFound("TicketLabel not found.")
             }
             if let name {
                 let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { throw ArcError.invalidArgument("A label name is required.") }
-                let clash = try String.fetchOne(db, sql: "SELECT id FROM label WHERE name_key = ? AND id <> ?", arguments: [Self.labelKey(trimmed), id])
+                let clash = try String.fetchOne(
+                    db, sql: "SELECT id FROM label WHERE name_key = ? AND id <> ?",
+                    arguments: [Self.labelKey(trimmed), id])
                 if clash != nil { throw ArcError.conflict("The label '\(trimmed)' already exists.") }
                 label.name = trimmed
                 label.nameKey = Self.labelKey(trimmed)

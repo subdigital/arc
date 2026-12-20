@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct TicketUpdateTests {
@@ -9,7 +10,8 @@ import Testing
         let project = try await store.createProject(name: "A")
         let ticket = try await store.task("Old", in: project)
         clock.advance()
-        let updated = try await store.updateTicket(id: ticket.id, TicketPatch(title: " New ", description: "d", priority: .urgent))
+        let updated = try await store.updateTicket(
+            id: ticket.id, TicketPatch(title: " New ", description: "d", priority: .urgent))
         #expect(updated.title == "New")
         #expect(updated.description == "d")
         #expect(updated.priority == .urgent)

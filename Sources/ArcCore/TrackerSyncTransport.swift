@@ -51,8 +51,10 @@ package struct TrackerSyncPage: Sendable {
     package let containsCounter: Bool
     package let completedSeedID: UUID?
 
-    package init(records: [TrackerSyncRecord], token: Data, moreComing: Bool, containsCounter: Bool = false,
-                 completedSeedID: UUID? = nil) {
+    package init(
+        records: [TrackerSyncRecord], token: Data, moreComing: Bool, containsCounter: Bool = false,
+        completedSeedID: UUID? = nil
+    ) {
         self.records = records
         self.token = token
         self.moreComing = moreComing
@@ -135,7 +137,8 @@ package protocol TrackerSyncEnrollmentTransport: TrackerSyncTransport {
     /// Multi-ID point lookup. Only an explicit not-found result for a requested key is `.absent`.
     func lookupSeedRecords(_ keys: [TrackerSyncStorage.Key]) async throws -> TrackerSyncSeedBatch
     /// Non-atomic conditional creates, never updates. Return known outcomes even if other items failed.
-    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch
+    func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws
+        -> TrackerSyncSeedBatch
     /// Provision a custom zone for a locally bound seed that has not yet observed a remote reservation.
     func provisionSeedZone() async throws
     func requireGuidedClaim(_ id: UUID) async throws
@@ -146,10 +149,10 @@ package protocol TrackerSyncEnrollmentTransport: TrackerSyncTransport {
     func completeSeed(_ seed: TrackerSyncRemoteSeed) async throws -> TrackerSyncRemoteSeed
 }
 
-package extension TrackerSyncEnrollmentTransport {
-    func provisionSeedZone() async throws {}
+extension TrackerSyncEnrollmentTransport {
+    package func provisionSeedZone() async throws {}
 
-    func requireGuidedClaim(_ id: UUID) async throws {
+    package func requireGuidedClaim(_ id: UUID) async throws {
         throw ArcError.invalidArgument("This transport cannot verify a guided Production upload claim.")
     }
 }

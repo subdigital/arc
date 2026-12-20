@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 /// Drives `arc mcp` over real pipes, one JSON-RPC message per line.
@@ -12,7 +13,7 @@ final class MCPSession: @unchecked Sendable {
     private(set) var rawLines: [String] = []
 
     init(db: String) throws {
-        signal(SIGPIPE, SIG_IGN) // a dead server should fail the test, not kill the runner
+        signal(SIGPIPE, SIG_IGN)  // a dead server should fail the test, not kill the runner
         process.executableURL = arcExecutableURL
         process.arguments = ["mcp"]
         var environment = ProcessInfo.processInfo.environment
@@ -58,7 +59,9 @@ final class MCPSession: @unchecked Sendable {
         try send(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
         while let line = try readLine() {
             rawLines.append(line)
-            let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], "stdout line is not a JSON object: \(line)")
+            let object = try #require(
+                try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                "stdout line is not a JSON object: \(line)")
             if object["id"] as? Int == id { return object }
         }
         Issue.record("server closed stdout before answering \(method)")
@@ -66,11 +69,13 @@ final class MCPSession: @unchecked Sendable {
     }
 
     func initialize() throws -> [String: Any] {
-        let response = try request("initialize", [
-            "protocolVersion": "2025-03-26",
-            "capabilities": [String: Any](),
-            "clientInfo": ["name": "arc-tests", "version": "1"],
-        ])
+        let response = try request(
+            "initialize",
+            [
+                "protocolVersion": "2025-03-26",
+                "capabilities": [String: Any](),
+                "clientInfo": ["name": "arc-tests", "version": "1"],
+            ])
         try send(["jsonrpc": "2.0", "method": "notifications/initialized"])
         return response
     }
@@ -107,10 +112,12 @@ final class MCPSession: @unchecked Sendable {
         let list = try session.request("tools/list")
         let tools = try #require((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         #expect(tools.count == 12)
-        #expect(Set(tools.compactMap { $0["name"] as? String }) == [
-            "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket", "create_ticket", "update_ticket", "add_comment",
-            "add_relation", "remove_relation", "add_link",
-        ])
+        #expect(
+            Set(tools.compactMap { $0["name"] as? String }) == [
+                "list_projects", "create_project", "list_milestones", "create_milestone", "list_tickets", "get_ticket",
+                "create_ticket", "update_ticket", "add_comment",
+                "add_relation", "remove_relation", "add_link",
+            ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
 
         let project = try session.callTool("create_project", ["name": "API"])
@@ -198,9 +205,11 @@ final class MCPSession: @unchecked Sendable {
         defer { session.close() }
         _ = try session.initialize()
         _ = try session.callTool("create_project", ["name": "API"])
-        let created = try session.callTool("create_milestone", [
-            "project": "API", "name": "Beta", "description": "Testing", "target": "2026-12-31",
-        ])
+        let created = try session.callTool(
+            "create_milestone",
+            [
+                "project": "API", "name": "Beta", "description": "Testing", "target": "2026-12-31",
+            ])
         #expect(!created.isError)
         let milestone = try ArcJSON.makeDecoder().decode(MilestoneDTO.self, from: Data(created.text.utf8))
         #expect(milestone.name == "Beta")
@@ -216,7 +225,8 @@ final class MCPSession: @unchecked Sendable {
         _ = try session.callTool("update_ticket", ["ticket": decoded.identifier, "milestone": "none"])
         let updated = try session.callTool("update_ticket", ["ticket": decoded.identifier, "milestone": "Beta"])
         #expect(!updated.isError)
-        #expect(try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(updated.text.utf8)).milestone == milestone.name)
+        #expect(
+            try ArcJSON.makeDecoder().decode(TicketDTO.self, from: Data(updated.text.utf8)).milestone == milestone.name)
         let failure = try session.callTool("create_milestone", ["project": "API", "name": "Bad", "target": "invalid"])
         #expect(failure.isError)
         #expect(failure.text.contains("invalid_argument"))

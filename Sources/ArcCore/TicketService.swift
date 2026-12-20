@@ -106,23 +106,30 @@ extension ArcStore {
     static func ticket(_ db: Database, lookup: Reference.TicketLookup) throws -> Ticket? {
         let key = lookup.key
         guard key.prefix == TicketTempAlias.prefix else {
-            return try Ticket.fetchOne(db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?",
-                                       arguments: [key.prefix, key.number])
+            return try Ticket.fetchOne(
+                db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?",
+                arguments: [key.prefix, key.number])
         }
         let aliasID = try TicketTempAlias.ticketID(db, number: key.number)
         if lookup.namespace == .local {
             return try aliasID.flatMap { try Ticket.fetchOne(db, key: $0) }
         }
-        let imported = try Ticket.fetchOne(db, sql: """
-            SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ? AND external_id IS NOT NULL
-            """, arguments: [key.number])
+        let imported = try Ticket.fetchOne(
+            db,
+            sql: """
+                SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ? AND external_id IS NOT NULL
+                """, arguments: [key.number])
         if lookup.namespace == .linear { return imported }
         if let aliasID, let imported, aliasID != imported.id {
-            throw ArcError.conflict("Ticket reference \(key.identifier) matches both a local alias and an imported key. Use local:\(key.identifier) or linear:\(key.identifier).")
+            throw ArcError.conflict(
+                "Ticket reference \(key.identifier) matches both a local alias and an imported key. Use local:\(key.identifier) or linear:\(key.identifier)."
+            )
         }
         if let aliasID { return try Ticket.fetchOne(db, key: aliasID) }
-        return try imported ?? Ticket.fetchOne(db, sql: "SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ?",
-                                               arguments: [key.number])
+        return try imported
+            ?? Ticket.fetchOne(
+                db, sql: "SELECT * FROM ticket WHERE prefix = 'TEMP' AND number = ?",
+                arguments: [key.number])
     }
 
     // MARK: - Create
@@ -139,7 +146,9 @@ extension ArcStore {
             if projectId == nil, let parentId = new.parentId {
                 projectId = try Self.requireTicket(db, id: parentId).projectId
             }
-            guard let projectId else { throw ArcError.invalidArgument("A project is required (or a parent ticket to take it from).") }
+            guard let projectId else {
+                throw ArcError.invalidArgument("A project is required (or a parent ticket to take it from).")
+            }
             _ = try Self.requireProject(db, id: projectId)
 
             let ticketID = UUID().uuidString
@@ -183,7 +192,8 @@ extension ArcStore {
     }
 
     private static func allocateNumber(_ db: Database) throws -> Int {
-        let current = try Int.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'next_ticket_number'") ?? 1
+        let current =
+            try Int.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'next_ticket_number'") ?? 1
         if current == Int.max {
             guard try ArcDatabase.arcTicketNumberHighWater(db) < current else {
                 throw ArcError.conflict("No ARC ticket numbers remain.")
@@ -217,7 +227,7 @@ extension ArcStore {
             if let projectId = patch.projectId, projectId != ticket.projectId {
                 _ = try Self.requireProject(db, id: projectId)
                 ticket.projectId = projectId
-                ticket.milestoneId = nil // milestones belong to a project
+                ticket.milestoneId = nil  // milestones belong to a project
             }
             if case .set(let milestoneId) = patch.milestoneId { ticket.milestoneId = milestoneId }
             try Self.validateMilestone(db, ticket)
@@ -283,7 +293,8 @@ extension ArcStore {
     public func deleteTicket(id: String) async throws {
         let attachments = try await write { db in
             _ = try Self.requireTicket(db, id: id)
-            let attachments = try Attachment.fetchAll(db, sql: "SELECT * FROM attachment WHERE ticket_id = ?", arguments: [id])
+            let attachments = try Attachment.fetchAll(
+                db, sql: "SELECT * FROM attachment WHERE ticket_id = ?", arguments: [id])
             try db.execute(sql: "DELETE FROM ticket WHERE id = ?", arguments: [id])
             return attachments
         }
@@ -299,16 +310,21 @@ extension ArcStore {
         guard parent.id != ticket.id else {
             throw ArcError.invalidArgument("A ticket cannot be its own parent.")
         }
-        let cycle = try Bool.fetchOne(db, sql: """
-            WITH RECURSIVE ancestors(id, parent_id) AS (
-                SELECT id, parent_id FROM ticket WHERE id = ?
-                UNION ALL
-                SELECT t.id, t.parent_id FROM ticket t JOIN ancestors a ON t.id = a.parent_id
-            )
-            SELECT EXISTS (SELECT 1 FROM ancestors WHERE id = ?)
-            """, arguments: [parent.id, ticket.id]) ?? false
+        let cycle =
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    WITH RECURSIVE ancestors(id, parent_id) AS (
+                        SELECT id, parent_id FROM ticket WHERE id = ?
+                        UNION ALL
+                        SELECT t.id, t.parent_id FROM ticket t JOIN ancestors a ON t.id = a.parent_id
+                    )
+                    SELECT EXISTS (SELECT 1 FROM ancestors WHERE id = ?)
+                    """, arguments: [parent.id, ticket.id]) ?? false
         if cycle {
-            throw ArcError.invalidArgument("\(parent.identifier) is a descendant of \(ticket.identifier); a ticket cannot be moved under its own descendant.")
+            throw ArcError.invalidArgument(
+                "\(parent.identifier) is a descendant of \(ticket.identifier); a ticket cannot be moved under its own descendant."
+            )
         }
     }
 
@@ -332,7 +348,9 @@ extension ArcStore {
         return maximum.map { $0 + 1 } ?? 0
     }
 
-    private static func sortKey(_ db: Database, for id: String, in status: TicketStatus, at position: TicketPosition) throws -> Double {
+    private static func sortKey(_ db: Database, for id: String, in status: TicketStatus, at position: TicketPosition)
+        throws -> Double
+    {
         switch position {
         case .top:
             return try topSortKey(db, status: status, excluding: id)
@@ -403,8 +421,10 @@ extension ArcStore {
             }
             let ticket = try Self.requireTicket(db, id: ticketId)
             if let parentId {
-                guard let parent = try Comment.fetchOne(db, sql: "SELECT * FROM comment WHERE id = ?", arguments: [parentId]),
-                      parent.ticketId == ticketId
+                guard
+                    let parent = try Comment.fetchOne(
+                        db, sql: "SELECT * FROM comment WHERE id = ?", arguments: [parentId]),
+                    parent.ticketId == ticketId
                 else { throw ArcError.invalidArgument("A reply must answer a comment on the same ticket.") }
             }
             let comment = Comment(
@@ -430,7 +450,8 @@ extension ArcStore {
             guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw ArcError.invalidArgument("A comment body is required.")
             }
-            guard var comment = try Comment.fetchOne(db, sql: "SELECT * FROM comment WHERE id = ?", arguments: [id]) else {
+            guard var comment = try Comment.fetchOne(db, sql: "SELECT * FROM comment WHERE id = ?", arguments: [id])
+            else {
                 throw ArcError.notFound("Comment not found.")
             }
             comment.body = body
@@ -451,7 +472,10 @@ extension ArcStore {
     /// A milestone must belong to the ticket's own project.
     static func validateMilestone(_ db: Database, _ ticket: Ticket) throws {
         guard let milestoneId = ticket.milestoneId else { return }
-        guard let milestone = try Milestone.fetchOne(db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [milestoneId]) else {
+        guard
+            let milestone = try Milestone.fetchOne(
+                db, sql: "SELECT * FROM milestone WHERE id = ?", arguments: [milestoneId])
+        else {
             throw ArcError.notFound("Milestone not found.")
         }
         guard milestone.projectId == ticket.projectId else {

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcMarkdown
 
 @Suite struct MarkdownSourceTests {
@@ -32,7 +33,8 @@ import Testing
         let source = "é intro ✓\n\n   - [ ] nested ünï\n\n1. [X] numbered\n\t- [ ] tabbed\r\n"
         for task in tasks(source) {
             let toggled = try #require(MarkdownSource.toggleTask(task, in: source))
-            let before = Array(source.utf8), after = Array(toggled.utf8)
+            let before = Array(source.utf8)
+            let after = Array(toggled.utf8)
             #expect(before.count == after.count)
             let range = try #require(task.range)
             var changed: [Int] = []

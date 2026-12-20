@@ -35,6 +35,7 @@ extension AppModel {
         _ id: String, in store: ArcStore, sync: TrackerSyncSession?
     ) async throws -> URL {
         let access = await sync?.attachmentAccess
-        return try await TrackerSyncAttachments(store: store).file(id: id, transport: access?.transport, lease: access?.lease)
+        return try await TrackerSyncAttachments(store: store).file(
+            id: id, transport: access?.transport, lease: access?.lease)
     }
 }

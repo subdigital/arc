@@ -1,10 +1,12 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import ArcCore
 
 @Suite(.timeLimit(.minutes(1))) struct TrackerSyncMaterializationTests {
-    private let scope = TrackerSyncScope(trackerID: UUID(), container: "fixture", environment: "Development", account: "fixture")
+    private let scope = TrackerSyncScope(
+        trackerID: UUID(), container: "fixture", environment: "Development", account: "fixture")
 
     @Test func threeWayMergeKeepsIndependentEditsAndPersistsDisplacedGroupsWithoutEcho() async throws {
         let clock = TestClock()
@@ -23,9 +25,11 @@ import Testing
 
         clock.advance(1_000)
         _ = try await receiver.updateProject(id: project.id, name: "Local name", description: "Local project draft")
-        _ = try await receiver.updateTicket(id: ticket.id, TicketPatch(
-            description: "Local description", status: .inReview, priority: .urgent, waitingOn: .set(.user)
-        ))
+        _ = try await receiver.updateTicket(
+            id: ticket.id,
+            TicketPatch(
+                description: "Local description", status: .inReview, priority: .urgent, waitingOn: .set(.user)
+            ))
         let losingTicket = try await receiver.ticket(id: ticket.id)
         try await sync(receiver, cloud)
         try await sync(source, cloud)
@@ -37,7 +41,9 @@ import Testing
             let mergedTicket = try await store.ticket(id: ticket.id)
             #expect(mergedTicket.description == "Cloud description" && mergedTicket.priority == .urgent)
             #expect(mergedTicket.status == .done && mergedTicket.completedAt == winningTicket.completedAt)
-            #expect(mergedTicket.startedAt == nil && mergedTicket.waitingOn == nil && mergedTicket.sortKey == winningTicket.sortKey)
+            #expect(
+                mergedTicket.startedAt == nil && mergedTicket.waitingOn == nil
+                    && mergedTicket.sortKey == winningTicket.sortKey)
             #expect(try await store.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
         }
         let projectConflicts = try await conflicts(receiver, id: project.id)
@@ -48,7 +54,8 @@ import Testing
         #expect(ticketConflicts[0].fields == #"{"description":"Local description"}"#)
         #expect(ticketConflicts[1].fields.contains(#""status":"in_review""#))
         #expect(ticketConflicts[1].fields.contains(#""waitingOn":"user""#))
-        #expect(ticketConflicts[1].fields.contains(String(Int(try #require(losingTicket.startedAt).timeIntervalSince1970))))
+        #expect(
+            ticketConflicts[1].fields.contains(String(Int(try #require(losingTicket.startedAt).timeIntervalSince1970))))
         #expect(ticketConflicts.allSatisfy { $0.reference == "ARC-1" && $0.reason == "concurrent_edit" })
         #expect(try await conflicts(source, id: ticket.id).isEmpty)
         #expect(await cloud.saved.count == 6)
@@ -90,15 +97,18 @@ import Testing
         _ = try await source.updateProject(id: project.id, description: "Cloud winner")
         try await sync(source, cloud)
         try await receiver.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER fail_conflict_write BEFORE INSERT ON tracker_sync_conflict
-                BEGIN SELECT RAISE(ABORT, 'fixture conflict write failure'); END;
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TRIGGER fail_conflict_write BEFORE INSERT ON tracker_sync_conflict
+                    BEGIN SELECT RAISE(ABORT, 'fixture conflict write failure'); END;
+                    """)
         }
         await #expect(throws: ArcError.self) { try await sync(receiver, cloud) }
         #expect(try await receiver.project(id: project.id).description == "Local draft")
         #expect(try await receiver.read { try TrackerSyncStorage.baseline($0, for: key) } == base)
-        #expect(try await receiver.read { try TrackerSyncStorage.pendingChange($0, for: key) }?.fields?.contains("Local draft") == true)
+        #expect(
+            try await receiver.read { try TrackerSyncStorage.pendingChange($0, for: key) }?.fields?.contains(
+                "Local draft") == true)
         #expect(try await inboxIssues(receiver).count == 1)
         #expect(try await conflicts(receiver, id: project.id).isEmpty)
         try await receiver.write { try $0.execute(sql: "DROP TRIGGER fail_conflict_write") }
@@ -123,7 +133,8 @@ import Testing
             let writer = try ArcStore(path: receiver.path)
             let rebased = try #require(try await writer.read { try TrackerSyncStorage.pendingChange($0, for: key) })
             #expect(rebased.generation > original.generation)
-            #expect(rebased.fields?.contains("Renamed") == true && rebased.fields?.contains("Original local draft") == true)
+            #expect(
+                rebased.fields?.contains("Renamed") == true && rebased.fields?.contains("Original local draft") == true)
             _ = try await writer.updateProject(id: project.id, description: "Newer local draft")
         }
         try await sync(receiver, cloud)
@@ -143,7 +154,9 @@ import Testing
         let childProject = projectKey()
         let parentProject = projectKey()
         await cloud.setPageSize(1)
-        _ = await cloud.publish(child, fields: cloudTicketFields(number: 2, projectID: childProject.id, parentID: parent.id), assignedArcNumber: 2)
+        _ = await cloud.publish(
+            child, fields: cloudTicketFields(number: 2, projectID: childProject.id, parentID: parent.id),
+            assignedArcNumber: 2)
         _ = await cloud.publish(childProject, fields: cloudProjectFields(name: "Children"))
         try await sync(receiver, cloud)
         #expect(try await inboxIssues(receiver).contains { $0?.contains("Waiting for parent") == true })
@@ -151,7 +164,8 @@ import Testing
         try receiver.pool.close()
         let reopened = try ArcStore(path: receiver.path)
 
-        _ = await cloud.publish(parent, fields: cloudTicketFields(number: 1, projectID: parentProject.id), assignedArcNumber: 1)
+        _ = await cloud.publish(
+            parent, fields: cloudTicketFields(number: 1, projectID: parentProject.id), assignedArcNumber: 1)
         _ = await cloud.publish(parentProject, fields: cloudProjectFields(name: "Parents"))
         try await sync(reopened, cloud)
         #expect(try await reopened.ticket(id: child.id).parentId == parent.id)
@@ -170,19 +184,31 @@ import Testing
         let milestoneID = UUID().uuidString
         _ = await cloud.publish(colliding, fields: cloudProjectFields(name: "TAKEN"))
         _ = await cloud.publish(other, fields: cloudProjectFields(name: "Other"))
-        _ = await cloud.publish(child, fields: cloudTicketFields(number: 1, projectID: other.id, milestoneID: milestoneID), assignedArcNumber: 1)
-        await #expect(throws: ArcError.conflict("Tracker sync needs attention: project \(colliding.id): Project name 'TAKEN' is already in use.")) {
+        _ = await cloud.publish(
+            child, fields: cloudTicketFields(number: 1, projectID: other.id, milestoneID: milestoneID),
+            assignedArcNumber: 1)
+        await #expect(
+            throws: ArcError.conflict(
+                "Tracker sync needs attention: project \(colliding.id): Project name 'TAKEN' is already in use.")
+        ) {
             try await sync(receiver, cloud)
         }
         #expect(try await receiver.project(id: local.id).name == "Taken")
         #expect(try await receiver.project(id: other.id).name == "Other")
-        #expect(try await inboxIssues(receiver).contains { $0?.contains("Waiting for milestone \(milestoneID)") == true })
+        #expect(
+            try await inboxIssues(receiver).contains { $0?.contains("Waiting for milestone \(milestoneID)") == true })
         _ = try await receiver.updateProject(id: local.id, name: "Local renamed")
         try await receiver.write { db in
-            try db.execute(sql: "INSERT INTO milestone (id, project_id, name, created_at, updated_at) VALUES (?, ?, 'Wrong project', 1, 1)",
-                           arguments: [milestoneID, local.id])
+            try db.execute(
+                sql:
+                    "INSERT INTO milestone (id, project_id, name, created_at, updated_at) VALUES (?, ?, 'Wrong project', 1, 1)",
+                arguments: [milestoneID, local.id])
         }
-        await #expect(throws: ArcError.conflict("Tracker sync needs attention: ticket \(child.id): Milestone 'Wrong project' belongs to a different project.")) {
+        await #expect(
+            throws: ArcError.conflict(
+                "Tracker sync needs attention: ticket \(child.id): Milestone 'Wrong project' belongs to a different project."
+            )
+        ) {
             try await sync(receiver, cloud)
         }
         #expect(try await receiver.project(id: colliding.id).name == "TAKEN")
@@ -200,16 +226,25 @@ import Testing
         let first = ticketKey()
         let second = ticketKey()
         _ = await cloud.publish(project, fields: cloudProjectFields(name: "Project"))
-        _ = await cloud.publish(first, fields: cloudTicketFields(number: 1, projectID: project.id, parentID: second.id), assignedArcNumber: 1)
-        _ = await cloud.publish(second, fields: cloudTicketFields(number: 2, projectID: project.id, parentID: first.id), assignedArcNumber: 2)
+        _ = await cloud.publish(
+            first, fields: cloudTicketFields(number: 1, projectID: project.id, parentID: second.id),
+            assignedArcNumber: 1)
+        _ = await cloud.publish(
+            second, fields: cloudTicketFields(number: 2, projectID: project.id, parentID: first.id),
+            assignedArcNumber: 2)
         await #expect(throws: ArcError.self) { try await sync(receiver, cloud) }
         #expect(try await inboxIssues(receiver).compactMap { $0 }.allSatisfy { $0.contains("parent cycle") })
-        _ = await cloud.publish(second, fields: cloudTicketFields(number: 2, projectID: project.id), assignedArcNumber: 2)
+        _ = await cloud.publish(
+            second, fields: cloudTicketFields(number: 2, projectID: project.id), assignedArcNumber: 2)
         try await sync(receiver, cloud)
         #expect(try await receiver.ticket(id: first.id).parentId == second.id)
 
-        _ = await cloud.publish(first, fields: cloudTicketFields(number: 99, projectID: project.id), assignedArcNumber: 99)
-        await #expect(throws: ArcError.conflict("Tracker sync needs attention: ticket \(first.id): Remote record changed its issued ticket reference.")) {
+        _ = await cloud.publish(
+            first, fields: cloudTicketFields(number: 99, projectID: project.id), assignedArcNumber: 99)
+        await #expect(
+            throws: ArcError.conflict(
+                "Tracker sync needs attention: ticket \(first.id): Remote record changed its issued ticket reference.")
+        ) {
             try await sync(receiver, cloud)
         }
         #expect(try await receiver.ticket(id: first.id).identifier == "ARC-1")
@@ -229,7 +264,8 @@ import Testing
         let staleFields = try #require(await cloud.storedRecord(for: childKey)?.body.fields)
 
         _ = try await receiver.updateTicket(id: parent.id, TicketPatch(title: "Parent draft"))
-        _ = try await receiver.updateTicket(id: child.id, TicketPatch(description: "Child draft", projectId: surviving.id))
+        _ = try await receiver.updateTicket(
+            id: child.id, TicketPatch(description: "Child draft", projectId: surviving.id))
         _ = try await receiver.updateTicket(id: outsider.id, TicketPatch(title: "Surviving draft"))
         let localOnly = try await receiver.task("Never uploaded draft", in: project)
         let deletedProject = await cloud.publish(projectKey(project.id), fields: nil)
@@ -240,7 +276,9 @@ import Testing
             #expect(try await conflicts(receiver, id: id).map(\.reason) == ["project_delete"])
         }
         let draft = try #require(try await conflicts(receiver, id: child.id).first)
-        #expect(draft.fields.contains("Child draft") && draft.fields.contains(surviving.id) && draft.fields.contains(parent.id))
+        #expect(
+            draft.fields.contains("Child draft") && draft.fields.contains(surviving.id)
+                && draft.fields.contains(parent.id))
         let detached = try await receiver.ticket(id: outsider.id)
         #expect(detached.parentId == nil && detached.title == "Surviving draft")
         #expect(try await receiver.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
@@ -249,7 +287,8 @@ import Testing
         #expect(await cloud.storedRecord(for: childKey)?.body.fields == staleFields)
 
         let staleMoved = try replacingField(staleFields, "projectId", with: surviving.id)
-        _ = await cloud.publish(childKey, fields: staleMoved, assignedArcNumber: try await source.ticket(id: child.id).number)
+        _ = await cloud.publish(
+            childKey, fields: staleMoved, assignedArcNumber: try await source.ticket(id: child.id).number)
         try receiver.pool.close()
         let reopened = try ArcStore(path: receiver.path)
         try await sync(reopened, cloud)
@@ -298,7 +337,10 @@ import Testing
         _ = await cloud.publish(key, fields: movedFields, assignedArcNumber: record.body.assignedArcNumber)
         try await sync(receiver, cloud)
         #expect(try await receiver.ticket(id: ticket.id).projectId == departing.id)
-        #expect(try await inboxIssues(receiver).contains { $0?.contains("Waiting for the accepted state of ticket") == true })
+        #expect(
+            try await inboxIssues(receiver).contains {
+                $0?.contains("Waiting for the accepted state of ticket") == true
+            })
         _ = await cloud.publish(target, fields: cloudProjectFields(name: "New home"))
         try await sync(receiver, cloud)
         #expect(try await receiver.ticket(id: ticket.id).projectId == target.id)
@@ -333,7 +375,9 @@ import Testing
         let lateChild = ticketKey()
         let numberedParent = try await source.ticket(id: parent.id)
         _ = await cloud.publish(ticketKey(parent.id), fields: nil, assignedArcNumber: numberedParent.number)
-        _ = await cloud.publish(lateChild, fields: cloudTicketFields(number: 100, projectID: project.id, parentID: parent.id), assignedArcNumber: 100)
+        _ = await cloud.publish(
+            lateChild, fields: cloudTicketFields(number: 100, projectID: project.id, parentID: parent.id),
+            assignedArcNumber: 100)
         try await sync(receiver, cloud)
         #expect(try await receiver.ticket(id: child.id).parentId == nil)
         #expect(try await receiver.ticket(id: lateChild.id).parentId == nil)
@@ -346,7 +390,10 @@ import Testing
         let project = try await receiver.createProject(name: "Project")
         let local = try await receiver.task("Local", in: project)
         let imported = ticketKey()
-        _ = await cloud.publish(imported, fields: cloudTicketFields(number: 1, projectID: project.id, prefix: "TEMP", externalID: "linear:issue:fixture"))
+        _ = await cloud.publish(
+            imported,
+            fields: cloudTicketFields(
+                number: 1, projectID: project.id, prefix: "TEMP", externalID: "linear:issue:fixture"))
         try await TrackerSyncWorker(store: receiver, transport: cloud).syncOnce()
         #expect(try await receiver.resolveTicket("LoCaL:tEmP-1").id == local.id)
         #expect(try await receiver.resolveTicket("LiNeAr:tEmP-1").id == imported.id)
@@ -354,16 +401,22 @@ import Testing
         #expect(try await receiver.tickets(matching: TicketQuery(text: "local:TEMP-1")).map(\.ticket.id) == [local.id])
         #expect(try await receiver.ticketIDsByIdentifier()["TEMP-1"] == nil)
         #expect(try await receiver.ticketReferenceIndex().identifiersByID[local.id] == "TEMP-1")
-        let ambiguous = ArcError.conflict("Ticket reference TEMP-1 matches both a local alias and an imported key. Use local:TEMP-1 or linear:TEMP-1.")
+        let ambiguous = ArcError.conflict(
+            "Ticket reference TEMP-1 matches both a local alias and an imported key. Use local:TEMP-1 or linear:TEMP-1."
+        )
         await #expect(throws: ambiguous) { try await receiver.resolveTicket("temp-1") }
         try await receiver.deleteTicket(id: local.id)
         await #expect(throws: ambiguous) { try await receiver.resolveTicket("temp-1") }
-        await #expect(throws: ArcError.notFound("Ticket local:TEMP-1 not found.")) { try await receiver.resolveTicket("local:temp-1") }
+        await #expect(throws: ArcError.notFound("Ticket local:TEMP-1 not found.")) {
+            try await receiver.resolveTicket("local:temp-1")
+        }
         #expect(try await receiver.resolveTicket("linear:temp-1").id == imported.id)
         #expect(await cloud.saved.map(\.key) == [.init(kind: .project, id: project.id)])
     }
 
-    private func replicas(now: @escaping @Sendable () -> Date = { Date() }) async throws -> (ArcStore, ArcStore, FakeTrackerSyncTransport) {
+    private func replicas(now: @escaping @Sendable () -> Date = { Date() }) async throws -> (
+        ArcStore, ArcStore, FakeTrackerSyncTransport
+    ) {
         let source = try makeStore(now: now)
         let receiver = try makeStore(now: now)
         try await source.setSyncTrackerIDForTesting(scope.trackerID)
@@ -376,19 +429,27 @@ import Testing
     }
 
     private func inboxIssues(_ store: ArcStore) async throws -> [String?] {
-        try await store.read { try Optional<String>.fetchAll($0, sql: "SELECT apply_issue FROM tracker_sync_inbox ORDER BY sequence") }
+        try await store.read {
+            try Optional<String>.fetchAll($0, sql: "SELECT apply_issue FROM tracker_sync_inbox ORDER BY sequence")
+        }
     }
 
     private func conflicts(_ store: ArcStore, id: String) async throws -> [Conflict] {
         try await store.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM tracker_sync_conflict WHERE entity_id = ? ORDER BY id", arguments: [id]).map {
-                Conflict(group: $0["field_group"], reason: $0["reason"], reference: $0["entity_reference"], fields: $0["local_fields"])
+            try Row.fetchAll(
+                db, sql: "SELECT * FROM tracker_sync_conflict WHERE entity_id = ? ORDER BY id", arguments: [id]
+            ).map {
+                Conflict(
+                    group: $0["field_group"], reason: $0["reason"], reference: $0["entity_reference"],
+                    fields: $0["local_fields"])
             }
         }
     }
 
     private func ticketKey(_ id: String = UUID().uuidString) -> TrackerSyncStorage.Key { .init(kind: .ticket, id: id) }
-    private func projectKey(_ id: String = UUID().uuidString) -> TrackerSyncStorage.Key { .init(kind: .project, id: id) }
+    private func projectKey(_ id: String = UUID().uuidString) -> TrackerSyncStorage.Key {
+        .init(kind: .project, id: id)
+    }
 
     private struct Conflict: Equatable {
         let group: String?

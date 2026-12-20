@@ -43,7 +43,8 @@ public enum HumanFormat {
                 if ticket.waitingOn == "user" { title += " (waiting on you)" }
                 return [
                     ticket.identifier, ticket.status, ticket.priority, title,
-                    ticket.project.name, ticket.parent?.identifier ?? "", ticket.labels.map(\.name).joined(separator: ", "),
+                    ticket.project.name, ticket.parent?.identifier ?? "",
+                    ticket.labels.map(\.name).joined(separator: ", "),
                 ]
             }
         )
@@ -93,7 +94,9 @@ public enum HumanFormat {
             for comment in comments {
                 let reply = comment.replyTo.map { _ in " (reply)" } ?? ""
                 lines.append("  [\(comment.authorName ?? comment.author)\(reply)] \(iso(comment.createdAt))")
-                lines += comment.body.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? "" : "    \($0)" }
+                lines += comment.body.split(separator: "\n", omittingEmptySubsequences: false).map {
+                    $0.isEmpty ? "" : "    \($0)"
+                }
             }
         }
         return lines.joined(separator: "\n")
@@ -103,7 +106,12 @@ public enum HumanFormat {
         guard !milestones.isEmpty else { return "No milestones." }
         return table(
             ["NAME", "TARGET", "DESCRIPTION"],
-            milestones.map { [$0.name, $0.targetDate.map { $0.formatted(.iso8601.year().month().day()) } ?? "", firstLine($0.description)] }
+            milestones.map {
+                [
+                    $0.name, $0.targetDate.map { $0.formatted(.iso8601.year().month().day()) } ?? "",
+                    firstLine($0.description),
+                ]
+            }
         )
     }
 

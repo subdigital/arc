@@ -59,17 +59,21 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         case mismatch
     }
 
-    package static func account(in container: CKContainer, lease: TrackerSyncFence.Lease? = nil) async throws -> String {
+    package static func account(in container: CKContainer, lease: TrackerSyncFence.Lease? = nil) async throws -> String
+    {
         try Task.checkCancellation()
         let lease = lease ?? TrackerSyncFence().lease()
         do {
             let status = try await lease.traceRequest("account-status") { try await container.accountStatus() }
             guard status == .available else { throw AccountError.unavailable }
-            let account = try await lease.traceRequest("account-record") { try await container.userRecordID() }.recordName
+            let account = try await lease.traceRequest("account-record") { try await container.userRecordID() }
+                .recordName
             try Task.checkCancellation()
             guard !account.isEmpty, account != CKCurrentUserDefaultName else { throw AccountError.unavailable }
             return account
-        } catch let error as CKError where error.code == .notAuthenticated || error.code == .accountTemporarilyUnavailable {
+        } catch let error as CKError
+            where error.code == .notAuthenticated || error.code == .accountTemporarilyUnavailable
+        {
             throw AccountError.unavailable
         }
     }
@@ -102,22 +106,27 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             try await withCheckedThrowingContinuation { continuation in
                 operation.perRecordZoneResultBlock = { id, result in
                     receipts.withLock { values in
-                        values.append(result.flatMap { zone in
-                            guard zone.zoneID.zoneName == id.zoneName else { return .failure(AccountError.mismatch) }
-                            if id.zoneName.hasPrefix(TrackerSyncZones.productionPrefix) {
-                                let requested = Self.boundZoneID(name: id.zoneName, scope: scope)
-                                guard Self.matchesPrivateReadZone(zone.zoneID, requested: requested),
-                                      Self.matchesPrivateReadZone(id, requested: requested) else { return .failure(AccountError.mismatch) }
-                            }
-                            return .success(id)
-                        })
+                        values.append(
+                            result.flatMap { zone in
+                                guard zone.zoneID.zoneName == id.zoneName else {
+                                    return .failure(AccountError.mismatch)
+                                }
+                                if id.zoneName.hasPrefix(TrackerSyncZones.productionPrefix) {
+                                    let requested = Self.boundZoneID(name: id.zoneName, scope: scope)
+                                    guard Self.matchesPrivateReadZone(zone.zoneID, requested: requested),
+                                        Self.matchesPrivateReadZone(id, requested: requested)
+                                    else { return .failure(AccountError.mismatch) }
+                                }
+                                return .success(id)
+                            })
                     }
                 }
                 operation.fetchRecordZonesResultBlock = { result in
-                    continuation.resume(with: Result {
-                        try result.get()
-                        return try receipts.withLock { try $0.map { try $0.get() } }
-                    })
+                    continuation.resume(
+                        with: Result {
+                            try result.get()
+                            return try receipts.withLock { try $0.map { try $0.get() } }
+                        })
                 }
                 container.privateCloudDatabase.add(operation)
             }
@@ -130,12 +139,16 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         var result = Set<UUID>()
         for zone in zones where zone.zoneName.hasPrefix(TrackerSyncZones.productionPrefix) {
             let suffix = zone.zoneName.dropFirst(TrackerSyncZones.productionPrefix.count)
-            guard let id = UUID(uuidString: String(suffix)), TrackerSyncZones.production(for: id) == zone.zoneName else {
-                throw ArcError.conflict("An Arc Production zone has an unrecognized identity. Cannot finish iCloud setup safely.")
+            guard let id = UUID(uuidString: String(suffix)), TrackerSyncZones.production(for: id) == zone.zoneName
+            else {
+                throw ArcError.conflict(
+                    "An Arc Production zone has an unrecognized identity. Cannot finish iCloud setup safely.")
             }
             let requested = CKRecordZone.ID(zoneName: zone.zoneName, ownerName: account)
             guard matchesPrivateReadZone(zone, requested: requested) else { throw AccountError.mismatch }
-            guard result.insert(id).inserted else { throw ArcError.conflict("CloudKit returned duplicate Arc tracker zones.") }
+            guard result.insert(id).inserted else {
+                throw ArcError.conflict("CloudKit returned duplicate Arc tracker zones.")
+            }
         }
         return result.sorted { $0.uuidString < $1.uuidString }
     }
@@ -164,7 +177,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                     saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true
                 )
             }
-            guard let saved = try results.saveResults[guidedClaimID]?.get() else { throw TrackerSyncTransportError.retryable() }
+            guard let saved = try results.saveResults[guidedClaimID]?.get() else {
+                throw TrackerSyncTransportError.retryable()
+            }
             return try decodeGuidedClaim(saved, identity: .explicit)
         }
     }
@@ -176,13 +191,16 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             let page = try await cloudRequest {
                 try await lease.traceRequest("production-guided-zone-audit") {
                     try await container.privateCloudDatabase.recordZoneChanges(
-                        inZoneWith: zoneID, since: cursor, desiredKeys: ["highWater", "seedID", "seedComplete"], resultsLimit: 200
+                        inZoneWith: zoneID, since: cursor, desiredKeys: ["highWater", "seedID", "seedComplete"],
+                        resultsLimit: 200
                     )
                 }
             }
             guard page.deletions.isEmpty else { throw occupiedGuidedZone() }
             for (receiptID, result) in page.modificationResultsByID {
-                guard RecordIdentity.privateReadReceipt.matches(receiptID, requested: guidedClaimID) else { throw occupiedGuidedZone() }
+                guard RecordIdentity.privateReadReceipt.matches(receiptID, requested: guidedClaimID) else {
+                    throw occupiedGuidedZone()
+                }
                 _ = try decodeGuidedClaim(result.get().record, identity: .privateReadReceipt)
             }
             guard page.moreComing else { return }
@@ -196,8 +214,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
 
     private func requireGuidedScope() throws {
         guard scope.environment == TrackerSyncProductionStore.environment,
-              scope.trackerID == TrackerSyncProductionStore.guidedTrackerID,
-              zoneID.zoneName == TrackerSyncZones.production(for: scope.trackerID) else {
+            scope.trackerID == TrackerSyncProductionStore.guidedTrackerID,
+            zoneID.zoneName == TrackerSyncZones.production(for: scope.trackerID)
+        else {
             throw ArcError.invalidArgument("This is not the guided Production tracker zone.")
         }
     }
@@ -211,11 +230,19 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             let database = container.privateCloudDatabase
             do {
                 let existing = try await lease.traceRequest("zone-read") { try await database.recordZone(for: zoneID) }
-                guard Self.matchesPrivateReadZone(existing.zoneID, requested: zoneID) else { throw AccountError.mismatch }
-                if requireFresh { throw ArcError.invalidArgument("The disposable zone already exists. Generate a fresh tracker UUID.") }
-            } catch let error as CKError where createIfMissing && (error.code == .zoneNotFound || error.code == .unknownItem) {
+                guard Self.matchesPrivateReadZone(existing.zoneID, requested: zoneID) else {
+                    throw AccountError.mismatch
+                }
+                if requireFresh {
+                    throw ArcError.invalidArgument("The disposable zone already exists. Generate a fresh tracker UUID.")
+                }
+            } catch let error as CKError
+                where createIfMissing && (error.code == .zoneNotFound || error.code == .unknownItem)
+            {
                 try await validateAccount()
-                let saved = try await lease.traceRequest("zone-write") { try await database.save(CKRecordZone(zoneID: zoneID)) }
+                let saved = try await lease.traceRequest("zone-write") {
+                    try await database.save(CKRecordZone(zoneID: zoneID))
+                }
                 guard saved.zoneID == zoneID else { throw AccountError.mismatch }
             }
         }
@@ -224,7 +251,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
     package func changes(since token: Data?) async throws -> TrackerSyncPage {
         try await cloudRequest {
             let cursor = try token.map { data in
-                guard let decoded = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: data) else {
+                guard
+                    let decoded = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: data)
+                else {
                     throw ArcError.invalidArgument("Invalid tracker sync change token.")
                 }
                 return decoded
@@ -232,13 +261,18 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             // Asset records share the zone but zone changes never request the CKAsset field.
             let page = try await lease.traceRequest("record-feed") {
                 try await container.privateCloudDatabase.recordZoneChanges(
-                    inZoneWith: zoneID, since: cursor, desiredKeys: ["payload", "highWater", "seedID", "seedComplete"], resultsLimit: 200
+                    inZoneWith: zoneID, since: cursor, desiredKeys: ["payload", "highWater", "seedID", "seedComplete"],
+                    resultsLimit: 200
                 )
             }
             guard !page.deletions.contains(where: { $0.recordID.recordName == Self.guidedClaimRecordName }) else {
                 throw ArcError.conflict("The guided upload claim was removed. Tracker sync is paused.")
             }
-            guard !page.deletions.contains(where: { Self.kind(for: $0.recordType) != nil || $0.recordType == Self.counterType }) else {
+            guard
+                !page.deletions.contains(where: {
+                    Self.kind(for: $0.recordType) != nil || $0.recordType == Self.counterType
+                })
+            else {
                 throw ArcError.conflict("A tracker record was removed without a tombstone. Tracker sync is paused.")
             }
             var records: [TrackerSyncRecord] = []
@@ -246,7 +280,10 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             var completedSeedID: UUID?
             for (receiptID, result) in page.modificationResultsByID {
                 let record = try result.get().record
-                switch Self.seedRecordRole(receiptName: receiptID.recordName, recordName: record.recordID.recordName, recordType: record.recordType) {
+                switch Self.seedRecordRole(
+                    receiptName: receiptID.recordName, recordName: record.recordID.recordName,
+                    recordType: record.recordType)
+                {
                 case .claim:
                     try checkChangeID(receiptID, requested: guidedClaimID)
                     _ = try decodeGuidedClaim(record, identity: .privateReadReceipt)
@@ -264,8 +301,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                 }
             }
             let next = try NSKeyedArchiver.archivedData(withRootObject: page.changeToken, requiringSecureCoding: true)
-            return TrackerSyncPage(records: records, token: next, moreComing: page.moreComing,
-                                   containsCounter: containsCounter, completedSeedID: completedSeedID)
+            return TrackerSyncPage(
+                records: records, token: next, moreComing: page.moreComing,
+                containsCounter: containsCounter, completedSeedID: completedSeedID)
         }
     }
 
@@ -294,7 +332,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         return try Self.decodeSeedBatch(requested, receipts: receipts, terminal: terminal, isLookup: true)
     }
 
-    package func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws -> TrackerSyncSeedBatch {
+    package func createSeedRecords(_ bodies: [TrackerSyncStorage.Key: TrackerSyncRecordBody]) async throws
+        -> TrackerSyncSeedBatch
+    {
         let requested = try seedRecordIDs(Array(bodies.keys))
         let records = try requested.map { id, key in
             guard let body = bodies[key] else { throw ArcError.invalidArgument("Missing seed record body.") }
@@ -327,18 +367,22 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
 
     private func runSeedBatch(
         _ operation: CKDatabaseOperation,
-        configure: (@escaping @Sendable (CKRecord.ID, Result<CKRecord, any Error>) -> Void,
-                    @escaping @Sendable (Result<Void, any Error>) -> Void) -> Void
+        configure: (
+            @escaping @Sendable (CKRecord.ID, Result<CKRecord, any Error>) -> Void,
+            @escaping @Sendable (Result<Void, any Error>) -> Void
+        ) -> Void
     ) async throws -> ([SeedReceipt], Result<Void, any Error>) {
         // The convenience APIs throw on operation failure. Keep callbacks so non-atomic successes are not lost.
         let receipts = Mutex([SeedReceipt]())
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                configure({ id, result in
-                    receipts.withLock { $0.append((id, result)) }
-                }, { result in
-                    continuation.resume(returning: (receipts.withLock { $0 }, result))
-                })
+                configure(
+                    { id, result in
+                        receipts.withLock { $0.append((id, result)) }
+                    },
+                    { result in
+                        continuation.resume(returning: (receipts.withLock { $0 }, result))
+                    })
                 do {
                     try Task.checkCancellation()
                     try lease.withValidLease { container.privateCloudDatabase.add(operation) }
@@ -359,7 +403,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         let idsByName = Dictionary(uniqueKeysWithValues: requested.keys.map { ($0.recordName, $0) })
         let invalidReceipt = ArcError.invalidArgument("Invalid or duplicate CloudKit seed batch receipt identity.")
         func requestedID(for receiptID: CKRecord.ID) throws -> CKRecord.ID {
-            guard let id = idsByName[receiptID.recordName], identity.matches(receiptID, requested: id) else { throw invalidReceipt }
+            guard let id = idsByName[receiptID.recordName], identity.matches(receiptID, requested: id) else {
+                throw invalidReceipt
+            }
             return id
         }
 
@@ -391,7 +437,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                         // An item may appear in both channels. Contradictions are not proof of absence.
                         let callback = callbackError as NSError
                         let terminal = itemError as NSError
-                        guard callback.domain == terminal.domain, callback.code == terminal.code else { throw invalidReceipt }
+                        guard callback.domain == terminal.domain, callback.code == terminal.code else {
+                            throw invalidReceipt
+                        }
                         noteRetryAfter((itemError as? CKError)?.retryAfterSeconds)
                     case nil: results[id] = .failure(itemError)
                     }
@@ -399,7 +447,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                 if reportedFailures.isEmpty { requestError = TrackerSyncTransportError.retryable() }
             } else {
                 // A request-level unknownItem alone is not proof that any individual ID is absent.
-                let allExplicitlyAbsent = isLookup && cloudError?.code == .unknownItem && results.count == requested.count
+                let allExplicitlyAbsent =
+                    isLookup && cloudError?.code == .unknownItem && results.count == requested.count
                     && results.values.allSatisfy { result in
                         if case .failure(let itemError as CKError) = result { return itemError.code == .unknownItem }
                         return false
@@ -419,10 +468,11 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
             case .failure(let error):
                 outcomes[key] = .failure(try seedBatchError(error, retryAfter: operationRetryAfter))
             case nil:
-                break // The enrollment treats missing receipts as unresolved and re-fetches them.
+                break  // The enrollment treats missing receipts as unresolved and re-fetches them.
             }
         }
-        let requestFailure = try requestError.map { try seedBatchError($0, retryAfter: operationRetryAfter) }
+        let requestFailure =
+            try requestError.map { try seedBatchError($0, retryAfter: operationRetryAfter) }
             ?? operationRetryAfter.map { TrackerSyncTransportError.retryable(retryAfter: $0) }
         return .init(outcomes: outcomes, requestFailure: requestFailure)
     }
@@ -454,15 +504,20 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
     }
 
     package func completeSeed(_ seed: TrackerSyncRemoteSeed) async throws -> TrackerSyncRemoteSeed {
-        try await saveSeed(id: seed.id, highWater: seed.counter.highWater, completing: true, expectedRevision: seed.counter.revision)
+        try await saveSeed(
+            id: seed.id, highWater: seed.counter.highWater, completing: true, expectedRevision: seed.counter.revision)
     }
 
-    private func saveSeed(id: UUID, highWater: Int, completing: Bool, expectedRevision: String?) async throws -> TrackerSyncRemoteSeed {
+    private func saveSeed(id: UUID, highWater: Int, completing: Bool, expectedRevision: String?) async throws
+        -> TrackerSyncRemoteSeed
+    {
         try await cloudRequest {
-            let record = try await writableRecord(id: counterID, type: Self.counterType, expectedRevision: expectedRevision)
+            let record = try await writableRecord(
+                id: counterID, type: Self.counterType, expectedRevision: expectedRevision)
             if completing {
                 guard let current = try decodeSeed(record), current.id == id, !current.isComplete,
-                      current.counter.highWater == highWater else { throw TrackerSyncTransportError.conditionalConflict }
+                    current.counter.highWater == highWater
+                else { throw TrackerSyncTransportError.conditionalConflict }
             }
             record["highWater"] = NSNumber(value: highWater)
             record["seedID"] = id.uuidString as NSString
@@ -488,11 +543,13 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
     ) async throws -> TrackerSyncRecord {
         try await cloudRequest {
             let recordID = id(for: key)
-            let record = try await writableRecord(id: recordID, type: Self.type(for: key.kind), expectedRevision: expectedRevision)
+            let record = try await writableRecord(
+                id: recordID, type: Self.type(for: key.kind), expectedRevision: expectedRevision)
             record["payload"] = try JSONEncoder().encode(body) as NSData
             var records = [record]
             if let counter {
-                let counterRecord = try await writableRecord(id: counterID, type: Self.counterType, expectedRevision: counter.expectedRevision)
+                let counterRecord = try await writableRecord(
+                    id: counterID, type: Self.counterType, expectedRevision: counter.expectedRevision)
                 counterRecord["highWater"] = NSNumber(value: counter.highWater)
                 records.append(counterRecord)
             }
@@ -507,7 +564,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                 return nil
             }
             if let error = Self.primaryError(errors) { throw error }
-            guard let receipt = try result.saveResults[recordID]?.get(), result.saveResults.count == records.count else {
+            guard let receipt = try result.saveResults[recordID]?.get(), result.saveResults.count == records.count
+            else {
                 throw TrackerSyncTransportError.retryable()
             }
             return try decode(receipt, for: key)
@@ -522,8 +580,10 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                 try verifyAssetRecord(existing, as: asset, identity: .privateReadReceipt)
                 return
             }
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("arc-asset-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "arc-asset-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             defer { try? FileManager.default.removeItem(at: directory) }
             let file = directory.appendingPathComponent("upload")
             try data.write(to: file, options: .atomic)
@@ -538,10 +598,14 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                         saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true
                     )
                 }
-                guard let saved = try result.saveResults[recordID]?.get() else { throw TrackerSyncTransportError.retryable() }
+                guard let saved = try result.saveResults[recordID]?.get() else {
+                    throw TrackerSyncTransportError.retryable()
+                }
                 try verifyAssetRecord(saved, as: asset)
-            } catch let error as CKError where error.code == .serverRecordChanged
-                || (error.partialErrorsByItemID?[recordID] as? CKError)?.code == .serverRecordChanged {
+            } catch let error as CKError
+                where error.code == .serverRecordChanged
+                || (error.partialErrorsByItemID?[recordID] as? CKError)?.code == .serverRecordChanged
+            {
                 // Another attachment or Mac may have committed these identical bytes first.
                 guard let existing = try await fetch(recordID, desiredKeys: Self.assetMetadataKeys) else { throw error }
                 try verifyAssetRecord(existing, as: asset, identity: .privateReadReceipt)
@@ -551,7 +615,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
 
     package func downloadAsset(_ asset: TrackerSyncAsset) async throws -> Data? {
         try await cloudRequest {
-            guard let record = try await fetch(id(for: asset), desiredKeys: Self.assetMetadataKeys + ["bytes"]) else { return nil }
+            guard let record = try await fetch(id(for: asset), desiredKeys: Self.assetMetadataKeys + ["bytes"]) else {
+                return nil
+            }
             try verifyAssetRecord(record, as: asset, identity: .privateReadReceipt)
             guard let file = (record["bytes"] as? CKAsset)?.fileURL else { return nil }
             return try Data(contentsOf: file)
@@ -562,9 +628,12 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         .init(recordName: "sha256-\(asset.digest)", zoneID: zoneID)
     }
 
-    private func verifyAssetRecord(_ record: CKRecord, as asset: TrackerSyncAsset, identity: RecordIdentity = .explicit) throws {
+    private func verifyAssetRecord(_ record: CKRecord, as asset: TrackerSyncAsset, identity: RecordIdentity = .explicit)
+        throws
+    {
         guard identity.matches(record, requested: id(for: asset), type: Self.assetType), record.recordChangeTag != nil,
-              record["digest"] as? String == asset.digest, record["size"] as? Int == asset.size else {
+            record["digest"] as? String == asset.digest, record["size"] as? Int == asset.size
+        else {
             throw ArcError.conflict("Invalid CloudKit attachment receipt.")
         }
     }
@@ -578,15 +647,18 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
 
     package static func seedRecordRole(receiptName: String, recordName: String, recordType: String) -> SeedRecordRole? {
         if receiptName == guidedClaimRecordName || recordName == guidedClaimRecordName { return .claim }
-        if receiptName == counterRecordName || recordName == counterRecordName || recordType == counterType { return .counter }
+        if receiptName == counterRecordName || recordName == counterRecordName || recordType == counterType {
+            return .counter
+        }
         return nil
     }
 
     private func decodeGuidedClaim(_ record: CKRecord, identity: RecordIdentity) throws -> UUID {
         try requireGuidedScope()
         guard identity.matches(record, requested: guidedClaimID, type: Self.counterType), record.recordChangeTag != nil,
-              record["highWater"] as? Int64 == 0, record["seedComplete"] as? Int == 0,
-              let value = record["seedID"] as? String, let id = UUID(uuidString: value) else {
+            record["highWater"] as? Int64 == 0, record["seedComplete"] as? Int == 0,
+            let value = record["seedID"] as? String, let id = UUID(uuidString: value)
+        else {
             throw ArcError.invalidArgument("Invalid CloudKit Production upload claim.")
         }
         return id
@@ -606,7 +678,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         return .init(kind: kind, id: entityID)
     }
 
-    private func decode(_ record: CKRecord, for key: TrackerSyncStorage.Key, identity: RecordIdentity = .explicit) throws -> TrackerSyncRecord {
+    private func decode(_ record: CKRecord, for key: TrackerSyncStorage.Key, identity: RecordIdentity = .explicit)
+        throws -> TrackerSyncRecord
+    {
         try Self.decode(record, for: key, requested: id(for: key), identity: identity)
     }
 
@@ -614,7 +688,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         _ record: CKRecord, for key: TrackerSyncStorage.Key, requested: CKRecord.ID, identity: RecordIdentity
     ) throws -> TrackerSyncRecord {
         guard identity.matches(record, requested: requested, type: Self.type(for: key.kind)),
-              let revision = record.recordChangeTag, let payload = record["payload"] as? Data else {
+            let revision = record.recordChangeTag, let payload = record["payload"] as? Data
+        else {
             throw ArcError.invalidArgument("Invalid tracker record revision or payload.")
         }
         let body = try JSONDecoder().decode(TrackerSyncRecordBody.self, from: payload)
@@ -626,7 +701,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
 
     private func decodeCounter(_ record: CKRecord, identity: RecordIdentity) throws -> TrackerSyncCounter {
         guard identity.matches(record, requested: counterID, type: Self.counterType),
-              let highWater = record["highWater"] as? Int64, highWater >= 0, let revision = record.recordChangeTag else {
+            let highWater = record["highWater"] as? Int64, highWater >= 0, let revision = record.recordChangeTag
+        else {
             throw ArcError.invalidArgument("Invalid tracker number counter.")
         }
         return TrackerSyncCounter(highWater: Int(highWater), revision: revision)
@@ -636,7 +712,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         let counter = try decodeCounter(record, identity: identity)
         if record["seedID"] == nil && record["seedComplete"] == nil { return nil }
         guard let rawID = record["seedID"] as? String, let id = UUID(uuidString: rawID),
-              let state = record["seedComplete"] as? Int, state == 0 || state == 1 else {
+            let state = record["seedComplete"] as? Int, state == 0 || state == 1
+        else {
             throw ArcError.invalidArgument("Invalid tracker seed marker.")
         }
         return TrackerSyncRemoteSeed(id: id, counter: counter, isComplete: state == 1)
@@ -649,7 +726,9 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                 guard let desiredKeys else {
                     return try await lease.traceRequest("record-read") { try await database.record(for: id) }
                 }
-                let results = try await lease.traceRequest(desiredKeys.contains("bytes") ? "asset-read" : "asset-lookup") {
+                let results = try await lease.traceRequest(
+                    desiredKeys.contains("bytes") ? "asset-read" : "asset-lookup"
+                ) {
                     try await database.records(for: [id], desiredKeys: desiredKeys)
                 }
                 guard let (receiptID, result) = results.first else { throw TrackerSyncTransportError.retryable() }
@@ -657,8 +736,11 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
                     throw ArcError.invalidArgument("Invalid CloudKit tracker read receipt identity.")
                 }
                 return try result.get()
-            } catch let error as CKError where error.code == .unknownItem
-                || (error.partialErrorsByItemID?.count == 1 && (error.partialErrorsByItemID?[id] as? CKError)?.code == .unknownItem) {
+            } catch let error as CKError
+                where error.code == .unknownItem
+                || (error.partialErrorsByItemID?.count == 1
+                    && (error.partialErrorsByItemID?[id] as? CKError)?.code == .unknownItem)
+            {
                 return nil
             }
         }
@@ -669,7 +751,8 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         guard let record = try await fetch(id) else { throw TrackerSyncTransportError.conditionalConflict }
         // The SDK cannot readdress a fetched record while preserving its change tag.
         guard RecordIdentity.explicit.matches(record, requested: id, type: type) else {
-            throw ArcError.conflict("CloudKit did not return the explicit tracker record identity required for a safe write.")
+            throw ArcError.conflict(
+                "CloudKit did not return the explicit tracker record identity required for a safe write.")
         }
         guard record.recordChangeTag == expectedRevision else { throw TrackerSyncTransportError.conditionalConflict }
         return record
@@ -699,13 +782,15 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         case .notAuthenticated, .accountTemporarilyUnavailable:
             return AccountError.unavailable
         case .zoneNotFound, .userDeletedZone:
-            return ArcError.notFound("The tracker zone is unavailable. Check the tracker UUID and use the source’s iCloud account; do not reset the local database.")
+            return ArcError.notFound(
+                "The tracker zone is unavailable. Check the tracker UUID and use the source’s iCloud account; do not reset the local database."
+            )
         case .changeTokenExpired:
             return TrackerSyncTransportError.tokenExpired
         case .serverRecordChanged, .unknownItem:
             return TrackerSyncTransportError.conditionalConflict
         case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy,
-             .serverResponseLost, .batchRequestFailed, .operationCancelled:
+            .serverResponseLost, .batchRequestFailed, .operationCancelled:
             return TrackerSyncTransportError.retryable(retryAfter: error.retryAfterSeconds ?? fallbackRetryAfter)
         default:
             return error

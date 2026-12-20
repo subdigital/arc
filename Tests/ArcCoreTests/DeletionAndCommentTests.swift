@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArcCore
 
 @Suite struct DeletionAndCommentTests {
@@ -58,7 +59,9 @@ import Testing
         let store = try makeStore()
         let project = try await store.createProject(name: "A")
         let ticket = try await store.task("T", in: project)
-        await #expect(throws: ArcError.self) { try await store.addComment(ticketId: ticket.id, body: " \n", author: .agent) }
+        await #expect(throws: ArcError.self) {
+            try await store.addComment(ticketId: ticket.id, body: " \n", author: .agent)
+        }
         await #expect(throws: ArcError.self) { try await store.addComment(ticketId: "nope", body: "x", author: .agent) }
     }
 

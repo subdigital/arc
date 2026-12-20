@@ -33,7 +33,9 @@ final class TrackerTests: XCTestCase {
     /// An unfolded iPhone Duo (or an iPad) keeps the list beside the open ticket.
     @MainActor
     func testRegularWidthShowsTheListBesideTheTicket() throws {
-        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .regular, "Needs regular width: an unfolded iPhone Duo or an iPad.")
+        try XCTSkipUnless(
+            app.windows.firstMatch.horizontalSizeClass == .regular,
+            "Needs regular width: an unfolded iPhone Duo or an iPad.")
         let row = app.buttons["ticket.ARC-2"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["detail.empty"].exists)
@@ -64,7 +66,9 @@ final class TrackerTests: XCTestCase {
     func testBoardLayout() {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
         app.buttons["layoutToggle"].tap()
-        XCTAssertTrue(app.buttons["card.ARC-1"].waitForExistence(timeout: 5) || app.otherElements["column.backlog"].waitForExistence(timeout: 1))
+        XCTAssertTrue(
+            app.buttons["card.ARC-1"].waitForExistence(timeout: 5)
+                || app.otherElements["column.backlog"].waitForExistence(timeout: 1))
         sleep(2)
         snapshot("board")
         app.buttons["layoutToggle"].tap()
@@ -74,7 +78,9 @@ final class TrackerTests: XCTestCase {
     func testCreatingATicket() {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
         app.buttons["newTicket"].tap()
-        let title = app.textFields["newTicket.title"].firstMatch.exists ? app.textFields["newTicket.title"] : app.textViews["newTicket.title"]
+        let title =
+            app.textFields["newTicket.title"].firstMatch.exists
+            ? app.textFields["newTicket.title"] : app.textViews["newTicket.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.typeText("Written on the phone")
         snapshot("create")
@@ -107,7 +113,9 @@ final class TrackerTests: XCTestCase {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
         let back = app.buttons["BackButton"]
         (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
-        let entry = app.buttons["sidebar.milestones"].firstMatch.exists ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
+        let entry =
+            app.buttons["sidebar.milestones"].firstMatch.exists
+            ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
         entry.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Beta"].waitForExistence(timeout: 5))
         snapshot("milestones")
@@ -127,7 +135,9 @@ final class TrackerTests: XCTestCase {
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
         let back = app.buttons["BackButton"]
         (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
-        let entry = app.buttons["sidebar.milestones"].firstMatch.exists ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
+        let entry =
+            app.buttons["sidebar.milestones"].firstMatch.exists
+            ? app.buttons["sidebar.milestones"] : app.staticTexts["Milestones"]
         entry.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Beta"].waitForExistence(timeout: 5))
         snapshot("milestones-large")
