@@ -93,47 +93,47 @@ struct LabelPicker: View {
                 .onChange(of: text) { _, _ in highlighted = nil }
             Divider().overlay(Theme.border)
             ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(matches.enumerated()), id: \.element.id) { index, label in
-                        Button {
-                            toggle(label)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle().fill(Color(hexString: label.color)).frame(width: 9, height: 9)
-                                Text(label.name).font(Theme.rowFont).foregroundStyle(Theme.textPrimary)
-                                Spacer()
-                                if selected.contains(label.id) { Image(systemName: "checkmark").font(.system(size: 11)) }
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, label in
+                            Button {
+                                toggle(label)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Circle().fill(Color(hexString: label.color)).frame(width: 9, height: 9)
+                                    Text(label.name).font(Theme.rowFont).foregroundStyle(Theme.textPrimary)
+                                    Spacer()
+                                    if selected.contains(label.id) { Image(systemName: "checkmark").font(.system(size: 11)) }
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(highlighted == index ? Theme.accent.opacity(0.18) : .clear)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .background(highlighted == index ? Theme.accent.opacity(0.18) : .clear)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .id(index)
                         }
-                        .buttonStyle(.plain)
-                        .id(index)
-                    }
-                    if canCreate {
-                        Button { create() } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "plus").font(.system(size: 11))
-                                Text("Create “\(text.trimmingCharacters(in: .whitespaces))”").font(Theme.rowFont)
-                                Spacer()
+                        if canCreate {
+                            Button { create() } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "plus").font(.system(size: 11))
+                                    Text("Create “\(text.trimmingCharacters(in: .whitespaces))”").font(Theme.rowFont)
+                                    Spacer()
+                                }
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(highlighted == matches.count ? Theme.accent.opacity(0.18) : .clear)
+                                .contentShape(Rectangle())
                             }
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .background(highlighted == matches.count ? Theme.accent.opacity(0.18) : .clear)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .id(matches.count)
                         }
-                        .buttonStyle(.plain)
-                        .id(matches.count)
                     }
                 }
-            }
-            .onChange(of: highlighted) { _, index in
-                if let index { proxy.scrollTo(index) }
-            }
+                .onChange(of: highlighted) { _, index in
+                    if let index { proxy.scrollTo(index) }
+                }
             }
         }
         .frame(width: 260, height: 260)
@@ -165,8 +165,16 @@ struct LabelPicker: View {
 
     private func submit() {
         if let index = highlighted {
-            if index < matches.count { toggle(matches[index]) } else if canCreate { create() }
-        } else if canCreate { create() } else if let first = matches.first { toggle(first) }
+            if index < matches.count {
+                toggle(matches[index])
+            } else if canCreate {
+                create()
+            }
+        } else if canCreate {
+            create()
+        } else if let first = matches.first {
+            toggle(first)
+        }
     }
 }
 
