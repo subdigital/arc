@@ -9,7 +9,7 @@ import Testing
         let fixture = try Fixture()
         defer { fixture.remove() }
         let store = fixture.store
-        let project = try await store.createProject(name: "WAL fixture")
+        let project = try await store.createProject(name: "WAL fixture", ticketPrefix: "ARC")
         try await store.pool.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA wal_autocheckpoint = 0")
             try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
@@ -55,7 +55,7 @@ import Testing
     @Test func linkOnlyStoreBacksUpIntoDistinctPrivateDirectories() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let project = try await fixture.store.createProject(name: "Links")
+        let project = try await fixture.store.createProject(name: "Links", ticketPrefix: "ARC")
         let ticket = try await fixture.store.task("Link only", in: project)
         try await fixture.store.addLink(ticketId: ticket.id, title: nil, url: "https://example.invalid")
         #expect(!FileManager.default.fileExists(atPath: fixture.store.attachmentsDirectory.path))
@@ -141,7 +141,7 @@ import Testing
     @Test func databaseCommitFromSeparateConnectionRequiresNewAttempt() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let project = try await fixture.store.createProject(name: "Concurrent fixture")
+        let project = try await fixture.store.createProject(name: "Concurrent fixture", ticketPrefix: "ARC")
         _ = try await fixture.store.task("Original title", in: project)
         let otherConnection = try DatabaseQueue(path: fixture.store.path)
         defer { try? otherConnection.close() }
@@ -194,7 +194,7 @@ import Testing
     @Test func foreignKeyFailureDoesNotPublishAnSQLiteCopy() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let project = try await fixture.store.createProject(name: "Broken fixture")
+        let project = try await fixture.store.createProject(name: "Broken fixture", ticketPrefix: "ARC")
         _ = try await fixture.store.task("Broken reference", in: project)
         var configuration = Configuration()
         configuration.foreignKeysEnabled = false
@@ -223,7 +223,7 @@ import Testing
         }
 
         func addAttachment() async throws -> URL {
-            let project = try await store.createProject(name: "Files")
+            let project = try await store.createProject(name: "Files", ticketPrefix: "ARC")
             let ticket = try await store.task("Ticket with file", in: project)
             let file = try await store.addFile(ticketId: ticket.id, data: Data([0, 1]), filename: "File.bin")
             return try #require(store.fileURL(for: file))

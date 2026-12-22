@@ -23,8 +23,8 @@ public enum HumanFormat {
     public static func projects(_ projects: [ProjectDTO]) -> String {
         guard !projects.isEmpty else { return "No projects." }
         return table(
-            ["NAME", "ARCHIVED", "DESCRIPTION"],
-            projects.map { [$0.name, $0.archived ? "yes" : "", firstLine($0.description)] }
+            ["NAME", "PREFIX", "ARCHIVED", "DESCRIPTION"],
+            projects.map { [$0.name, $0.ticketPrefix ?? "", $0.archived ? "yes" : "", firstLine($0.description)] }
         )
     }
 

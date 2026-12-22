@@ -9,7 +9,7 @@ import Testing
         let source = try makeStore()
         let receiver = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "Imported project")
+        let project = try await source.createProject(name: "Imported project", ticketPrefix: "ARC")
         let parent = try await source.task("Original title", in: project)
         let child = try await source.child("Child", of: parent)
         let deleted = try await source.task("Previously issued ARC-3", in: project)
@@ -102,7 +102,7 @@ import Testing
         await #expect(throws: TrackerSyncTransportError.retryable()) { try await sync(receiver, cloud) }
         #expect(try await phase(receiver) == .joining)
         #expect(try await receiver.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM tracker_sync_inbox") } == 1)
-        let local = try await receiver.createProject(name: "Receiver-only while joining")
+        let local = try await receiver.createProject(name: "Receiver-only while joining", ticketPrefix: "ARC")
         try receiver.pool.close()
         let joined = try ArcStore(path: receiver.path)
         try await enrollment(joined, cloud).beginJoin()
@@ -262,7 +262,7 @@ import Testing
     @Test func seedReplenishesAtMostTwelveAssetConfirmationsBeforePublishingMetadata() async throws {
         let source = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "With attachments")
+        let project = try await source.createProject(name: "With attachments", ticketPrefix: "ARC")
         let ticket = try await source.task("Files", in: project)
         var gates: [TrackerSyncAsset: SeedSaveGate] = [:]
         for byte in 1...14 as ClosedRange<UInt8> {
@@ -310,7 +310,7 @@ import Testing
         let source = try makeStore()
         let receiver = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "No live tickets")
+        let project = try await source.createProject(name: "No live tickets", ticketPrefix: "ARC")
         try await source.deleteTicket(id: source.task("Deleted ARC-1", in: project).id)
         try await enrollment(source, cloud).beginSeed()
         try await sync(source, cloud)
@@ -328,7 +328,7 @@ import Testing
         let source = try makeStore()
         let receiver = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "Missing file")
+        let project = try await source.createProject(name: "Missing file", ticketPrefix: "ARC")
         let ticket = try await source.task("Needs attachment", in: project)
         let bytes = Data([7])
         let asset = TrackerSyncAsset(data: bytes)
@@ -380,8 +380,8 @@ import Testing
     @Test func seedRejectsAnInvalidGraphAndCannotPublishAnUnacknowledgedRecord() async throws {
         let source = try makeStore()
         let cloud = makeCloud()
-        let first = try await source.createProject(name: "First")
-        let second = try await source.createProject(name: "Second")
+        let first = try await source.createProject(name: "First", ticketPrefix: "ARC")
+        let second = try await source.createProject(name: "Second", ticketPrefix: "ARC")
         let parent = try await source.task("Parent", in: first)
         let unrelated = try await source.task("Wrong project", in: second)
         let milestone = try await source.createMilestone(projectId: first.id, name: "First project only")
@@ -410,7 +410,7 @@ import Testing
         let source = try makeStore()
         let receiver = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "Dependency")
+        let project = try await source.createProject(name: "Dependency", ticketPrefix: "ARC")
         let ticket = try await source.task("Needs project", in: project)
         try await enrollment(source, cloud).beginSeed()
         try await sync(source, cloud)
@@ -436,7 +436,7 @@ import Testing
         try await enrollment(seed, cloud).beginSeed()
         try await sync(seed, cloud)
         let unrelated = try makeStore()
-        let project = try await unrelated.createProject(name: "Do not overwrite")
+        let project = try await unrelated.createProject(name: "Do not overwrite", ticketPrefix: "ARC")
         await #expect(throws: ArcError.self) { try await enrollment(unrelated, cloud).beginJoin() }
         #expect(try await unrelated.project(id: project.id).name == project.name)
         #expect(try await unrelated.trackerSyncScope() == nil)
@@ -465,7 +465,7 @@ import Testing
         try await sync(source, cloud)
         await cloud.beforeReadingSeed {
             let otherWriter = try ArcStore(path: receiver.path)
-            _ = try await otherWriter.createProject(name: "Created while waiting for CloudKit")
+            _ = try await otherWriter.createProject(name: "Created while waiting for CloudKit", ticketPrefix: "ARC")
         }
         await #expect(throws: ArcError.self) { try await enrollment(receiver, cloud).beginJoin() }
         #expect(try await receiver.projects().map(\.name) == ["Created while waiting for CloudKit"])
@@ -478,7 +478,7 @@ import Testing
     ) {
         let source = try makeStore()
         let cloud = makeCloud()
-        let project = try await source.createProject(name: "Seed dependencies")
+        let project = try await source.createProject(name: "Seed dependencies", ticketPrefix: "ARC")
         for number in 1...ticketCount { try await source.task("Ticket \(number)", in: project) }
         try await enrollment(source, cloud).beginSeed()
         let keys = try await source.read { db in

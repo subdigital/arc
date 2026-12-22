@@ -179,7 +179,7 @@ import Testing
         let scope = scratch.scope()
         try await database.bindFreshStore(to: scope, role: .seed)
         let store = try ArcStore(path: scratch.path)
-        let project = try await store.createProject(name: "Synthetic project")
+        let project = try await store.createProject(name: "Synthetic project", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "Offline fixture", projectId: project.id))
         #expect(ticket.identifier == "TEMP-1")
         let pending = try await store.pool.read { db in
@@ -200,7 +200,7 @@ import Testing
         do {
             try await scratch.database().bindFreshStore(to: scope, role: role)
             let store = try ArcStore(path: scratch.path)
-            let project = try await store.createProject(name: "Synthetic project")
+            let project = try await store.createProject(name: "Synthetic project", ticketPrefix: "ARC")
             ticket = try await store.createTicket(NewTicket(title: "Local ticket", projectId: project.id))
         }
         #expect(ticket.identifier == "TEMP-1")
@@ -295,7 +295,7 @@ import Testing
             sourceDefaults.removePersistentDomain(forName: sourceScratch.id.uuidString)
             receiverDefaults.removePersistentDomain(forName: receiverScratch.id.uuidString)
         }
-        let project = try await source.createProject(name: "Synthetic project")
+        let project = try await source.createProject(name: "Synthetic project", ticketPrefix: "ARC")
         let ticket = try await source.createTicket(NewTicket(title: "Published ticket", projectId: project.id))
         let sourceSettings = ViewSettings(layout: .board, showCanceled: true)
         let receiverSettings = ViewSettings(layout: .list, showSubtasks: false)

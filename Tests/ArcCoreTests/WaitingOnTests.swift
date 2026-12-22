@@ -7,7 +7,7 @@ import Testing
 @Suite struct WaitingOnTests {
     @Test func defaultsToNobodyAndCanBeSetAndCleared() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("Needs an answer", in: project)
         #expect(ticket.waitingOn == nil)
 
@@ -21,7 +21,7 @@ import Testing
 
     @Test func otherEditsLeaveItAlone() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "T", projectId: project.id, waitingOn: .user))
         #expect(ticket.waitingOn == .user)
 
@@ -34,7 +34,7 @@ import Testing
 
     @Test func queryFiltersByWhoTheTicketWaitsOn() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let waiting = try await store.createTicket(NewTicket(title: "Waiting", projectId: project.id, waitingOn: .user))
         try await store.task("Free", in: project)
 
@@ -45,7 +45,7 @@ import Testing
 
     @Test func closingATicketClearsIt() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let viaUpdate = try await store.createTicket(NewTicket(title: "U", projectId: project.id, waitingOn: .user))
         let viaMove = try await store.createTicket(NewTicket(title: "M", projectId: project.id, waitingOn: .user))
         let canceled = try await store.createTicket(NewTicket(title: "C", projectId: project.id, waitingOn: .user))
@@ -57,7 +57,7 @@ import Testing
 
     @Test func closedTicketsCannotWaitOnAnyone() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let done = try await store.task("Done", in: project, status: .done)
         let open = try await store.task("Open", in: project)
 
@@ -80,7 +80,7 @@ import Testing
     @Test func aUserCommentClearsItButAnAgentCommentDoesNot() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "T", projectId: project.id, waitingOn: .user))
 
         clock.advance()
@@ -98,7 +98,7 @@ import Testing
     @Test func aUserCommentOnATicketNotWaitingDoesNotTouchIt() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
 
         clock.advance()
@@ -108,7 +108,7 @@ import Testing
 
     @Test func databaseRejectsUnknownValues() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
         await #expect(throws: DatabaseError.self) {
             try await store.pool.write {

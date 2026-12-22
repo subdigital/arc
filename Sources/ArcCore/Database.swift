@@ -382,6 +382,37 @@ public enum ArcDatabase {
             try TrackerSyncEnrollmentStorage.install(db)
         }
 
+        // Each project gets a ticket key prefix; new tickets are numbered per prefix. The table is device-local,
+        // so the synced project record and its capture triggers are untouched.
+        migrator.registerMigration("v16") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE project_ticket_prefix (
+                        project_id TEXT NOT NULL PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
+                        prefix TEXT NOT NULL COLLATE NOCASE,
+                        next_number INTEGER NOT NULL CHECK (next_number > 0)
+                    );
+                    CREATE INDEX project_ticket_prefix_prefix ON project_ticket_prefix (prefix);
+                    """)
+            var taken = Set<String>()
+            let projects = try Row.fetchAll(db, sql: "SELECT id, name FROM project ORDER BY created_at, name_key")
+            for row in projects {
+                let prefix = ProjectPrefix.suggest(forName: row["name"], avoiding: taken)
+                taken.insert(prefix)
+                // Existing ARC numbers keep counting; every other prefix starts after its own highest number.
+                let next =
+                    prefix == "ARC"
+                    ? try Int.fetchOne(
+                        db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'arc_ticket_number_high_water'")
+                        ?? 0
+                    : try Int.fetchOne(db, sql: "SELECT MAX(number) FROM ticket WHERE prefix = ?", arguments: [prefix])
+                        ?? 0
+                try db.execute(
+                    sql: "INSERT INTO project_ticket_prefix (project_id, prefix, next_number) VALUES (?, ?, ?)",
+                    arguments: [row["id"] as String, prefix, next + 1])
+            }
+        }
+
         return migrator
     }
 

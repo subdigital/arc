@@ -224,7 +224,7 @@ import Testing
     @Test func coordinatedMilestoneMoveWaitsWithoutDetachingAndAnUnassignThenMoveSucceeds() async throws {
         let (source, receiver, cloud) = try await replicas()
         let graph = try await createGraph(source)
-        let destination = try await source.createProject(name: "Destination")
+        let destination = try await source.createProject(name: "Destination", ticketPrefix: "ARC")
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         let milestoneKey = key(.milestone, graph.milestone.id)
@@ -236,7 +236,7 @@ import Testing
         _ = await cloud.publish(
             ticketKey, fields: movedTicket, assignedArcNumber: acceptedTicket.body.assignedArcNumber)
         _ = await cloud.publish(milestoneKey, fields: movedMilestone)
-        _ = try await source.createProject(name: "Unrelated")
+        _ = try await source.createProject(name: "Unrelated", ticketPrefix: "ARC")
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         #expect(try await receiver.milestone(id: graph.milestone.id).projectId == graph.project.id)
@@ -452,7 +452,7 @@ import Testing
     }
 
     private func createGraph(_ store: ArcStore) async throws -> Graph {
-        let project = try await store.createProject(name: "Fixture")
+        let project = try await store.createProject(name: "Fixture", ticketPrefix: "ARC")
         let first = try await store.task("First", in: project)
         let second = try await store.task("Second", in: project)
         let milestone = try await store.createMilestone(projectId: project.id, name: "Original milestone")

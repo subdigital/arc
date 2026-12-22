@@ -6,7 +6,7 @@ import Testing
 @Suite struct DeletionAndCommentTests {
     @Test func deletingTicketDeletesItsCommentsAndKeepsChildren() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let parent = try await store.task("Parent", in: project)
         let child = try await store.child("Child", of: parent)
         let grandchild = try await store.child("Grandchild", of: child)
@@ -20,7 +20,7 @@ import Testing
 
     @Test func numbersAreNeverReused() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         for index in 1...9 { try await store.task("t\(index)", in: project) }
         let nine = try await store.resolveTicket("ARC-9")
         try await store.deleteTicket(id: nine.id)
@@ -36,7 +36,7 @@ import Testing
     @Test func commentsAreAttributedAndListedOldestFirst() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
         try await store.addComment(ticketId: ticket.id, body: "first", author: .user)
         clock.advance()
@@ -49,7 +49,7 @@ import Testing
 
     @Test func commentsWithSameTimestampKeepInsertionOrder() async throws {
         let store = try makeStore(now: { Date(timeIntervalSince1970: 1_800_000_000) })
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
         for body in ["a", "b", "c"] { try await store.addComment(ticketId: ticket.id, body: body, author: .user) }
         #expect(try await store.comments(ticketId: ticket.id).map(\.body) == ["a", "b", "c"])
@@ -57,7 +57,7 @@ import Testing
 
     @Test func blankCommentRejected() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
         await #expect(throws: ArcError.self) {
             try await store.addComment(ticketId: ticket.id, body: " \n", author: .agent)
@@ -67,7 +67,7 @@ import Testing
 
     @Test func updateCommentRewritesBodyAndRejectsBlank() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project)
         let comment = try await store.addComment(ticketId: ticket.id, body: "- [ ] one", author: .agent)
         let updated = try await store.updateComment(id: comment.id, body: "- [x] one")

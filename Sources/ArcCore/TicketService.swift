@@ -44,6 +44,8 @@ public struct TicketPatch: Sendable {
     public var parentId: Change<String?>
     public var milestoneId: Change<String?>
     public var waitingOn: Change<WaitingOn?>
+    /// With a new `projectId`: also give the ticket a key from the new project's prefix.
+    public var renumberOnMove: Bool
 
     public init(
         title: String? = nil,
@@ -53,8 +55,10 @@ public struct TicketPatch: Sendable {
         projectId: String? = nil,
         parentId: Change<String?> = .keep,
         milestoneId: Change<String?> = .keep,
-        waitingOn: Change<WaitingOn?> = .keep
+        waitingOn: Change<WaitingOn?> = .keep,
+        renumberOnMove: Bool = false
     ) {
+        self.renumberOnMove = renumberOnMove
         self.title = title
         self.description = description
         self.status = status
@@ -149,14 +153,14 @@ extension ArcStore {
             guard let projectId else {
                 throw ArcError.invalidArgument("A project is required (or a parent ticket to take it from).")
             }
-            _ = try Self.requireProject(db, id: projectId)
+            let project = try Self.requireProject(db, id: projectId)
 
             let ticketID = UUID().uuidString
             let key: TicketKey
             if try ArcDatabase.syncTrackerID(db) != nil {
                 key = try TicketTempAlias.allocate(db, ticketID: ticketID)
             } else {
-                key = TicketKey(prefix: Reference.identifierPrefix, number: try Self.allocateNumber(db))
+                key = try Self.allocateKey(db, project: project)
             }
             var ticket = Ticket(
                 id: ticketID,
@@ -191,23 +195,6 @@ extension ArcStore {
         }
     }
 
-    private static func allocateNumber(_ db: Database) throws -> Int {
-        let current =
-            try Int.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'next_ticket_number'") ?? 1
-        if current == Int.max {
-            guard try ArcDatabase.arcTicketNumberHighWater(db) < current else {
-                throw ArcError.conflict("No ARC ticket numbers remain.")
-            }
-            // Inserting the last ARC ticket in this transaction marks the number as used.
-            return current
-        }
-        try db.execute(
-            sql: "UPDATE meta SET value = ? WHERE key = 'next_ticket_number'",
-            arguments: [String(current + 1)]
-        )
-        return current
-    }
-
     // MARK: - Update
 
     @discardableResult
@@ -225,7 +212,12 @@ extension ArcStore {
             if let priority = patch.priority { ticket.priority = priority }
             if case .set(let parentId) = patch.parentId { ticket.parentId = parentId }
             if let projectId = patch.projectId, projectId != ticket.projectId {
-                _ = try Self.requireProject(db, id: projectId)
+                let project = try Self.requireProject(db, id: projectId)
+                if patch.renumberOnMove, try Self.canRenumber(db, ticket, toProject: projectId) {
+                    let key = try Self.allocateKey(db, project: project)
+                    ticket.prefix = key.prefix
+                    ticket.number = key.number
+                }
                 ticket.projectId = projectId
                 ticket.milestoneId = nil  // milestones belong to a project
             }

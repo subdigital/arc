@@ -37,7 +37,8 @@ import Testing
 
     @Test func projectLifecycleWithJSON() throws {
         let db = temporaryDatabasePath()
-        let created = try runArc(["project", "create", "Website", "--description", "Marketing", "--json"], db: db)
+        let created = try runArc(
+            ["project", "create", "Website", "--prefix", "ARC", "--description", "Marketing", "--json"], db: db)
         #expect(created.status == 0)
         let project = try created.json()
         #expect(project["name"] as? String == "Website")
@@ -46,7 +47,7 @@ import Testing
         let renamed = try runArc(["project", "update", "website", "--name", "Site", "--json"], db: db)
         #expect(try renamed.json()["name"] as? String == "Site")
 
-        let duplicate = try runArc(["project", "create", "SITE", "--json"], db: db)
+        let duplicate = try runArc(["project", "create", "SITE", "--prefix", "ARC", "--json"], db: db)
         #expect(duplicate.status == 1)
         #expect((try duplicate.json()["error"] as? [String: Any])?["code"] as? String == "conflict")
 
@@ -60,7 +61,7 @@ import Testing
 
     @Test func waitingOnCanBeSetFilteredAndCleared() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Ask", "--waiting-on", "user"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Other"], db: db)
 
@@ -80,7 +81,7 @@ import Testing
 
     @Test func listExcludesClosedByDefault() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         for title in ["a", "b"] { try runArc(["create", "--project", "Website", "--title", title], db: db) }
         for title in ["c", "d", "e"] {
             try runArc(["create", "--project", "Website", "--title", title, "--status", "done"], db: db)
@@ -101,8 +102,8 @@ import Testing
 
     @Test func listFilters() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
-        try runArc(["project", "create", "API"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
+        try runArc(["project", "create", "API", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Launch"], db: db)  // 1
         // 2
         try runArc(
@@ -122,7 +123,7 @@ import Testing
 
     @Test func showIncludesEveryField() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Launch"], db: db)
         try runArc(
             ["create", "--project", "Website", "--title", "Footer", "--parent", "1", "--description", "Body"], db: db)
@@ -164,8 +165,8 @@ import Testing
 
     @Test func unknownProjectListsExistingNames() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
-        try runArc(["project", "create", "API"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
+        try runArc(["project", "create", "API", "--prefix", "ARC"], db: db)
         let result = try runArc(["create", "--project", "Nope", "--title", "X", "--json"], db: db)
         #expect(result.status == 1)
         let error = try #require(try result.json()["error"] as? [String: Any])
@@ -176,7 +177,7 @@ import Testing
 
     @Test func humanStyleStatusAndPriority() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T"], db: db)
         let updated = try runArc(
             ["update", "arc-1", "--status", "In Progress", "--priority", "URGENT", "--json"], db: db
@@ -190,7 +191,7 @@ import Testing
 
     @Test func createChildWithOnlyParent() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Parent"], db: db)
         let result = try runArc(["create", "--parent", "ARC-1", "--title", "Add tests", "--json"], db: db)
         #expect(result.status == 0)
@@ -202,7 +203,7 @@ import Testing
 
     @Test func nestingHasNoDepthLimitButCyclesAreRejected() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "Parent"], db: db)
         try runArc(["create", "--parent", "1", "--title", "Child"], db: db)
         let grandchild = try runArc(["create", "--parent", "2", "--title", "Grandchild", "--json"], db: db)
@@ -268,7 +269,7 @@ import Testing
 
     @Test func descriptionFromStdin() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         let created = try runArc(
             ["create", "--project", "Website", "--title", "T", "--description", "-", "--json"],
             db: db, stdin: "## Notes\n- [ ] one\n"
@@ -285,7 +286,7 @@ import Testing
 
     @Test func clearingParent() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "E"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T", "--parent", "1"], db: db)
         let cleared = try runArc(["update", "2", "--parent", "none", "--json"], db: db).json()
@@ -294,7 +295,7 @@ import Testing
 
     @Test func commentRecordsAgentAuthorAndReadsStdin() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T"], db: db)
         let inline = try runArc(
             ["comment", "ARC-1", "--agent", "Engineer", "Parser done, starting tests", "--json"],
@@ -316,7 +317,7 @@ import Testing
 
     @Test func deleteRequiresYes() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         try runArc(["create", "--project", "Website", "--title", "T"], db: db)
 
         let refused = try runArc(["delete", "ARC-1"], db: db)
@@ -336,7 +337,7 @@ import Testing
 
     @Test func newerSchemaIsRefused() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC"], db: db)
         let sqlite = Process()
         sqlite.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
         sqlite.arguments = [db, "INSERT INTO grdb_migrations (identifier) VALUES ('v999');"]
@@ -351,7 +352,7 @@ import Testing
 
     @Test func labelsRelationsMilestonesAndLinksFromTheCommandLine() throws {
         let db = temporaryDatabasePath()
-        try runArc(["project", "create", "Website", "--icon", "🎸"], db: db)
+        try runArc(["project", "create", "Website", "--prefix", "ARC", "--icon", "🎸"], db: db)
         try runArc(["milestone", "create", "Website", "Beta", "--target", "2026-12-31"], db: db)
         try runArc(
             [

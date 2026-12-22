@@ -56,7 +56,7 @@ import Testing
         let unrelated = try ArcStore(path: path)
         #expect(throws: ArcError.self) { try scratch.open() }
         try await unrelated.bindTicketSyncPreview(to: "unrelated-preview")
-        let project = try await unrelated.createProject(name: "Unrelated synthetic data")
+        let project = try await unrelated.createProject(name: "Unrelated synthetic data", ticketPrefix: "ARC")
         #expect(throws: ArcError.self) { try scratch.open() }
         #expect(try await unrelated.project(id: project.id).name == project.name)
         #expect(try await unrelated.trackerSyncScope() == nil)

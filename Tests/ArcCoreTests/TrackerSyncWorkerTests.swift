@@ -10,7 +10,7 @@ import Testing
 
     @Test func firstAssignmentUsesDeletedHighWaterAndKeepsLocalAliasAndExistingKeys() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Seed project")
+        let project = try await store.createProject(name: "Seed project", ticketPrefix: "ARC")
         let existing = try await store.task("Issued", in: project)
         let deleted = try await store.task("Deleted", in: project)
         try await store.deleteTicket(id: deleted.id)
@@ -144,7 +144,7 @@ import Testing
 
     @Test func successfulReplyClearsOnlyTheGenerationSent() async throws {
         let store = try await enrolledStore()
-        let project = try await store.createProject(name: "Original")
+        let project = try await store.createProject(name: "Original", ticketPrefix: "ARC")
         let key = projectKey(project.id)
         let first = try #require(try await pending(in: store).first)
         let cloud = FakeTrackerSyncTransport(scope: scope)
@@ -277,7 +277,7 @@ import Testing
 
     @Test func expiredTokenReplaysWithoutDuplicatingInboxOrClearingBlockedOutbox() async throws {
         let store = try await enrolledStore()
-        let project = try await store.createProject(name: "Local")
+        let project = try await store.createProject(name: "Local", ticketPrefix: "ARC")
         let key = projectKey(project.id)
         let cloud = FakeTrackerSyncTransport(scope: scope)
         await cloud.setPageSize(1)
@@ -305,7 +305,7 @@ import Testing
 
     @Test func remoteTombstoneArrivingAfterPullWinsConditionalRace() async throws {
         let store = try await enrolledStore()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let key = projectKey(project.id)
         let cloud = FakeTrackerSyncTransport(scope: scope)
         let worker = TrackerSyncWorker(store: store, transport: cloud)
@@ -408,7 +408,7 @@ import Testing
     }
 
     private func makeTicket(in store: ArcStore, projectName: String = "Project") async throws -> Ticket {
-        let project = try await store.createProject(name: projectName)
+        let project = try await store.createProject(name: projectName, ticketPrefix: "ARC")
         return try await store.task("Unnumbered", in: project)
     }
 

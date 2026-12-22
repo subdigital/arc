@@ -8,7 +8,7 @@ import Testing
     @Test(arguments: [false, true])
     func offlineFileStagesAcrossRestartAndOpensOnTheOtherStore(afterCommit: Bool) async throws {
         let (source, receiver, cloud) = try await makePair()
-        let project = try await source.createProject(name: "Files")
+        let project = try await source.createProject(name: "Files", ticketPrefix: "ARC")
         let ticket = try await source.task("Offline image", in: project)
         let bytes = Data([0x01, 0x23, 0x45, 0x67])
         let file = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "Original image.png")
@@ -70,7 +70,7 @@ import Testing
 
     @Test func missingStagedBytesDoNotBlockMetadataAndRestoredBytesRetry() async throws {
         let (source, receiver, cloud) = try await makePair()
-        let project = try await source.createProject(name: "Files")
+        let project = try await source.createProject(name: "Files", ticketPrefix: "ARC")
         let ticket = try await source.task("Source missing", in: project)
         let bytes = Data([0, 3])
         let file = try await source.addFile(
@@ -115,7 +115,7 @@ import Testing
 
     @Test func attachmentRemovalAndTicketCascadeTombstoneWithoutPurgingSharedAsset() async throws {
         let (source, receiver, cloud) = try await makePair()
-        let project = try await source.createProject(name: "Files")
+        let project = try await source.createProject(name: "Files", ticketPrefix: "ARC")
         let ticket = try await source.task("Delete attachments", in: project)
         let bytes = Data([8, 6])
         let first = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "first.txt")
