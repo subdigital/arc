@@ -36,7 +36,7 @@ func temporaryDatabasePath() -> String {
 /// Prepare legacy keys before enrollment, then let the CLI or MCP create temporary tickets normally.
 func ticketReferenceFixture(path: String) async throws -> ArcStore {
     let store = try ArcStore(path: path)
-    let project = try await store.createProject(name: "Website")
+    let project = try await store.createProject(name: "Website", ticketPrefix: "ARC")
     _ = try await store.createTicket(NewTicket(title: "Legacy ARC", projectId: project.id))
     let imported = try await store.createTicket(NewTicket(title: "Imported", projectId: project.id))
     try await store.write { db in

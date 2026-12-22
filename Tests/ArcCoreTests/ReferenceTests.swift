@@ -49,7 +49,7 @@ import Testing
 
     @Test func storeResolvesLenientTicketReferences() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         for index in 1...12 { try await store.task("t\(index)", in: project) }
         for reference in ["ARC-12", "arc-12", "12"] {
             #expect(try await store.resolveTicket(reference).number == 12)
@@ -65,7 +65,7 @@ import Testing
     @Test(arguments: [false, true])
     func tempLookupsFailClosedWhenLiveKeyAndAliasDisagree(deletePromotedTicket: Bool) async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         try await store.setSyncTrackerIDForTesting()
         let local = try await store.task("Local", in: project)
         try await store.promoteTicket(id: local.id, toArcNumber: 42)

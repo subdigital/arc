@@ -8,7 +8,7 @@ import Testing
         let path = temporaryDatabasePath()
         let first = try ArcStore(path: path)
         let second = try ArcStore(path: path)
-        let project = try await first.createProject(name: "Shared")
+        let project = try await first.createProject(name: "Shared", ticketPrefix: "ARC")
         let projectId = project.id
 
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -32,7 +32,7 @@ import Testing
         let path = temporaryDatabasePath()
         let writer = try ArcStore(path: path)
         let reader = try ArcStore(path: path)
-        let project = try await writer.createProject(name: "A")
+        let project = try await writer.createProject(name: "A", ticketPrefix: "ARC")
         #expect(try await reader.projects().map(\.id) == [project.id])
     }
 }

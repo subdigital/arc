@@ -6,7 +6,8 @@ import Testing
 @Suite struct ProjectTests {
     @Test func createAndList() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "  Website ", description: "Marketing site")
+        let project = try await store.createProject(
+            name: "  Website ", ticketPrefix: "ARC", description: "Marketing site")
         #expect(project.name == "Website")
         #expect(!project.isArchived)
         #expect(try await store.projects().map(\.name) == ["Website"])
@@ -14,14 +15,14 @@ import Testing
 
     @Test func blankNameRejected() async throws {
         let store = try makeStore()
-        await #expect(throws: ArcError.self) { try await store.createProject(name: "   ") }
+        await #expect(throws: ArcError.self) { try await store.createProject(name: "   ", ticketPrefix: "ARC") }
     }
 
     @Test func duplicateNameIsConflictIgnoringCase() async throws {
         let store = try makeStore()
-        _ = try await store.createProject(name: "Website")
+        _ = try await store.createProject(name: "Website", ticketPrefix: "ARC")
         do {
-            _ = try await store.createProject(name: "website")
+            _ = try await store.createProject(name: "website", ticketPrefix: "ARC")
             Issue.record("expected conflict")
         } catch let error as ArcError {
             #expect(error.code == .conflict)
@@ -31,8 +32,8 @@ import Testing
 
     @Test func renameChecksUniqueness() async throws {
         let store = try makeStore()
-        _ = try await store.createProject(name: "Website")
-        let api = try await store.createProject(name: "API")
+        _ = try await store.createProject(name: "Website", ticketPrefix: "ARC")
+        let api = try await store.createProject(name: "API", ticketPrefix: "ARC")
         await #expect(throws: ArcError.self) { try await store.updateProject(id: api.id, name: "WEBSITE") }
         let renamed = try await store.updateProject(id: api.id, name: "api")
         #expect(renamed.name == "api")
@@ -40,7 +41,7 @@ import Testing
 
     @Test func archiveHidesButKeepsTickets() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Website")
+        let project = try await store.createProject(name: "Website", ticketPrefix: "ARC")
         let ticket = try await store.task("Fix footer", in: project)
         let archived = try await store.setProjectArchived(id: project.id, archived: true)
         #expect(archived.isArchived)
@@ -56,7 +57,7 @@ import Testing
 
     @Test func deleteCascadesToTicketsAndComments() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Website")
+        let project = try await store.createProject(name: "Website", ticketPrefix: "ARC")
         let epic = try await store.task("Launch", in: project)
         let first = try await store.task("One", in: project, parent: epic)
         try await store.task("Two", in: project)
@@ -78,8 +79,8 @@ import Testing
 
     @Test func resolveByNameListsExistingProjectsOnMiss() async throws {
         let store = try makeStore()
-        _ = try await store.createProject(name: "Website")
-        _ = try await store.createProject(name: "API")
+        _ = try await store.createProject(name: "Website", ticketPrefix: "ARC")
+        _ = try await store.createProject(name: "API", ticketPrefix: "ARC")
         #expect(try await store.resolveProject("website").name == "Website")
         do {
             _ = try await store.resolveProject("Nope")

@@ -19,7 +19,7 @@ import Testing
     @Test func ticketDetailSnapshot() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "Website", color: "#5E6AD2")
+        let project = try await store.createProject(name: "Website", ticketPrefix: "ARC", color: "#5E6AD2")
         let epic = try await store.task("Launch", in: project)
         let task = try await store.createTicket(
             NewTicket(

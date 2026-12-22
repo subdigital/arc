@@ -27,11 +27,14 @@ public struct ProjectDTO: Codable, Sendable, Equatable {
     public var description: String
     public var color: String
     public var icon: String?
+    /// The prefix new tickets in this project get, such as `ARC`.
+    public var ticketPrefix: String?
     public var archived: Bool
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(_ project: Project) {
+    public init(_ project: Project, ticketPrefix: String? = nil) {
+        self.ticketPrefix = ticketPrefix
         id = project.id
         name = project.name
         description = project.description

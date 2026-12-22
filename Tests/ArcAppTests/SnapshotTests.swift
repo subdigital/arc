@@ -114,7 +114,7 @@ import Testing
     @Test func listAndBoard() async throws {
         guard let directory else { return }
         let store = try ArcStore(path: temporaryDatabasePath())
-        let website = try await store.createProject(name: "Website")
+        let website = try await store.createProject(name: "Website", ticketPrefix: "ARC")
         let epic = try await store.createTicket(
             NewTicket(title: "Launch the new site", projectId: website.id, status: .inProgress))
         let footer = try await store.createTicket(

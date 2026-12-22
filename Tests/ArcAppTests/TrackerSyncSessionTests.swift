@@ -21,7 +21,7 @@ import Testing
         try await until { seed.canEnroll }
         #expect(seed.status == .off)
         #expect(await fixture.cloud.validationCount == 0)
-        let project = try await source.createProject(name: "Synthetic source")
+        let project = try await source.createProject(name: "Synthetic source", ticketPrefix: "ARC")
         let frozen = try await source.createTicket(NewTicket(title: "Frozen seed", projectId: project.id))
         #expect(frozen.identifier == "ARC-1")
         seed.enroll(as: .seed)
@@ -70,7 +70,7 @@ import Testing
 
         await fixture.cloud.failNextPage(with: ArcError(.internal, "Unexpected sync failure."))
         try await until { session.status == .attention && session.canRetry }
-        let project = try await source.createProject(name: "After the failure")
+        let project = try await source.createProject(name: "After the failure", ticketPrefix: "ARC")
         let pending = try await source.createTicket(NewTicket(title: "Written while stopped", projectId: project.id))
         #expect(pending.identifier == "TEMP-1")
         try await until { session.status == .active && session.attachmentAccess != nil }
@@ -121,8 +121,8 @@ import Testing
         join.downloadProductionPeer()
         #expect(defaults.object(forKey: TrackerSyncDataSelection.defaultsKey) == nil)
         try await assertUnenrolled(source)
-        let localProject = try await receiver.createProject(name: "Keep this local")
-        let project = try await source.createProject(name: "Production synthetic source")
+        let localProject = try await receiver.createProject(name: "Keep this local", ticketPrefix: "ARC")
+        let project = try await source.createProject(name: "Production synthetic source", ticketPrefix: "ARC")
         let ticket = try await source.createTicket(
             NewTicket(title: "Production synthetic ticket", projectId: project.id))
         let hold = Gate()
@@ -256,7 +256,7 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: defaultsName))
         defer { defaults.removePersistentDomain(forName: defaultsName) }
         let local = try fixture.store("local")
-        let project = try await local.createProject(name: "Keep this local")
+        let project = try await local.createProject(name: "Keep this local", ticketPrefix: "ARC")
         let scope = TrackerSyncScope(
             trackerID: UUID(), container: fixture.scope.container,
             environment: "Production", account: fixture.scope.account)
@@ -300,7 +300,7 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: defaultsName))
         defer { defaults.removePersistentDomain(forName: defaultsName) }
         let local = try fixture.store("local")
-        let project = try await local.createProject(name: "Keep local")
+        let project = try await local.createProject(name: "Keep local", ticketPrefix: "ARC")
         let launch = try fixture.normalLaunch(local: local, defaults: defaults)
         let session = try #require(launch.session)
         session.start()
@@ -345,7 +345,7 @@ import Testing
         defer { fixture.remove() }
         let store = try fixture.store("source")
         let production = try TrackerSyncProductionStore(store: store, container: fixture.scope.container)
-        let project = try await store.createProject(name: "Snapshot with attachment")
+        let project = try await store.createProject(name: "Snapshot with attachment", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "Frozen", projectId: project.id))
         for number in 2...24 {
             _ = try await store.createTicket(NewTicket(title: "Frozen \(number)", projectId: project.id))
@@ -410,7 +410,7 @@ import Testing
             trackerID: UUID(), container: fixture.scope.container, environment: "Production",
             account: fixture.scope.account)
         let existing = try TrackerSyncProductionStore(path: store.path, container: scope.container)
-        let project = try await store.createProject(name: "Synthetic legacy seed")
+        let project = try await store.createProject(name: "Synthetic legacy seed", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(
             NewTicket(title: "Already confirmed on legacy setup", projectId: project.id))
         try await fixture.bindLegacySource(existing, scope: scope)
@@ -506,8 +506,8 @@ import Testing
         let populated = try fixture.productionJoinStore("populated")
         let deleted = try fixture.productionJoinStore("deleted")
         let hasAttachments = try fixture.productionJoinStore("attachments")
-        let project = try await populated.store.createProject(name: "Independent project")
-        let history = try await deleted.store.createProject(name: "Issued number history")
+        let project = try await populated.store.createProject(name: "Independent project", ticketPrefix: "ARC")
+        let history = try await deleted.store.createProject(name: "Issued number history", ticketPrefix: "ARC")
         _ = try await deleted.store.createTicket(NewTicket(title: "Issued ticket", projectId: history.id))
         try await deleted.store.deleteProject(id: history.id)
         try FileManager.default.createDirectory(
@@ -543,7 +543,7 @@ import Testing
         defer { join.cancel() }
         try await until { await fixture.cloud.seedReadWaiting }
         let local = try ArcStore(path: peer.store.path)
-        let project = try await local.createProject(name: "Changed during join readiness check")
+        let project = try await local.createProject(name: "Changed during join readiness check", ticketPrefix: "ARC")
         remoteRead.release()
         await #expect(throws: ArcError.self) { try await join.value }
         try await assertUnenrolled(peer.store)
@@ -576,7 +576,7 @@ import Testing
         try await until { session.status == .active && session.attachmentAccess != nil }
 
         let boundScope = try #require(try await store.trackerSyncScope())
-        let project = try await store.createProject(name: "Original account")
+        let project = try await store.createProject(name: "Original account", ticketPrefix: "ARC")
         try await until { await fixture.cloud.savedRecord(project.id, account: fixture.scope.account) != nil }
         let upload = Gate()
         defer { upload.release() }
@@ -620,7 +620,7 @@ import Testing
         seed.start()
         defer { seed.stop() }
         try await until { seed.canEnroll }
-        let project = try await source.createProject(name: "File fixtures")
+        let project = try await source.createProject(name: "File fixtures", ticketPrefix: "ARC")
         let ticket = try await source.createTicket(NewTicket(title: "Synthetic", projectId: project.id))
         let bytes = Data([1, 2, 3])
         let file = try await source.addFile(ticketId: ticket.id, data: bytes, filename: "fixture.png")
@@ -664,7 +664,7 @@ import Testing
         let store = try fixture.store("local")
         let app = AppModel(store: store)
         #expect(app.trackerSync == nil)
-        let project = try await store.createProject(name: "Local fixture")
+        let project = try await store.createProject(name: "Local fixture", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "Local task", projectId: project.id))
         #expect(ticket.identifier == "ARC-1")
         #expect(try await store.trackerSyncScope() == nil)

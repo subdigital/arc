@@ -7,7 +7,7 @@ import Testing
     /// Creates tickets "1", "2", … in Todo, ordered ARC-1, ARC-2, … (creation puts new ones on top, so reverse).
     private func seededStore(count: Int) async throws -> (ArcStore, Project, [Ticket]) {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         var tickets: [Ticket] = []
         for index in 1...count { tickets.append(try await store.task("t\(index)", in: project)) }
         for ticket in tickets.reversed() { try await store.moveTicket(id: ticket.id, position: .top) }

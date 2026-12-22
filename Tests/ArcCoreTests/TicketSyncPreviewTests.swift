@@ -10,7 +10,7 @@ import Testing
         try await ArcStore(path: sourcePath).bindTicketSyncPreview(to: "shared")
         try await ArcStore(path: destinationPath).bindTicketSyncPreview(to: "shared")
         let writer = try ArcStore(path: sourcePath)
-        let project = try await writer.createProject(name: "Preview")
+        let project = try await writer.createProject(name: "Preview", ticketPrefix: "ARC")
         let ticket = try await writer.task("CLI ticket", in: project)
         _ = try await writer.child("Not in the preview", of: ticket)
 
@@ -42,7 +42,7 @@ import Testing
             try await store.bindTicketSyncPreview(to: "different account")
         }
         let existing = try makeStore()
-        _ = try await existing.createProject(name: "Real project")
+        _ = try await existing.createProject(name: "Real project", ticketPrefix: "ARC")
         await #expect(throws: ArcError.self) {
             try await existing.bindTicketSyncPreview(to: "original")
         }
@@ -51,8 +51,8 @@ import Testing
     @Test func collisionDoesNotOverwriteLocalTicketOrImportPartialProject() async throws {
         let source = try makeStore()
         let target = try makeStore()
-        let remoteProject = try await source.createProject(name: "Remote")
-        let localProject = try await target.createProject(name: "Local")
+        let remoteProject = try await source.createProject(name: "Remote", ticketPrefix: "ARC")
+        let localProject = try await target.createProject(name: "Local", ticketPrefix: "ARC")
         _ = try await source.task("Remote ticket", in: remoteProject)
         let localTicket = try await target.task("Local ticket", in: localProject)
         let records = try await source.pendingTicketSyncPreviewRecords()

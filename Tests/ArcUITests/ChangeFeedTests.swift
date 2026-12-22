@@ -17,7 +17,7 @@ import Testing
         try await Task.sleep(for: .milliseconds(200))  // let the poller take its baseline
         let before = feed.generation
         let started = ContinuousClock.now
-        _ = try await agent.createProject(name: "From the agent")
+        _ = try await agent.createProject(name: "From the agent", ticketPrefix: "ARC")
 
         let ticked = await waitUntil(timeout: .seconds(2)) { feed.generation > before }
         #expect(ticked, "the feed did not tick within 2 s of an external write")
@@ -31,7 +31,7 @@ import Testing
         defer { feed.stop() }
 
         let before = feed.generation
-        _ = try await store.createProject(name: "Local")
+        _ = try await store.createProject(name: "Local", ticketPrefix: "ARC")
         #expect(await waitUntil(timeout: .milliseconds(800)) { feed.generation > before })
     }
 
@@ -72,7 +72,7 @@ import Testing
 
         try await Task.sleep(for: .milliseconds(200))
         let before = feed.generation
-        _ = try await agent.createProject(name: "Quiet")
+        _ = try await agent.createProject(name: "Quiet", ticketPrefix: "ARC")
         try await Task.sleep(for: .milliseconds(600))
         #expect(feed.generation == before)
     }

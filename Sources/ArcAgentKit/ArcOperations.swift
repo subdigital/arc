@@ -16,26 +16,31 @@ public struct ArcOperations: Sendable {
     // MARK: Projects
 
     public func listProjects(includeArchived: Bool = false) async throws -> [ProjectDTO] {
-        try await store.projects(includeArchived: includeArchived).map(ProjectDTO.init)
+        let prefixes = try await store.ticketPrefixes()
+        return try await store.projects(includeArchived: includeArchived).map {
+            ProjectDTO($0, ticketPrefix: prefixes[$0.id])
+        }
     }
 
-    public func createProject(name: String, description: String? = nil, color: String? = nil, icon: String? = nil)
-        async throws -> ProjectDTO
-    {
+    public func createProject(
+        name: String, ticketPrefix: String? = nil, description: String? = nil, color: String? = nil,
+        icon: String? = nil
+    ) async throws -> ProjectDTO {
         let project = try await store.createProject(
-            name: name, description: description ?? "", color: color, icon: icon)
+            name: name, ticketPrefix: ticketPrefix, description: description ?? "", color: color, icon: icon)
         didWrite()
-        return ProjectDTO(project)
+        return ProjectDTO(project, ticketPrefix: try await store.ticketPrefix(projectId: project.id))
     }
 
     public func updateProject(
-        _ reference: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil
+        _ reference: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil,
+        ticketPrefix: String? = nil
     ) async throws -> ProjectDTO {
         let current = try await store.resolveProject(reference)
         let project = try await store.updateProject(
-            id: current.id, name: name, description: description, color: color, icon: icon)
+            id: current.id, name: name, description: description, color: color, icon: icon, ticketPrefix: ticketPrefix)
         didWrite()
-        return ProjectDTO(project)
+        return ProjectDTO(project, ticketPrefix: try await store.ticketPrefix(projectId: project.id))
     }
 
     public func setProjectArchived(_ reference: String, archived: Bool) async throws -> ProjectDTO {

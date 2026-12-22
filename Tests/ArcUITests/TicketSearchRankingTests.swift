@@ -13,7 +13,7 @@ import Testing
 
     @Test func bareNumberPutsTheExactTicketFirst() async throws {
         let store = try ArcStore(path: temporaryDatabasePath())
-        let project = try await store.createProject(name: "Search")
+        let project = try await store.createProject(name: "Search", ticketPrefix: "ARC")
         var tickets: [Ticket] = []
         for number in 1...12 {
             tickets.append(try await store.createTicket(NewTicket(title: "Ticket \(number)", projectId: project.id)))
@@ -30,7 +30,7 @@ import Testing
 
     @Test func titleMatchesOutrankDescriptionMatches() async throws {
         let store = try ArcStore(path: temporaryDatabasePath())
-        let project = try await store.createProject(name: "Search")
+        let project = try await store.createProject(name: "Search", ticketPrefix: "ARC")
         let inDescription = try await store.createTicket(
             NewTicket(
                 title: "Crash on launch",

@@ -14,7 +14,7 @@ import Testing
 
     @Test func childDefaultsToParentsProject() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let parent = try await store.task("Parent", in: project)
         let child = try await store.child("Child", of: parent)
         #expect(child.projectId == project.id)
@@ -24,8 +24,8 @@ import Testing
 
     @Test func parentMayBeInAnotherProject() async throws {
         let store = try makeStore()
-        let a = try await store.createProject(name: "A")
-        let b = try await store.createProject(name: "B")
+        let a = try await store.createProject(name: "A", ticketPrefix: "ARC")
+        let b = try await store.createProject(name: "B", ticketPrefix: "ARC")
         let parent = try await store.task("Parent", in: a)
         let child = try await store.createTicket(NewTicket(title: "Child", projectId: b.id, parentId: parent.id))
         #expect(child.projectId == b.id)
@@ -34,7 +34,7 @@ import Testing
 
     @Test func nestingHasNoDepthLimit() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         var current = try await store.task("Root", in: project)
         for level in 1...6 { current = try await store.child("Level \(level)", of: current) }
         #expect(current.number == 7)
@@ -52,7 +52,7 @@ import Testing
 
     @Test func aTicketCannotBeItsOwnAncestor() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let a = try await store.task("a", in: project)
         let b = try await store.child("b", of: a)
         let c = try await store.child("c", of: b)
@@ -67,7 +67,7 @@ import Testing
 
     @Test func reparentAndClear() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let p1 = try await store.task("p1", in: project)
         let p2 = try await store.task("p2", in: project)
         let child = try await store.child("child", of: p1)
@@ -79,8 +79,8 @@ import Testing
 
     @Test func movingATicketLeavesItsChildrenWhereTheyAre() async throws {
         let store = try makeStore()
-        let a = try await store.createProject(name: "A")
-        let b = try await store.createProject(name: "B")
+        let a = try await store.createProject(name: "A", ticketPrefix: "ARC")
+        let b = try await store.createProject(name: "B", ticketPrefix: "ARC")
         let parent = try await store.task("Parent", in: a)
         let child = try await store.child("Child", of: parent)
         let moved = try await store.updateTicket(id: parent.id, TicketPatch(projectId: b.id))
@@ -93,7 +93,7 @@ import Testing
 
     @Test func importedPrefixesResolveAndNewTicketsStayArc() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let now = Date().timeIntervalSince1970
         try await store.pool.write { db in
             try db.execute(
@@ -117,7 +117,7 @@ import Testing
 
     @Test func prefixAndNumberAreUniqueTogether() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let now = Date().timeIntervalSince1970
         func insert(_ id: String, _ prefix: String, _ number: Int) async throws {
             try await store.pool.write { db in
@@ -193,6 +193,7 @@ import Testing
 
         // The counter continues, and the new schema's rules apply.
         let project = try await store.resolveProject("P")
+        try await store.setTicketPrefix(projectId: project.id, prefix: "ARC")
         let next = try await store.task("Next", in: project)
         #expect(next.identifier == "ARC-5")
         try await store.deleteTicket(id: "epic")

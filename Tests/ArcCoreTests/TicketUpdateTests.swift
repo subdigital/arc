@@ -7,7 +7,7 @@ import Testing
     @Test func updatesTimestampAndFields() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("Old", in: project)
         clock.advance()
         let updated = try await store.updateTicket(
@@ -22,7 +22,7 @@ import Testing
 
     @Test func blankTitleRejected() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("Old", in: project)
         await #expect(throws: ArcError.self) { try await store.updateTicket(id: ticket.id, TicketPatch(title: "  ")) }
     }
@@ -30,7 +30,7 @@ import Testing
     @Test func anyStatusTransitionAllowedAndCompletionTracked() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("T", in: project, status: .backlog)
 
         clock.advance()
@@ -58,7 +58,7 @@ import Testing
 
     @Test func statusChangeWithoutPositionPutsTicketOnTop() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let a = try await store.task("a", in: project, status: .inProgress)
         let b = try await store.task("b", in: project)
         #expect(try await store.order(of: .inProgress) == [a.number])

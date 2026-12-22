@@ -135,6 +135,7 @@ import Testing
 
         // New ARC tickets still count from 1 and do not collide.
         let alpha = try await store.resolveProject("Alpha")
+        try await store.setTicketPrefix(projectId: alpha.id, prefix: "ARC")
         #expect(try await store.task("Native", in: alpha).identifier == "ARC-1")
     }
 
@@ -151,7 +152,7 @@ import Testing
         #expect(report.succeeded, "\(report.errors)")
         let imported = try await source.resolveTicket("TEMP-1")
         try await enqueueSeedSnapshot(source, trackerID: trackerID)
-        let project = try await otherDevice.createProject(name: "Local")
+        let project = try await otherDevice.createProject(name: "Local", ticketPrefix: "ARC")
         let local = try await otherDevice.task("Local ticket", in: project)
         #expect(imported.identifier == local.identifier)
 
@@ -259,7 +260,7 @@ import Testing
 
     @Test func keysTakenByOtherTicketsAreReportedNotOverwritten() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Mine")
+        let project = try await store.createProject(name: "Mine", ticketPrefix: "ARC")
         let now = Date()
         try await store.pool.write { db in
             try db.execute(
@@ -276,7 +277,7 @@ import Testing
 
     @Test func aProjectWithTheSameNameIsAdoptedNotDuplicated() async throws {
         let store = try makeStore()
-        let existing = try await store.createProject(name: "alpha")
+        let existing = try await store.createProject(name: "alpha", ticketPrefix: "ARC")
         let mine = try await store.task("Mine", in: existing)
         let report = try await LinearImporter.run(store: store, options: options(try makeExport()))
         #expect(report.succeeded, "\(report.errors)")

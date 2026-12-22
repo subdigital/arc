@@ -18,8 +18,8 @@ import Testing
 
     private func fixture() async throws -> Fixture {
         let store = try makeStore()
-        let website = try await store.createProject(name: "Website")
-        let api = try await store.createProject(name: "API")
+        let website = try await store.createProject(name: "Website", ticketPrefix: "ARC")
+        let api = try await store.createProject(name: "API", ticketPrefix: "ARC")
         let epic = try await store.task("Launch", in: website)
         let linked = try await store.createTicket(
             NewTicket(
@@ -100,7 +100,7 @@ import Testing
 
     @Test func parentProgressExcludesCanceled() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let epic = try await store.task("Epic", in: project)
         try await store.task("d1", in: project, status: .done, parent: epic)
         try await store.task("d2", in: project, status: .done, parent: epic)

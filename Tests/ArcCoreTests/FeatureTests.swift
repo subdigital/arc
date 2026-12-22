@@ -16,7 +16,7 @@ import Testing
 
     @Test func labelsAreCreatedOnDemandAndMatchedIgnoringCase() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await store.task("one", in: project)
         let two = try await store.task("two", in: project)
         #expect(try await store.labels().isEmpty)
@@ -45,7 +45,7 @@ import Testing
 
     @Test func relationsShowFromBothSidesAndBlockedFollowsTheBlocker() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let blocker = try await store.task("blocker", in: project)
         let blocked = try await store.task("blocked", in: project)
         let other = try await store.task("other", in: project)
@@ -80,7 +80,7 @@ import Testing
 
     @Test func blockingCyclesAndSelfRelationsAreRejected() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let a = try await store.task("a", in: project)
         let b = try await store.task("b", in: project)
         let c = try await store.task("c", in: project)
@@ -98,8 +98,8 @@ import Testing
 
     @Test func milestonesBelongToProjectsAndTickets() async throws {
         let store = try makeStore()
-        let a = try await store.createProject(name: "A")
-        let b = try await store.createProject(name: "B")
+        let a = try await store.createProject(name: "A", ticketPrefix: "ARC")
+        let b = try await store.createProject(name: "B", ticketPrefix: "ARC")
         let beta = try await store.createMilestone(
             projectId: a.id, name: "Beta", targetDate: Date(timeIntervalSince1970: 1_800_000_000))
         let launch = try await store.createMilestone(projectId: a.id, name: "Launch")
@@ -130,7 +130,7 @@ import Testing
 
     @Test func repliesPointAtTheirParentOnTheSameTicket() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await store.task("one", in: project)
         let two = try await store.task("two", in: project)
         let root = try await store.addComment(ticketId: one.id, body: "root", author: .user, authorName: "Sam")
@@ -150,7 +150,7 @@ import Testing
 
     @Test func linksAndFilesAreStoredNextToTheDatabase() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let ticket = try await store.task("t", in: project)
 
         let link = try await store.addLink(ticketId: ticket.id, title: nil, url: "https://github.com/x/y/pull/1")
@@ -184,14 +184,14 @@ import Testing
         #expect(ProjectIcons.normalized("🎸") == "🎸")
         #expect(ProjectIcons.normalized("star") == "star")
         let store = try makeStore()
-        let project = try await store.createProject(name: "A", icon: "Sound")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC", icon: "Sound")
         #expect(project.icon == "waveform")
         #expect(try await store.updateProject(id: project.id, icon: "Rocket").icon == "paperplane")
     }
 
     @Test func projectIconsCanBeSetAndCleared() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "A", icon: "🎸")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC", icon: "🎸")
         #expect(project.icon == "🎸")
         #expect(try await store.updateProject(id: project.id, icon: "").icon == nil)
         #expect(try await store.updateProject(id: project.id, icon: "hifispeaker").icon == "hifispeaker")
@@ -201,7 +201,7 @@ import Testing
     @Test func creatingStartedOrClosedTicketsSetsTheirDates() async throws {
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
-        let project = try await store.createProject(name: "A")
+        let project = try await store.createProject(name: "A", ticketPrefix: "ARC")
         let doing = try await store.task("doing", in: project, status: .inProgress)
         #expect(doing.startedAt == clock.now && doing.completedAt == nil)
         let done = try await store.task("done", in: project, status: .done)

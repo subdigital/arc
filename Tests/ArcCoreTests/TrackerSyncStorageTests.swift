@@ -26,7 +26,7 @@ import Testing
         }
         try fixture.close()
         let migrated = try ArcStore(path: path)
-        _ = try await migrated.createProject(name: "New write")
+        _ = try await migrated.createProject(name: "New write", ticketPrefix: "ARC")
         let (pending, baseline, uploading) = try await migrated.read { db in
             try (
                 TrackerSyncStorage.pendingChanges(db).map(\.generation),
@@ -87,7 +87,7 @@ import Testing
         }
         try fixture.close()
         let migrated = try ArcStore(path: path)
-        _ = try await migrated.createProject(name: "New write")
+        _ = try await migrated.createProject(name: "New write", ticketPrefix: "ARC")
         try await migrated.read { db in
             let pending = try TrackerSyncStorage.pendingChanges(db)
             #expect(pending.map(\.generation) == [42, 61])
@@ -119,7 +119,7 @@ import Testing
     @Test func failedLocalTransactionRollsBackCaptureAndCascades() async throws {
         let store = try makeStore(now: TestClock().callback)
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let ticket = try await store.task("Ticket", in: project)
         let before = try await pending(in: store)
 
@@ -139,7 +139,7 @@ import Testing
     @Test func capturesRawWritesFromAStoreOpenedBeforeEnrollment() async throws {
         let first = try makeStore()
         let second = try ArcStore(path: first.path)
-        let project = try await first.createProject(name: "Existing project")
+        let project = try await first.createProject(name: "Existing project", ticketPrefix: "ARC")
         #expect(try await pending(in: first).isEmpty)
         try await first.setSyncTrackerIDForTesting()
         let ticket = try await second.task("First title", in: project)
@@ -162,7 +162,7 @@ import Testing
         let preview = try makeStore()
         try await preview.bindTicketSyncPreview(to: "disposable-preview")
         for store in [ordinary, preview] {
-            let project = try await store.createProject(name: "Not enrolled")
+            let project = try await store.createProject(name: "Not enrolled", ticketPrefix: "ARC")
             let ticket = try await store.task("Local only", in: project)
             _ = try await store.updateTicket(id: ticket.id, TicketPatch(title: "Changed"))
             try await store.deleteProject(id: project.id)
@@ -170,14 +170,14 @@ import Testing
         }
         // A preview binding takes precedence even if both markers are present.
         try await preview.setSyncTrackerIDForTesting()
-        _ = try await preview.createProject(name: "Still a preview")
+        _ = try await preview.createProject(name: "Still a preview", ticketPrefix: "ARC")
         #expect(try await pending(in: preview).isEmpty)
     }
 
     @Test func capturesForeignKeySetNullAndCascadeDeletes() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let parent = try await store.task("Parent", in: project)
         let child = try await store.child("Child", of: parent)
         let member = try await store.task("Another ticket", in: project)
@@ -208,7 +208,7 @@ import Testing
     @Test func capturesImplicitDeleteWhenRawReplaceDisplacesAnEntity() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let ticket = try await store.task("Original", in: project)
         try await store.promoteTicket(id: ticket.id, toArcNumber: 10)
         let replacementID = UUID().uuidString
@@ -229,7 +229,7 @@ import Testing
     @Test func staleAcknowledgementKeepsNewerGenerationAndClearDoesNotResetIt() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Original")
+        let project = try await store.createProject(name: "Original", ticketPrefix: "ARC")
         let original = try #require(try await pending(in: store).first)
         _ = try await store.updateProject(id: project.id, description: "Newer")
         let newer = try #require(try await pending(in: store).first)
@@ -297,14 +297,14 @@ import Testing
         #expect(try await pending(in: localWriter).isEmpty)
         #expect(try await localWriter.read { try Ticket.fetchOne($0, key: remoteTicket.id) } == nil)
         #expect(try await localWriter.read { try TrackerSyncStorage.baseline($0, for: remoteTicket) } == deleted)
-        let local = try await localWriter.createProject(name: "Local edit")
+        let local = try await localWriter.createProject(name: "Local edit", ticketPrefix: "ARC")
         #expect(try await pending(in: store).map(\.key) == [.init(kind: .project, id: local.id)])
     }
 
     @Test func failedInboundApplyRollsBackBaselineAndLeavesPendingLocalSnapshotIntact() async throws {
         let store = try makeStore(now: TestClock().callback)
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let original = try #require(try await pending(in: store).first)
         await #expect(throws: ArcError.self) {
             try await store.applyInboundTrackerSync { db throws in

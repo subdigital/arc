@@ -58,6 +58,7 @@ public enum ArcTools {
 
     private struct CreateProjectArguments: Decodable {
         var name: String
+        var prefix: String?
         var description: String?
         var color: String?
     }
@@ -161,6 +162,7 @@ public enum ArcTools {
         inputSchema: schema(
             [
                 "name": string("The project name."),
+                "prefix": string("Optional ticket key prefix such as GIFT; suggested from the name when omitted."),
                 "description": string("Optional short description."),
                 "color": string("Optional hex color such as #5E6AD2."),
             ], required: ["name"]),
@@ -168,7 +170,8 @@ public enum ArcTools {
             let arguments = try decode(CreateProjectArguments.self, from: data)
             return try json(
                 try await operations.createProject(
-                    name: arguments.name, description: arguments.description, color: arguments.color
+                    name: arguments.name, ticketPrefix: arguments.prefix, description: arguments.description,
+                    color: arguments.color
                 ))
         }
     )
