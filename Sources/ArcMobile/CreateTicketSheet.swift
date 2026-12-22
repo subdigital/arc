@@ -132,7 +132,7 @@
             Task {
                 if let ticket = await app.perform({ try await app.store.createTicket(new) }) {
                     app.ticketDraftStore.clear()
-                    app.showToast("Created \(ticket.identifier)")
+                    app.showToast("Created \(ticket.identifier)", ticketID: ticket.id)
                     dismiss()
                 }
                 isSaving = false

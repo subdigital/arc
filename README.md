@@ -3,7 +3,7 @@
 A lightweight native issue tracker for the Mac and iPhone, built for one person and their coding agents.
 
 - **Projects** contain **tickets**; any ticket can have a **parent** (to any depth), so there are no separate epics, tasks or subtasks.
-- With sync off, new tickets get sequential identifiers (`ARC-1`, `ARC-2`, …) across all projects. Imported tickets keep their own key (`FIC-123`).
+- With sync off, each project has a ticket prefix, suggested from its name (`Arc` → `ARC`, `Gifty` → `GIFT`) and editable; new tickets are numbered per prefix (`ARC-1`, `GIFT-1`, …). Changing a prefix only affects tickets created afterwards. Moving a ticket to a project with a different prefix asks whether to renumber it. Imported tickets keep their own key (`FIC-123`).
 - One local SQLite database is shared by the app and the `arc` command-line tool, so what an agent does shows up in the app within a couple of seconds.
 - Agents work through the `arc` CLI, an MCP server (`arc mcp`) or an installable skill.
 - An iPhone companion app joins the Mac's tracker through iCloud and keeps a full offline copy.
