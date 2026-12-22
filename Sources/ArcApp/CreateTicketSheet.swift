@@ -250,7 +250,7 @@ struct CreateTicketSheet: View {
             }
             app.ticketDraftStore.clear()
             app.selectedTicketID = ticket.id
-            app.showToast("Created \(ticket.identifier)")
+            app.showToast("Created \(ticket.identifier)", ticketID: ticket.id)
             dismiss()
             guard createMore else { return }
             // Present the form again, carrying the properties over, so it is clear something happened.

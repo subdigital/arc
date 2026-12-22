@@ -16,6 +16,52 @@ import Testing
         )
     }
 
+    // MARK: Prefixes
+
+    @Test func toastCarriesTheTicketItOpens() throws {
+        let app = try model()
+        app.showToast("Created ARC-1", ticketID: "t1")
+        #expect(app.toast?.ticketID == "t1")
+        app.showToast("Copied title")
+        #expect(app.toast?.ticketID == nil)
+    }
+
+    @Test func movingAcrossPrefixesAsksBeforeRenumbering() async throws {
+        let app = try model()
+        let arc = try await app.store.createProject(name: "Arc")
+        let gifty = try await app.store.createProject(name: "Gifty")
+        await app.reload()
+        let ticket = try await app.store.createTicket(NewTicket(title: "Misfiled", projectId: arc.id))
+
+        await app.move(ticket.id, toProject: gifty.id)
+        let pending = try #require(app.pendingMove)
+        #expect(pending.oldIdentifier == "ARC-1" && pending.newIdentifier == "GIFT-1")
+        #expect(try await app.store.ticket(id: ticket.id).projectId == arc.id)
+
+        await app.confirmPendingMove(renumber: true)
+        #expect(app.pendingMove == nil)
+        #expect(try await app.store.ticket(id: ticket.id).identifier == "GIFT-1")
+
+        // Same prefix: nothing to ask.
+        let sibling = try await app.store.createProject(name: "Gifty Two", ticketPrefix: "GIFT")
+        await app.reload()
+        await app.move(ticket.id, toProject: sibling.id)
+        #expect(app.pendingMove == nil)
+        #expect(try await app.store.ticket(id: ticket.id).projectId == sibling.id)
+    }
+
+    @Test func keepingTheKeyStillMoves() async throws {
+        let app = try model()
+        let arc = try await app.store.createProject(name: "Arc")
+        let gifty = try await app.store.createProject(name: "Gifty")
+        await app.reload()
+        let ticket = try await app.store.createTicket(NewTicket(title: "Misfiled", projectId: arc.id))
+        await app.move(ticket.id, toProject: gifty.id)
+        await app.confirmPendingMove(renumber: false)
+        let moved = try await app.store.ticket(id: ticket.id)
+        #expect(moved.identifier == "ARC-1" && moved.projectId == gifty.id)
+    }
+
     // MARK: Windows
 
     @Test func windowModelsShareDataButKeepTheirOwnNavigation() throws {
