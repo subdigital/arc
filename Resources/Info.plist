@@ -12,6 +12,17 @@
     <string>org.arc-tracker.arc</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>org.arc-tracker.arc</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>arc</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleName</key>
     <string>Arc</string>
     <key>CFBundleDisplayName</key>
