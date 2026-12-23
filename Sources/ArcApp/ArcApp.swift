@@ -1,5 +1,6 @@
 import AppKit
 import ArcCore
+import ArcMarkdown
 import ArcSync
 import ArcUI
 import SwiftUI
@@ -143,6 +144,13 @@ private struct ArcWindow: View {
             .background(WindowReader { keyboard.window = $0 })
             .onAppear { keyboard.install() }
             .onDisappear { keyboard.uninstall() }
+            // arc://ticket/... links from other apps open the ticket here instead of a new window.
+            .handlesExternalEvents(preferring: [], allowing: ["*"])
+            .onOpenURL { url in
+                guard let destination = MarkdownLinker.ticketDestination(from: url) else { return }
+                NSApp.activate(ignoringOtherApps: true)
+                Task { await model.open(ticketLink: destination) }
+            }
     }
 }
 
