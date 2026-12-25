@@ -267,7 +267,9 @@ enum TrackerSyncMaterialization {
                 }
             } ?? effectiveRemote
         switch key.kind {
-        case .project: try saveProject(db, merged.project(id: key.id))
+        case .project:
+            try saveProject(db, merged.project(id: key.id))
+            try saveProjectPrefix(db, projectID: key.id, prefix: merged.text("prefix"))
         case .ticket:
             let ticket = try merged.ticket(id: key.id, assignedNumber: incoming.record.body.assignedArcNumber)
             try saveTicket(db, ticket)
@@ -336,17 +338,31 @@ enum TrackerSyncMaterialization {
         let local = try Ticket.fetchOne(db, key: remote.id)
         let issued = try previous?.ticket(id: remote.id, assignedNumber: nil)
         try validateExternalIdentity(remote.externalId, previous: issued?.externalId, local: local?.externalId)
-        if let issued, issued.identifier != remote.identifier {
+        // A key changes only when the ticket moves to another project (or a TEMP key is promoted).
+        let remoteMoved = issued.map { $0.projectId != remote.projectId } ?? false
+        if let issued, issued.identifier != remote.identifier, !remoteMoved {
             throw Problem.blocked("Remote record changed its issued ticket reference.")
         }
         if let local, local.identifier != remote.identifier {
-            guard local.prefix == TicketTempAlias.prefix, local.externalId == nil, remote.externalId == nil,
-                remote.prefix == Reference.identifierPrefix,
-                try TicketTempAlias.ticketID(db, number: local.number) == local.id
-            else {
+            let localRenumbered = issued.map { $0.identifier != local.identifier } ?? false
+            let promotion =
+                try local.prefix == TicketTempAlias.prefix && local.externalId == nil && remote.externalId == nil
+                && TicketTempAlias.ticketID(db, number: local.number) == local.id
+            guard promotion || remoteMoved || localRenumbered else {
                 throw Problem.blocked("Remote record conflicts with a different local issued ticket reference.")
             }
         }
+    }
+
+    private static func saveProjectPrefix(_ db: Database, projectID: String, prefix: String?) throws {
+        guard let prefix else { return }
+        let normalized: String
+        do { normalized = try ProjectPrefix.normalize(prefix) } catch let error as ArcError {
+            throw Problem.blocked(error.message)
+        }
+        let stored = try String.fetchOne(
+            db, sql: "SELECT prefix FROM project_ticket_prefix WHERE project_id = ?", arguments: [projectID])
+        if stored != normalized { try ArcStore.storePrefix(db, projectId: projectID, prefix: normalized) }
     }
 
     private static func saveProject(_ db: Database, _ project: Project) throws {
@@ -404,6 +420,14 @@ enum TrackerSyncMaterialization {
             throw Problem.blocked("Ticket reference \(ticket.identifier) is already in use.")
         }
         try checkExternalCollision(db, kind: .ticket, id: ticket.id, externalId: ticket.externalId)
+        // A key replaced by a move on another device keeps resolving.
+        if let existing = try Ticket.fetchOne(db, key: ticket.id), existing.identifier != ticket.identifier,
+            !(existing.prefix == TicketTempAlias.prefix && existing.externalId == nil)
+        {
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO ticket_key_alias (prefix, number, ticket_id) VALUES (?, ?, ?)",
+                arguments: [existing.prefix, existing.number, existing.id])
+        }
         try ticket.save(db)
     }
 

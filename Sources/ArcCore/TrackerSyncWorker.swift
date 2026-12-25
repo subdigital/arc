@@ -177,6 +177,7 @@ package struct TrackerSyncWorker: Sendable {
             try await receivePages(since: cursor)
             try await applyInbox()
         }
+        try await serveNumberRequests()
         let keys = try await store.read { db in
             try Row.fetchAll(
                 db,
@@ -422,6 +423,12 @@ package struct TrackerSyncWorker: Sendable {
                       AND json_extract(?1, '$.reference.number') > 0
                     """, arguments: [fields]) : nil
         let remoteNumber = current?.body.assignedArcNumber
+        if unnumbered, current == nil, let fields {
+            // Other projects wait for a reserved block of their own prefix instead of drawing a global ARC number.
+            let prefixes = try ArcStore.ticketPrefixes(db)
+            let projectID = try String.fetchOne(db, sql: "SELECT json_extract(?, '$.projectId')", arguments: [fields])
+            if let projectID, let prefix = prefixes[projectID], prefix != Reference.identifierPrefix { return nil }
+        }
         if unnumbered, current != nil, let ticketFields = fields {
             guard let remoteNumber else { return nil }
             fields = try TrackerSyncExchangeStorage.numberingFields(db, ticketFields, with: remoteNumber)
@@ -431,6 +438,68 @@ package struct TrackerSyncWorker: Sendable {
         return UploadSnapshot(
             generation: row["generation"], fields: fields, assignedNumber: remoteNumber ?? localNumber,
             needsNumber: unnumbered && current == nil, replacesTombstone: replacesTombstone)
+    }
+
+    /// Reserves blocks of ticket numbers that clients asked for, then numbers tickets that fell back to TEMP keys.
+    private func serveNumberRequests() async throws {
+        try await write { db in
+            // Projects synced before prefixes travelled with them get their prefix published once.
+            try db.execute(
+                sql: """
+                    UPDATE project SET updated_at = updated_at
+                    WHERE EXISTS (SELECT 1 FROM project_ticket_prefix WHERE project_id = project.id)
+                      AND EXISTS (SELECT 1 FROM tracker_sync_baseline b WHERE b.entity_kind = 'project'
+                          AND b.entity_id = project.id AND b.fields IS NOT NULL AND json_extract(b.fields, '$.prefix') IS NULL)
+                      AND NOT EXISTS (SELECT 1 FROM tracker_sync_outbox o WHERE o.entity_kind = 'project' AND o.entity_id = project.id)
+                    """)
+            try ArcStore.promoteTempTickets(db)
+        }
+        let prefixes = try await store.read { db in
+            try String.fetchAll(db, sql: "SELECT prefix FROM ticket_number_request ORDER BY prefix")
+        }
+        for prefix in prefixes {
+            try lease.check()
+            try await reserveBlock(prefix: prefix)
+        }
+    }
+
+    private func reserveBlock(prefix: String) async throws {
+        for _ in 0..<4 {
+            let counter =
+                try await prefix == Reference.identifierPrefix
+                ? transport.counter() : transport.prefixCounter(prefix)
+            try await checkAccount()
+            // The original shared counter must already exist; other prefixes start after the local numbers.
+            if counter == nil && prefix == Reference.identifierPrefix { return }
+            let plan = try await store.read { db -> (Int, Bool) in
+                let stocked = try ArcStore.remainingNumbers(db, prefix: prefix) >= ArcStore.blockLowWater
+                return (try ArcStore.highestKnownNumber(db, prefix: prefix), stocked)
+            }
+            if plan.1 {
+                try await write { try $0.execute(sql: "DELETE FROM ticket_number_request WHERE prefix = ?", arguments: [prefix]) }
+                return
+            }
+            let base = max(counter?.highWater ?? 0, plan.0)
+            guard base >= 0, base <= Int.max - ArcStore.blockSize else {
+                throw ArcError.conflict("No \(prefix) ticket numbers remain.")
+            }
+            let last = base + ArcStore.blockSize
+            do {
+                _ = try await transport.advancePrefixCounter(prefix, to: last, expectedRevision: counter?.revision)
+            } catch TrackerSyncTransportError.conditionalConflict {
+                continue
+            }
+            try await checkAccount()
+            try await write { db in
+                try db.execute(
+                    sql: "INSERT OR REPLACE INTO ticket_number_block (prefix, next, last) VALUES (?, ?, ?)",
+                    arguments: [prefix, base + 1, last])
+                try db.execute(sql: "DELETE FROM ticket_number_request WHERE prefix = ?", arguments: [prefix])
+                try ArcStore.promoteTempTickets(db)
+            }
+            return
+        }
+        throw TrackerSyncTransportError.retryable()
     }
 
     private func nextNumber() async throws -> TrackerSyncCounterAdvance? {

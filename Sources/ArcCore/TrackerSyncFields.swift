@@ -56,7 +56,7 @@ struct TrackerSyncFields: Equatable {
     static let hierarchy = Group("hierarchy", "projectId", "parentId", "milestoneId")
     private static let projectGroups: [Group] = [
         .init("name", "name", "nameKey"), .init("description"), .init("color"), .init("icon"),
-        .init("externalId"), .init("archivedAt"), .init("createdAt"),
+        .init("externalId"), .init("archivedAt"), .init("createdAt"), .init("prefix"),
     ]
     private static let ticketGroups: [Group] = [
         hierarchy, .init("title"), .init("description"), .init("priority"),
@@ -74,6 +74,8 @@ struct TrackerSyncFields: Equatable {
             case .relation: ["createdAt"]
             default: []
             }
+        // Records written before project prefixes synced have no prefix.
+        if kind == .project, values["prefix"] == nil { values["prefix"] = .null }
         var expectedKeys = Set(Self.groups(kind).flatMap(\.keys) + metadata)
         if kind == .attachment, values["kind"] == nil { expectedKeys.subtract(Self.fileAttachment.keys) }
         guard Set(values.keys) == expectedKeys else { throw Invalid(reason: "Unexpected or missing synced fields.") }
@@ -157,12 +159,22 @@ struct TrackerSyncFields: Equatable {
             guard localFields != remoteFields, localFields != baseline?.values(in: group) else { continue }
             if remoteFields == baseline?.values(in: group) {
                 merged.replace(group, with: local)
-            } else if !(group.name == "identity" && local.values["reference"] == .null
-                && local.values["externalId"] == .null)
+            } else if group.name == "identity"
+                && (local.values["projectId"] != baseline?.values["projectId"]
+                    || (local.values["reference"] == .null && local.values["externalId"] == .null))
             {
+                // The key moves with the project (resolved below), and number assignment replaces an unissued reference.
+                continue
+            } else {
                 // Number assignment replaces an unissued reference, not a user edit.
                 try recordConflict(group, localFields)
             }
+        }
+        // A move carries the ticket's key with it. When the local move loses, the key follows the winning project.
+        if kind == .ticket, let baseline, local.values["projectId"] != baseline.values["projectId"],
+            merged.values["projectId"] != local.values["projectId"]
+        {
+            merged.values["reference"] = remote.values["reference"]
         }
         // updatedAt is display/import metadata, not a logical edit or a source of ordering.
         if !merged.matches(remote, kind: kind) { merged.values["updatedAt"] = local.values["updatedAt"] }

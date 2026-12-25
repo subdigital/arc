@@ -427,6 +427,31 @@ public enum ArcDatabase {
                     """)
         }
 
+        // Sync-enrolled databases number tickets from blocks reserved per prefix, and the project's prefix
+        // travels in the synced project record.
+        migrator.registerMigration("v18") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE ticket_number_block (
+                        prefix TEXT NOT NULL COLLATE NOCASE,
+                        next INTEGER NOT NULL CHECK (typeof(next) = 'integer' AND next > 0),
+                        last INTEGER NOT NULL CHECK (typeof(last) = 'integer'),
+                        PRIMARY KEY (prefix, next)
+                    ) WITHOUT ROWID;
+                    CREATE TABLE ticket_number_request (
+                        prefix TEXT NOT NULL PRIMARY KEY COLLATE NOCASE
+                    ) WITHOUT ROWID;
+                    """)
+            try TrackerSyncStorage.reinstallProjectCapture(db)
+            try db.execute(
+                sql: """
+                    CREATE TRIGGER project_ticket_prefix_capture_insert AFTER INSERT ON project_ticket_prefix
+                    BEGIN UPDATE project SET updated_at = updated_at WHERE id = NEW.project_id; END;
+                    CREATE TRIGGER project_ticket_prefix_capture_update AFTER UPDATE OF prefix ON project_ticket_prefix
+                    BEGIN UPDATE project SET updated_at = updated_at WHERE id = NEW.project_id; END;
+                    """)
+        }
+
         return migrator
     }
 
