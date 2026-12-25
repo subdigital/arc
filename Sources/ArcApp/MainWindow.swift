@@ -48,6 +48,24 @@ struct MainWindow: View {
         } message: {
             Text("Deleting a ticket also deletes its comments; its sub-tickets are kept. This cannot be undone.")
         }
+        .confirmationDialog(
+            "Move to \(app.pendingMove?.projectName ?? "project")?",
+            isPresented: Binding(get: { app.pendingMove != nil }, set: { if !$0 { app.pendingMove = nil } }),
+            titleVisibility: .visible,
+            presenting: app.pendingMove
+        ) { move in
+            Button("Move and Renumber as \(move.newIdentifier)") {
+                Task { await app.confirmPendingMove(renumber: true) }
+            }
+            Button("Move and Keep \(move.oldIdentifier)") {
+                Task { await app.confirmPendingMove(renumber: false) }
+            }
+            Button("Cancel", role: .cancel) { app.pendingMove = nil }
+        } message: { move in
+            Text(
+                "\(move.oldIdentifier) would become \(move.newIdentifier). The old number stops working in links, commit messages and notes outside Arc."
+            )
+        }
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -78,7 +96,7 @@ struct MainWindow: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if let toast = app.toast {
-                ToastView(message: toast.message)
+                ToastView(message: toast.message, ticketID: toast.ticketID)
                     .padding(20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }

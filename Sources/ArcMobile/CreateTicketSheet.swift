@@ -85,6 +85,10 @@
             }
             .interactiveDismissDisabled(!title.isEmpty || !details.isEmpty)
             .task { await restore() }
+            .task(id: projectID) {
+                // Synced databases number tickets from a reserved block; ask for one as soon as the project is known.
+                if let projectID { try? await app.store.prepareTicketNumbers(projectId: projectID) }
+            }
             .onChange(of: draft) { app.ticketDraftStore.save(draft) }
         }
 
@@ -132,7 +136,7 @@
             Task {
                 if let ticket = await app.perform({ try await app.store.createTicket(new) }) {
                     app.ticketDraftStore.clear()
-                    app.showToast("Created \(ticket.identifier)")
+                    app.showToast("Created \(ticket.identifier)", ticketID: ticket.id)
                     dismiss()
                 }
                 isSaving = false

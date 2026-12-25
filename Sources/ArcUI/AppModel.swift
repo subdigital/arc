@@ -168,6 +168,8 @@ package final class AppModel {
     }
 
     package private(set) var projects: [Project] = []
+    /// Project ID → the prefix its new tickets get.
+    package private(set) var ticketPrefixes: [String: String] = [:]
     package private(set) var archivedProjects: [Project] = []
     package private(set) var markdownTickets = MarkdownTicketIndex()
     package private(set) var hasLoaded = false
@@ -207,6 +209,8 @@ package final class AppModel {
     package var showingShortcuts = false
     package var showingSearch = false
     package private(set) var toast: Toast?
+    /// A project move waiting for the user to choose whether the ticket gets a new key.
+    package var pendingMove: PendingMove?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     /// Bumped to ask the visible ticket list to toggle between list and board.
@@ -244,12 +248,13 @@ package final class AppModel {
     }
 
     /// Shows a short confirmation in the corner of the window.
-    package func showToast(_ message: String) {
-        let toast = Toast(message: message)
+    /// With `ticketID`, tapping the toast opens that ticket.
+    package func showToast(_ message: String, ticketID: String? = nil) {
+        let toast = Toast(message: message, ticketID: ticketID)
         self.toast = toast
         toastTask?.cancel()
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(ticketID == nil ? 2.5 : 5))
             guard !Task.isCancelled else { return }
             if self.toast?.id == toast.id { self.toast = nil }
         }
@@ -262,6 +267,7 @@ package final class AppModel {
     package func reload() async {
         do {
             let allProjects = try await store.projects(includeArchived: true)
+            ticketPrefixes = try await store.ticketPrefixes()
             projects = allProjects.filter { !$0.isArchived }
             archivedProjects = allProjects.filter(\.isArchived)
             let references = try await store.ticketReferenceIndex()
@@ -347,8 +353,36 @@ package final class AppModel {
         await bulkUpdate(ids, TicketPatch(parentId: .set(parentID)), done: "Updated")
     }
 
+    /// Moves a ticket to another project. When that would give it a new key (`ARC-4` → `GIFT-1`), asks first,
+    /// because links, commits and notes elsewhere may use the old one.
     package func move(_ id: String, toProject projectID: String) async {
-        await perform { try await store.updateTicket(id: id, TicketPatch(projectId: projectID)) }
+        let preview: String?
+        do {
+            preview = try await store.previewRenumber(ticketId: id, toProject: projectID)
+        } catch {
+            // No numbers are available for the destination prefix: block the move and say why.
+            await perform { throw error }
+            return
+        }
+        guard let newIdentifier = preview,
+            let ticket = try? await store.ticket(id: id),
+            let project = projects.first(where: { $0.id == projectID })
+        else {
+            await perform { try await store.updateTicket(id: id, TicketPatch(projectId: projectID)) }
+            return
+        }
+        pendingMove = PendingMove(
+            ticketID: id, projectID: projectID, projectName: project.name, oldIdentifier: ticket.identifier,
+            newIdentifier: newIdentifier)
+    }
+
+    package func confirmPendingMove(renumber: Bool) async {
+        guard let move = pendingMove else { return }
+        pendingMove = nil
+        await perform {
+            try await store.updateTicket(
+                id: move.ticketID, TicketPatch(projectId: move.projectID, renumberOnMove: renumber))
+        }
     }
 
     package func delete(ticket id: String) async {
@@ -478,10 +512,22 @@ package struct PresentedError: Identifiable {
 package struct Toast: Identifiable, Equatable {
     package let id = UUID()
     package var message: String
+    /// The ticket a tap on the toast opens.
+    package var ticketID: String?
 
-    package init(message: String) {
+    package init(message: String, ticketID: String? = nil) {
         self.message = message
+        self.ticketID = ticketID
     }
+}
+
+package struct PendingMove: Identifiable, Equatable {
+    package let id = UUID()
+    package var ticketID: String
+    package var projectID: String
+    package var projectName: String
+    package var oldIdentifier: String
+    package var newIdentifier: String
 }
 
 package struct CreationRequest: Identifiable {

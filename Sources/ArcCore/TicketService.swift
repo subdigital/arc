@@ -44,6 +44,8 @@ public struct TicketPatch: Sendable {
     public var parentId: Change<String?>
     public var milestoneId: Change<String?>
     public var waitingOn: Change<WaitingOn?>
+    /// With a new `projectId`: also give the ticket a key from the new project's prefix.
+    public var renumberOnMove: Bool
 
     public init(
         title: String? = nil,
@@ -53,8 +55,10 @@ public struct TicketPatch: Sendable {
         projectId: String? = nil,
         parentId: Change<String?> = .keep,
         milestoneId: Change<String?> = .keep,
-        waitingOn: Change<WaitingOn?> = .keep
+        waitingOn: Change<WaitingOn?> = .keep,
+        renumberOnMove: Bool = false
     ) {
+        self.renumberOnMove = renumberOnMove
         self.title = title
         self.description = description
         self.status = status
@@ -106,9 +110,19 @@ extension ArcStore {
     static func ticket(_ db: Database, lookup: Reference.TicketLookup) throws -> Ticket? {
         let key = lookup.key
         guard key.prefix == TicketTempAlias.prefix else {
-            return try Ticket.fetchOne(
+            if let ticket = try Ticket.fetchOne(
                 db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?",
                 arguments: [key.prefix, key.number])
+            {
+                return ticket
+            }
+            // A renumbered ticket still answers to its previous key.
+            return try Ticket.fetchOne(
+                db,
+                sql: """
+                    SELECT ticket.* FROM ticket_key_alias alias JOIN ticket ON ticket.id = alias.ticket_id
+                    WHERE alias.prefix = ? AND alias.number = ?
+                    """, arguments: [key.prefix, key.number])
         }
         let aliasID = try TicketTempAlias.ticketID(db, number: key.number)
         if lookup.namespace == .local {
@@ -134,10 +148,32 @@ extension ArcStore {
 
     // MARK: - Create
 
+    /// How long a create waits for the sync worker to reserve ticket numbers before issuing a TEMP key.
+    public static let numberWait: Duration = .seconds(20)
+
     @discardableResult
     public func createTicket(_ new: NewTicket) async throws -> Ticket {
+        // With no reserved number left, ask for a block, wait for the sync worker to deliver one, then fall back
+        // to a TEMP key that is promoted later.
+        let deadline = ContinuousClock.now + numberWaitDuration
+        var allowTemp = false
+        while true {
+            do {
+                return try await insertTicket(new, allowTemp: allowTemp)
+            } catch is NoTicketNumbers {
+                // Nobody can deliver a block unless a sync worker is running against this database.
+                if ContinuousClock.now >= deadline || !syncWorkerIsRunning() {
+                    allowTemp = true
+                } else {
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+            }
+        }
+    }
+
+    private func insertTicket(_ new: NewTicket, allowTemp: Bool) async throws -> Ticket {
         let timestamp = now()
-        return try await write { db in
+        let (ticket, shortage) = try await write { db -> (Ticket?, NoTicketNumbers?) in
             let title = new.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw ArcError.invalidArgument("A title is required.") }
 
@@ -149,14 +185,17 @@ extension ArcStore {
             guard let projectId else {
                 throw ArcError.invalidArgument("A project is required (or a parent ticket to take it from).")
             }
-            _ = try Self.requireProject(db, id: projectId)
+            let project = try Self.requireProject(db, id: projectId)
 
             let ticketID = UUID().uuidString
             let key: TicketKey
-            if try ArcDatabase.syncTrackerID(db) != nil {
+            if let issued = try Self.allocateKey(db, project: project) {
+                key = issued
+            } else if allowTemp {
                 key = try TicketTempAlias.allocate(db, ticketID: ticketID)
             } else {
-                key = TicketKey(prefix: Reference.identifierPrefix, number: try Self.allocateNumber(db))
+                // Leave a request for the sync worker; this transaction commits without a ticket.
+                return (nil, NoTicketNumbers(prefix: try Self.ensurePrefix(db, project: project)))
             }
             var ticket = Ticket(
                 id: ticketID,
@@ -187,31 +226,26 @@ extension ArcStore {
             try Self.validateHierarchy(db, ticket)
             try ticket.insert(db)
             ticket = try Self.requireTicket(db, id: ticket.id)
-            return ticket
+            return (ticket, nil)
         }
-    }
-
-    private static func allocateNumber(_ db: Database) throws -> Int {
-        let current =
-            try Int.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'next_ticket_number'") ?? 1
-        if current == Int.max {
-            guard try ArcDatabase.arcTicketNumberHighWater(db) < current else {
-                throw ArcError.conflict("No ARC ticket numbers remain.")
-            }
-            // Inserting the last ARC ticket in this transaction marks the number as used.
-            return current
-        }
-        try db.execute(
-            sql: "UPDATE meta SET value = ? WHERE key = 'next_ticket_number'",
-            arguments: [String(current + 1)]
-        )
-        return current
+        if let shortage { throw shortage }
+        return ticket!
     }
 
     // MARK: - Update
 
     @discardableResult
     public func updateTicket(id: String, _ patch: TicketPatch) async throws -> Ticket {
+        do {
+            return try await applyTicketUpdate(id: id, patch)
+        } catch let error as NoTicketNumbers {
+            // The move is blocked, but the sync worker is asked for a block so a retry can succeed.
+            try await requestTicketNumbers(prefix: error.prefix)
+            throw error.arcError
+        }
+    }
+
+    private func applyTicketUpdate(id: String, _ patch: TicketPatch) async throws -> Ticket {
         let timestamp = now()
         return try await write { db in
             var ticket = try Self.requireTicket(db, id: id)
@@ -225,7 +259,17 @@ extension ArcStore {
             if let priority = patch.priority { ticket.priority = priority }
             if case .set(let parentId) = patch.parentId { ticket.parentId = parentId }
             if let projectId = patch.projectId, projectId != ticket.projectId {
-                _ = try Self.requireProject(db, id: projectId)
+                let project = try Self.requireProject(db, id: projectId)
+                if patch.renumberOnMove, try Self.canRenumber(db, ticket, toProject: projectId) {
+                    guard let key = try Self.allocateKey(db, project: project) else {
+                        throw NoTicketNumbers(prefix: try Self.ensurePrefix(db, project: project))
+                    }
+                    try db.execute(
+                        sql: "INSERT OR REPLACE INTO ticket_key_alias (prefix, number, ticket_id) VALUES (?, ?, ?)",
+                        arguments: [ticket.prefix, ticket.number, ticket.id])
+                    ticket.prefix = key.prefix
+                    ticket.number = key.number
+                }
                 ticket.projectId = projectId
                 ticket.milestoneId = nil  // milestones belong to a project
             }

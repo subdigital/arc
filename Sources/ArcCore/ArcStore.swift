@@ -7,6 +7,7 @@ public final class ArcStore: Sendable {
     public let path: String
     public let pool: DatabasePool
     let now: @Sendable () -> Date
+    let numberWaitDuration: Duration
 
     public static let projectColors = [
         "#5E6AD2", "#4CB782", "#F2C94C", "#F2994A", "#EB5757", "#BB87FC", "#4EA7FC", "#26B5CE",
@@ -19,7 +20,11 @@ public final class ArcStore: Sendable {
         ]
 
     /// Opens the store at `path`, or at `ARC_DB_PATH` / the default location when `path` is nil.
-    public init(path: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) throws {
+    public init(
+        path: String? = nil, now: @escaping @Sendable () -> Date = { Date() },
+        numberWait: Duration = ArcStore.numberWait
+    ) throws {
+        numberWaitDuration = numberWait
         let resolved = path ?? ArcDatabase.resolvePath()
         self.path = resolved
         self.pool = try ArcDatabase.open(path: resolved)
@@ -31,7 +36,13 @@ public final class ArcStore: Sendable {
     }
 
     func write<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
-        do { return try await pool.write(body) } catch { throw ArcError.wrapping(error) }
+        do {
+            return try await pool.write(body)
+        } catch let shortage as NoTicketNumbers {
+            throw shortage  // callers turn this into a request for numbers, then a user-facing error
+        } catch {
+            throw ArcError.wrapping(error)
+        }
     }
 
     // MARK: - Projects
@@ -52,9 +63,10 @@ public final class ArcStore: Sendable {
         try await read { db in try Self.resolveProject(db, reference) }
     }
 
-    public func createProject(name: String, description: String = "", color: String? = nil, icon: String? = nil)
-        async throws -> Project
-    {
+    public func createProject(
+        name: String, ticketPrefix: String? = nil, description: String = "", color: String? = nil,
+        icon: String? = nil
+    ) async throws -> Project {
         let timestamp = now()
         return try await write { db in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,14 +86,21 @@ public final class ArcStore: Sendable {
                 createdAt: timestamp,
                 updatedAt: timestamp
             )
+            let prefix = try ticketPrefix.map(ProjectPrefix.normalize)
             try project.insert(db)
+            if let prefix {
+                try Self.storePrefix(db, projectId: project.id, prefix: prefix)
+            } else {
+                try Self.ensurePrefix(db, project: project)
+            }
             return project
         }
     }
 
     /// `icon` is an emoji or SF Symbol name; an empty string clears it.
     public func updateProject(
-        id: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil
+        id: String, name: String? = nil, description: String? = nil, color: String? = nil, icon: String? = nil,
+        ticketPrefix: String? = nil
     ) async throws -> Project {
         let timestamp = now()
         return try await write { db in
@@ -97,6 +116,12 @@ public final class ArcStore: Sendable {
             if let description { project.description = description }
             if let color { project.color = color }
             if let icon { project.icon = icon.isEmpty ? nil : ProjectIcons.normalized(icon) }
+            if let ticketPrefix {
+                let prefix = try ProjectPrefix.normalize(ticketPrefix)
+                if try Self.ensurePrefix(db, project: project) != prefix {
+                    try Self.storePrefix(db, projectId: id, prefix: prefix)
+                }
+            }
             project.updatedAt = timestamp
             try project.update(db)
             return project

@@ -9,7 +9,7 @@ import Testing
         let store = try makeStore()
         let trackerID = UUID()
         try await store.setSyncTrackerIDForTesting(trackerID)
-        let project = try await store.createProject(name: "Offline")
+        let project = try await store.createProject(name: "Offline", ticketPrefix: "ARC")
         let first = try await store.task("First offline ticket", in: project)
         #expect(first.identifier == "TEMP-1")
         #expect(UUID(uuidString: first.id) != nil)
@@ -33,7 +33,7 @@ import Testing
         let second = try ArcStore(path: first.path)
         // The second pool is already open when enrollment becomes visible.
         try await first.setSyncTrackerIDForTesting()
-        let project = try await first.createProject(name: "Shared database")
+        let project = try await first.createProject(name: "Shared database", ticketPrefix: "ARC")
         try await withThrowingTaskGroup(of: Void.self) { group in
             for index in 1...40 {
                 group.addTask { _ = try await first.task("First \(index)", in: project) }
@@ -57,8 +57,8 @@ import Testing
         let second = try makeStore()
         try await first.setSyncTrackerIDForTesting(trackerID)
         try await second.setSyncTrackerIDForTesting(trackerID)
-        let firstProject = try await first.createProject(name: "First device")
-        let secondProject = try await second.createProject(name: "Second device")
+        let firstProject = try await first.createProject(name: "First device", ticketPrefix: "ARC")
+        let secondProject = try await second.createProject(name: "Second device", ticketPrefix: "ARC")
         let firstTicket = try await first.task("First ticket", in: firstProject)
         let secondTicket = try await second.task("Second ticket", in: secondProject)
         #expect(firstTicket.identifier == "TEMP-1" && secondTicket.identifier == "TEMP-1")
@@ -68,7 +68,7 @@ import Testing
     @Test func failedCreationRollsBackAliasAndCounter() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         await #expect(throws: ArcError.self) {
             try await store.createTicket(
                 NewTicket(title: "Invalid waiting state", projectId: project.id, status: .done, waitingOn: .user))
@@ -81,7 +81,7 @@ import Testing
         let clock = TestClock()
         let store = try makeStore(now: clock.callback)
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let temporary = try await store.task("Parent", in: project)
         let child = try await store.child("Child", of: temporary)
         let comment = try await store.addComment(ticketId: temporary.id, body: "A comment", author: .user)
@@ -116,7 +116,7 @@ import Testing
 
     @Test func promotionRejectsOccupiedInvalidOrChangedNumberWithoutMutatingTickets() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let existing = try await store.task("Existing permanent ticket", in: project)
         try await store.setSyncTrackerIDForTesting()
         let first = try await store.task("First TEMP", in: project)
@@ -152,7 +152,7 @@ import Testing
     @Test func deletingTemporaryOrPromotedTicketDoesNotReleaseItsAlias() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         let first = try await store.task("Deleted before promotion", in: project)
         let second = try await store.task("Deleted after promotion", in: project)
         try await store.promoteTicket(id: second.id, toArcNumber: 42)
@@ -180,7 +180,7 @@ import Testing
     @Test func maximumTempAliasCanBeIssuedOnlyOnce() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
-        let project = try await store.createProject(name: "Project")
+        let project = try await store.createProject(name: "Project", ticketPrefix: "ARC")
         try await store.pool.write { db in
             try db.execute(
                 sql: "UPDATE meta SET value = ? WHERE key = 'next_temp_ticket_number'", arguments: [String(Int.max)])
@@ -195,7 +195,7 @@ import Testing
 
     @Test func unenrolledAndPreviewStoresKeepOrdinaryNumbering() async throws {
         let local = try makeStore()
-        let project = try await local.createProject(name: "Local only")
+        let project = try await local.createProject(name: "Local only", ticketPrefix: "ARC")
         let first = try await local.task("First", in: project)
         #expect(first.identifier == "ARC-1")
         try await local.deleteTicket(id: first.id)
@@ -203,7 +203,7 @@ import Testing
 
         let preview = try makeStore()
         try await preview.bindTicketSyncPreview(to: "disposable-preview")
-        let previewProject = try await preview.createProject(name: "Preview")
+        let previewProject = try await preview.createProject(name: "Preview", ticketPrefix: "ARC")
         let previewTicket = try await preview.task("Preview outgoing ticket", in: previewProject)
         #expect(previewTicket.identifier == "ARC-1")
         #expect(try await preview.pendingTicketSyncPreviewRecords().map(\.ticket.id) == [previewTicket.id])

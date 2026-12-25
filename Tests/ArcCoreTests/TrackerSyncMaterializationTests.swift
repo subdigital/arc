@@ -11,7 +11,7 @@ import Testing
     @Test func threeWayMergeKeepsIndependentEditsAndPersistsDisplacedGroupsWithoutEcho() async throws {
         let clock = TestClock()
         let (source, receiver, cloud) = try await replicas(now: clock.callback)
-        let project = try await source.createProject(name: "Original")
+        let project = try await source.createProject(name: "Original", ticketPrefix: "ARC")
         let ticket = try await source.task("Ticket", in: project)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -71,7 +71,7 @@ import Testing
 
     @Test func remoteWinnerAndIdenticalLocalChangeDoNotProduceAnEcho() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let project = try await source.createProject(name: "Tracker")
+        let project = try await source.createProject(name: "Tracker", ticketPrefix: "ARC")
         let ticket = try await source.task("Original", in: project)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -88,7 +88,7 @@ import Testing
 
     @Test func conflictPersistenceFailureLeavesLocalDraftAndDurableInbox() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let project = try await source.createProject(name: "Tracker")
+        let project = try await source.createProject(name: "Tracker", ticketPrefix: "ARC")
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         let key = projectKey(project.id)
@@ -121,7 +121,7 @@ import Testing
 
     @Test func mergedOutboxRebaseAndUploadDoNotClearANewerGeneration() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let project = try await source.createProject(name: "Tracker")
+        let project = try await source.createProject(name: "Tracker", ticketPrefix: "ARC")
         try await sync(source, cloud)
         try await sync(receiver, cloud)
         _ = try await source.updateProject(id: project.id, name: "Renamed")
@@ -177,7 +177,7 @@ import Testing
 
     @Test func missingMilestoneStaysDeferredAndInvalidRelationshipsAndNamesAreSurfaced() async throws {
         let (_, receiver, cloud) = try await replicas()
-        let local = try await receiver.createProject(name: "Taken")
+        let local = try await receiver.createProject(name: "Taken", ticketPrefix: "ARC")
         let colliding = projectKey()
         let other = projectKey()
         let child = ticketKey()
@@ -253,8 +253,8 @@ import Testing
 
     @Test func projectCascadePreservesOriginalDraftsAndCannotBeEscapedByAnUnacceptedMove() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let project = try await source.createProject(name: "Delete this")
-        let surviving = try await source.createProject(name: "Keep this")
+        let project = try await source.createProject(name: "Delete this", ticketPrefix: "ARC")
+        let surviving = try await source.createProject(name: "Keep this", ticketPrefix: "ARC")
         let parent = try await source.task("Parent", in: project)
         let child = try await source.child("Child", of: parent)
         let outsider = try await source.task("Other project child", in: surviving, parent: parent)
@@ -299,8 +299,8 @@ import Testing
 
     @Test func projectDeleteProtectsAcceptedMoveEvenWithStaleLocalMembershipAndReorderedArrival() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let departing = try await source.createProject(name: "Departing")
-        let receiving = try await source.createProject(name: "Receiving")
+        let departing = try await source.createProject(name: "Departing", ticketPrefix: "ARC")
+        let receiving = try await source.createProject(name: "Receiving", ticketPrefix: "ARC")
         let moved = try await source.task("Moving ticket", in: departing)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -325,7 +325,7 @@ import Testing
 
     @Test func projectDeleteDefersUntilAcceptedRelocationCanMaterialize() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let departing = try await source.createProject(name: "Departing")
+        let departing = try await source.createProject(name: "Departing", ticketPrefix: "ARC")
         let ticket = try await source.task("Moving", in: departing)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -351,8 +351,8 @@ import Testing
 
     @Test func projectDeleteRestoresAcceptedHierarchyInsteadOfDeletingTicketMovedInOnlyLocally() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let deleted = try await source.createProject(name: "Deleted")
-        let kept = try await source.createProject(name: "Kept")
+        let deleted = try await source.createProject(name: "Deleted", ticketPrefix: "ARC")
+        let kept = try await source.createProject(name: "Kept", ticketPrefix: "ARC")
         let ticket = try await source.task("Protected", in: kept)
         try await sync(source, cloud)
         try await sync(receiver, cloud)
@@ -367,7 +367,7 @@ import Testing
 
     @Test func parentTombstoneDetachesExistingAndReorderedChildrenWithoutEcho() async throws {
         let (source, receiver, cloud) = try await replicas()
-        let project = try await source.createProject(name: "Project")
+        let project = try await source.createProject(name: "Project", ticketPrefix: "ARC")
         let parent = try await source.task("Parent", in: project)
         let child = try await source.child("Existing child", of: parent)
         try await sync(source, cloud)
@@ -387,7 +387,7 @@ import Testing
 
     @Test func importedTempMaterializesBesideLocalAliasAndBareLookupStaysAmbiguousAfterLocalDeletion() async throws {
         let (_, receiver, cloud) = try await replicas()
-        let project = try await receiver.createProject(name: "Project")
+        let project = try await receiver.createProject(name: "Project", ticketPrefix: "ARC")
         let local = try await receiver.task("Local", in: project)
         let imported = ticketKey()
         _ = await cloud.publish(

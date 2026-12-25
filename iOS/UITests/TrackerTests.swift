@@ -58,7 +58,7 @@ final class TrackerTests: XCTestCase {
         (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
         snapshot("sidebar")
         app.staticTexts["Website"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["ticket.ARC-7"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ticket.WEB-1"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["ticket.ARC-2"].exists)
     }
 
@@ -86,6 +86,55 @@ final class TrackerTests: XCTestCase {
         snapshot("create")
         app.buttons["newTicket.create"].tap()
         XCTAssertTrue(app.staticTexts["Written on the phone"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testCreatedToastAtLargeTextSizes() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        app.buttons["newTicket"].tap()
+        let title =
+            app.textFields["newTicket.title"].firstMatch.exists
+            ? app.textFields["newTicket.title"] : app.textViews["newTicket.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.typeText("Opened from the toast")
+        app.buttons["newTicket.create"].tap()
+        XCTAssertTrue(app.buttons["toast"].waitForExistence(timeout: 5))
+        snapshot("created-toast-large")
+    }
+
+    @MainActor
+    func testProjectEditorSuggestsATicketPrefix() {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        let back = app.buttons["BackButton"]
+        (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
+        app.buttons["New Project"].tap()
+        let name = app.textFields["projectName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Gifty")
+        let prefix = app.textFields["ticketPrefix"]
+        XCTAssertTrue(prefix.exists)
+        XCTAssertEqual(prefix.placeholderValue, "GIFT")
+        snapshot("project-editor")
+    }
+
+    @MainActor
+    func testProjectEditorAtLargeTextSizes() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        let back = app.buttons["BackButton"]
+        (back.exists ? back : app.navigationBars.buttons.element(boundBy: 0)).tap()
+        app.buttons["New Project"].tap()
+        let name = app.textFields["projectName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Gifty")
+        snapshot("project-editor-large")
     }
 
     @MainActor
@@ -121,7 +170,7 @@ final class TrackerTests: XCTestCase {
         snapshot("milestones")
         app.staticTexts["Beta"].tap()
         XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["ticket.ARC-7"].exists)
+        XCTAssertFalse(app.buttons["ticket.WEB-1"].exists)
         app.buttons["layoutToggle"].tap()
         sleep(2)
         snapshot("milestone-board")

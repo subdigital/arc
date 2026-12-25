@@ -77,7 +77,7 @@ import Testing
         defaults.set(saved, forKey: TrackerSyncDataSelection.defaultsKey)
         let path = directory.appendingPathComponent("arc.sqlite").path
         let local = try ArcStore(path: path)
-        let project = try await local.createProject(name: "Existing local project")
+        let project = try await local.createProject(name: "Existing local project", ticketPrefix: "ARC")
 
         let launch = try TrackerSyncProductionUI.openNormal(
             environment: [:], defaultPath: path, defaults: defaults,

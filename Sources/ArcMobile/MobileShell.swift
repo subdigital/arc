@@ -76,6 +76,24 @@
                 Text(error.message)
             }
             .confirmationDialog(
+                "Move to \(app.pendingMove?.projectName ?? "project")?",
+                isPresented: Binding(get: { app.pendingMove != nil }, set: { if !$0 { app.pendingMove = nil } }),
+                titleVisibility: .visible,
+                presenting: app.pendingMove
+            ) { move in
+                Button("Move and Renumber as \(move.newIdentifier)") {
+                    Task { await app.confirmPendingMove(renumber: true) }
+                }
+                Button("Move and Keep \(move.oldIdentifier)") {
+                    Task { await app.confirmPendingMove(renumber: false) }
+                }
+                Button("Cancel", role: .cancel) { app.pendingMove = nil }
+            } message: { move in
+                Text(
+                    "\(move.oldIdentifier) would become \(move.newIdentifier). The old number stops working in links, commit messages and notes outside Arc."
+                )
+            }
+            .confirmationDialog(
                 app.pendingDeletionIDs.count > 1
                     ? "Delete \(app.pendingDeletionIDs.count) tickets?" : "Delete this ticket?",
                 isPresented: Binding(
@@ -93,15 +111,22 @@
             }
             .overlay(alignment: .bottom) {
                 if let toast = app.toast {
-                    Text(toast.message)
-                        .font(Theme.metaFont)
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .glassEffect()
-                        .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .accessibilityIdentifier("toast")
+                    Button {
+                        if let id = toast.ticketID { app.open(ticket: id) }
+                    } label: {
+                        Text(toast.message)
+                            .font(Theme.metaFont)
+                            .foregroundStyle(Theme.textPrimary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .glassEffect()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(toast.ticketID == nil)
+                    .accessibilityHint(toast.ticketID == nil ? "" : "Opens the ticket")
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityIdentifier("toast")
                 }
             }
             .animation(.default, value: app.toast)
@@ -276,12 +301,28 @@
         @Environment(\.dismiss) private var dismiss
         let request: ProjectEditorRequest
         @State private var name = ""
+        @State private var prefix = ""
+
+        /// The prefix used when the field is left empty.
+        private var suggestedPrefix: String {
+            ProjectPrefix.suggest(forName: name, avoiding: Set(app.ticketPrefixes.values))
+        }
 
         var body: some View {
             NavigationStack {
                 Form {
                     TextField("Project name", text: $name)
                         .accessibilityIdentifier("projectName")
+                    Section {
+                        TextField(suggestedPrefix, text: $prefix)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("ticketPrefix")
+                    } header: {
+                        Text("Ticket prefix")
+                    } footer: {
+                        Text("Tickets created from now on are numbered like \(prefix.isEmpty ? suggestedPrefix : prefix.uppercased())-1. Existing tickets keep their numbers.")
+                    }
                 }
                 .navigationTitle(isCreating ? "New Project" : "Rename Project")
                 .navigationBarTitleDisplayMode(.inline)
@@ -295,7 +336,10 @@
             }
             .presentationDetents([.medium])
             .onAppear {
-                if case .rename(let project) = request.mode { name = project.name }
+                if case .rename(let project) = request.mode {
+                    name = project.name
+                    prefix = app.ticketPrefixes[project.id] ?? ""
+                }
             }
         }
 
@@ -309,11 +353,15 @@
             Task {
                 switch request.mode {
                 case .create:
-                    if let project = await app.perform({ try await app.store.createProject(name: trimmed) }) {
+                    if let project = await app.perform({ try await app.store.createProject(name: trimmed, ticketPrefix: prefix.isEmpty ? nil : prefix)
+                    }) {
                         app.selection = .project(project.id)
                     }
                 case .rename(let project):
-                    await app.perform { try await app.store.updateProject(id: project.id, name: trimmed) }
+                    await app.perform { 
+                        try await app.store.updateProject(
+                            id: project.id, name: trimmed, ticketPrefix: prefix.isEmpty ? nil : prefix)
+                    }
                 }
                 dismiss()
             }

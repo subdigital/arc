@@ -91,6 +91,9 @@ package protocol TrackerSyncTransport: Sendable {
     func changes(since token: Data?) async throws -> TrackerSyncPage
     func record(for key: TrackerSyncStorage.Key) async throws -> TrackerSyncRecord?
     func counter() async throws -> TrackerSyncCounter?
+    func prefixCounter(_ prefix: String) async throws -> TrackerSyncCounter?
+    func advancePrefixCounter(_ prefix: String, to highWater: Int, expectedRevision: String?) async throws
+        -> TrackerSyncCounter
 
     /// A counter advance and its numbered ticket must commit as one conditional write.
     func save(
@@ -99,6 +102,23 @@ package protocol TrackerSyncTransport: Sendable {
         expectedRevision: String?,
         advancing counter: TrackerSyncCounterAdvance?
     ) async throws -> TrackerSyncRecord
+}
+
+/// A transport that cannot reserve per-prefix ticket numbers. Tickets then wait for a transport that can.
+package struct TrackerSyncBlocksUnsupported: Error {}
+
+extension TrackerSyncTransport {
+    /// Per-prefix number counters. The `ARC` prefix continues the original shared counter.
+    package func prefixCounter(_ prefix: String) async throws -> TrackerSyncCounter? {
+        throw TrackerSyncBlocksUnsupported()
+    }
+
+    /// Conditionally moves a prefix's counter forward, creating it when `expectedRevision` is nil.
+    package func advancePrefixCounter(_ prefix: String, to highWater: Int, expectedRevision: String?) async throws
+        -> TrackerSyncCounter
+    {
+        throw TrackerSyncBlocksUnsupported()
+    }
 }
 
 /// The seed reservation and completion marker travel with the numbered-ticket counter in the zone feed.

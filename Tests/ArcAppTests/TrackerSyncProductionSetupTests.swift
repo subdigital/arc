@@ -12,7 +12,7 @@ import Testing
         let fixture = try Fixture()
         defer { fixture.remove() }
         let source = try fixture.source("local")
-        let localProject = try await source.store.createProject(name: "Never merge this")
+        let localProject = try await source.store.createProject(name: "Never merge this", ticketPrefix: "ARC")
         let legacyID = UUID()
         let legacySeed = UUID()
         await fixture.cloud.putZone(legacyID, seedID: legacySeed, complete: false)
@@ -81,7 +81,7 @@ import Testing
         #expect(try await winner.store.trackerSyncScope()?.trackerID == TrackerSyncProductionStore.guidedTrackerID)
         #expect(try await loser.store.trackerSyncScope() == nil)
         #expect(await fixture.cloud.seed(TrackerSyncProductionStore.guidedTrackerID) == nil)
-        let local = try await loser.store.createProject(name: "Local work remains available")
+        let local = try await loser.store.createProject(name: "Local work remains available", ticketPrefix: "ARC")
         let ticket = try await loser.store.createTicket(NewTicket(title: "Still local", projectId: local.id))
         #expect(ticket.identifier == "ARC-1")
         guard case .blocked = try await fixture.discover(loser) else {
@@ -102,7 +102,8 @@ import Testing
         #expect(try await original.store.trackerSyncScope() == nil)
         let claim = try #require(try await original.pendingGuidedClaim())
         #expect(await fixture.cloud.claim == claim.id)
-        let project = try await original.store.createProject(name: "Issue references after the lost response")
+        let project = try await original.store.createProject(
+            name: "Issue references after the lost response", ticketPrefix: "ARC")
         let one = try await original.store.createTicket(NewTicket(title: "One", projectId: project.id))
         let two = try await original.store.createTicket(NewTicket(title: "Two", projectId: project.id))
         #expect([one.identifier, two.identifier] == ["ARC-1", "ARC-2"])
@@ -142,7 +143,7 @@ import Testing
         defer { fixture.remove() }
         let source = try fixture.source("source")
         let other = try fixture.source("other")
-        let project = try await source.store.createProject(name: "Files")
+        let project = try await source.store.createProject(name: "Files", ticketPrefix: "ARC")
         let ticket = try await source.store.createTicket(NewTicket(title: "One", projectId: project.id))
         let file = try await source.store.addFile(ticketId: ticket.id, data: Data([1, 2]), filename: "Fixture.bin")
         let original = try #require(source.store.fileURL(for: file))

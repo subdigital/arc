@@ -40,6 +40,7 @@ import Testing
             #expect(
                 try ArcDatabase.makeMigrator().appliedMigrations(db) == [
                     "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
+                    "v16", "v17", "v18",
                 ])
         }
     }
@@ -81,6 +82,8 @@ import Testing
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM ticket_temp_alias") == 0)
             #expect(try ArcDatabase.arcTicketNumberHighWater(db) == 91)
         }
+        // Migrated projects get a suggested prefix; pointing it at ARC keeps the old counter going.
+        try await store.setTicketPrefix(projectId: "p", prefix: "ARC")
         #expect(try await store.createTicket(NewTicket(title: "Next", projectId: "p")).identifier == "ARC-92")
     }
 
@@ -91,13 +94,14 @@ import Testing
         let store = try ArcStore(path: path)
 
         #expect(try await store.pool.read { try ArcDatabase.arcTicketNumberHighWater($0) } == 42)
+        try await store.setTicketPrefix(projectId: "p", prefix: "ARC")
         #expect(try await store.createTicket(NewTicket(title: "Next", projectId: "p")).identifier == "ARC-43")
     }
 
     @Test func arcTicketNumberHighWaterSurvivesRawWritesAndDeletion() async throws {
         let path = temporaryDatabasePath()
         let store = try ArcStore(path: path)
-        let project = try await store.createProject(name: "Fixture")
+        let project = try await store.createProject(name: "Fixture", ticketPrefix: "ARC")
         try await store.pool.write { db in
             try db.execute(
                 sql: """
@@ -122,7 +126,7 @@ import Testing
 
     @Test func tempAliasSchemaRetainsMappingAfterTicketDeletion() async throws {
         let store = try makeStore()
-        let project = try await store.createProject(name: "Fixture")
+        let project = try await store.createProject(name: "Fixture", ticketPrefix: "ARC")
         let ticket = try await store.task("Local", in: project)
         try await store.pool.write { db in
             try db.execute(
@@ -149,6 +153,7 @@ import Testing
         try legacy.close()
         let store = try ArcStore(path: path)
 
+        try await store.setTicketPrefix(projectId: "p", prefix: "ARC")
         let last = try await store.createTicket(NewTicket(title: "Last", projectId: "p"))
         #expect(last.number == Int.max)
         try await store.deleteTicket(id: last.id)
@@ -164,7 +169,7 @@ import Testing
     @Test func reopeningKeepsDataAndDoesNotRemigrate() async throws {
         let path = temporaryDatabasePath()
         let first = try ArcStore(path: path)
-        _ = try await first.createProject(name: "Website")
+        _ = try await first.createProject(name: "Website", ticketPrefix: "ARC")
         let second = try ArcStore(path: path)
         #expect(try await second.projects().map(\.name) == ["Website"])
     }

@@ -30,7 +30,7 @@ import Testing
 
     @Test func labelsMilestonesRelationsAndLinksFlowThroughTools() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         _ = try await call("create_milestone", ["project": "API", "name": "Beta"], ops)
         let (_, first) = try await call(
             "create_ticket", ["title": "A", "project": "API", "labels": ["Bug", "mobile"], "milestone": "beta"], ops)
@@ -100,7 +100,7 @@ import Testing
 
     @Test func createListGetUpdateAndCommentFlow() async throws {
         let ops = try operations()
-        let (projectOutcome, project) = try await call("create_project", ["name": "API"], ops)
+        let (projectOutcome, project) = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         #expect(!projectOutcome.isError)
         #expect((project as? [String: Any])?["name"] as? String == "API")
 
@@ -139,7 +139,7 @@ import Testing
 
     @Test func waitingOnFlowsThroughTools() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         let (_, created) = try await call(
             "create_ticket", ["title": "Ask", "project": "API", "waiting_on": "user"], ops)
         #expect((created as? [String: Any])?["waitingOn"] as? String == "user")
@@ -169,8 +169,8 @@ import Testing
 
     @Test func milestoneToolsReturnDetailsAndValidateArguments() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
-        _ = try await call("create_project", ["name": "Other"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
+        _ = try await call("create_project", ["name": "Other", "prefix": "ARC"], ops)
         let (_, empty) = try await call("list_milestones", ["project": "api"], ops)
         #expect((empty as? [Any])?.isEmpty == true)
 
@@ -217,7 +217,7 @@ import Testing
 
     @Test func includeClosedDefaultsToFalse() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         _ = try await call("create_ticket", ["title": "open", "project": "API"], ops)
         _ = try await call("create_ticket", ["title": "closed", "project": "API", "status": "done"], ops)
 
@@ -231,7 +231,7 @@ import Testing
 
     @Test func parentCycleIsAnError() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         _ = try await call("create_ticket", ["title": "Top", "project": "API"], ops)
         _ = try await call("create_ticket", ["title": "Child", "parent": "ARC-1"], ops)
         let (outcome, body) = try await call("update_ticket", ["ticket": "ARC-1", "parent": "ARC-2"], ops)
@@ -243,7 +243,7 @@ import Testing
 
     @Test func importedKeysResolve() async throws {
         let ops = try operations()
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         let (outcome, body) = try await call("get_ticket", ["ticket": "FIC-123"], ops)
         #expect(outcome.isError)
         #expect(
@@ -282,7 +282,7 @@ import Testing
         }
         let counter = Counter()
         let ops = ArcOperations(store: try ArcStore(path: temporaryDatabasePath()), didWrite: { counter.bump() })
-        _ = try await call("create_project", ["name": "API"], ops)
+        _ = try await call("create_project", ["name": "API", "prefix": "ARC"], ops)
         _ = try await call("create_ticket", ["title": "T", "project": "API"], ops)
         _ = try await call("list_tickets", [:], ops)
         _ = try await call("get_ticket", ["ticket": "1"], ops)

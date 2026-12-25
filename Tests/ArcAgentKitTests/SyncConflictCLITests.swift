@@ -13,7 +13,7 @@ import Testing
             try db.execute(
                 sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
         }
-        let project = try await store.createProject(name: "Tracker")
+        let project = try await store.createProject(name: "Tracker", ticketPrefix: "ARC")
         let first = try await store.createTicket(NewTicket(title: "Still here", projectId: project.id))
         let second = try await store.createTicket(NewTicket(title: "Going away", projectId: project.id))
         let edited = try await store.promoteTicket(id: first.id, toArcNumber: 1)
@@ -117,7 +117,7 @@ import Testing
             try db.execute(
                 sql: "INSERT INTO meta (key, value) VALUES ('sync_tracker_id', ?)", arguments: [UUID().uuidString])
         }
-        let project = try await store.createProject(name: "Fixture")
+        let project = try await store.createProject(name: "Fixture", ticketPrefix: "ARC")
         let ticket = try await store.createTicket(NewTicket(title: "Fixture", projectId: project.id))
         let parent = try await store.addComment(ticketId: ticket.id, body: "Parent", author: .agent)
         let reply = try await store.addComment(ticketId: ticket.id, body: "Reply", author: .user, parentId: parent.id)

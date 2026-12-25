@@ -112,7 +112,7 @@ import Testing
 
     private func seeded() async throws -> (TicketListModel, ArcStore, Project) {
         let store = try ArcStore(path: temporaryDatabasePath())
-        let project = try await store.createProject(name: "Website")
+        let project = try await store.createProject(name: "Website", ticketPrefix: "ARC")
         let model = TicketListModel(
             scope: .project(project.id), store: store, settingsStore: ViewSettingsStore(defaults: defaults()))
         return (model, store, project)

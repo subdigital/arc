@@ -255,7 +255,13 @@ struct ProjectEditorSheet: View {
     @State private var name = ""
     @State private var icon = ""
     @State private var colorHex = ""
+    @State private var prefix = ""
     @FocusState private var focused: Bool
+
+    /// The prefix used when the field is left empty.
+    private var suggestedPrefix: String {
+        ProjectPrefix.suggest(forName: name, avoiding: Set(app.ticketPrefixes.values))
+    }
 
     private var tintHex: String { colorHex.isEmpty ? ArcStore.projectColors[0] : colorHex }
 
@@ -270,6 +276,16 @@ struct ProjectEditorSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit(save)
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Ticket prefix", text: $prefix, prompt: Text(suggestedPrefix))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(save)
+                    .accessibilityLabel("Ticket prefix")
+                Text("Tickets created from now on are numbered like \(prefix.isEmpty ? suggestedPrefix : prefix.uppercased())-1. Existing tickets keep their numbers.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ProjectColorPicker(hex: $colorHex)
             IconPicker(icon: $icon, tint: Color(hexString: tintHex))
             HStack {
@@ -292,6 +308,7 @@ struct ProjectEditorSheet: View {
                 name = project.name
                 icon = ProjectIcons.normalized(project.icon ?? "")
                 colorHex = project.color
+                prefix = app.ticketPrefixes[project.id] ?? ""
             case .create:
                 colorHex = ArcStore.projectColors[app.projects.count % ArcStore.projectColors.count]
             }
@@ -311,7 +328,9 @@ struct ProjectEditorSheet: View {
             switch request.mode {
             case .create:
                 if let project = await app.perform({
-                    try await app.store.createProject(name: trimmed, color: colorHex, icon: icon.isEmpty ? nil : icon)
+                    try await app.store.createProject(
+                        name: trimmed, ticketPrefix: prefix.isEmpty ? nil : prefix, color: colorHex,
+                        icon: icon.isEmpty ? nil : icon)
                 }) {
                     app.selection = .project(project.id)
                     succeeded = true
@@ -321,7 +340,9 @@ struct ProjectEditorSheet: View {
             case .rename(let project):
                 succeeded =
                     await app.perform {
-                        try await app.store.updateProject(id: project.id, name: trimmed, color: colorHex, icon: icon)
+                        try await app.store.updateProject(
+                            id: project.id, name: trimmed, color: colorHex, icon: icon,
+                            ticketPrefix: prefix.isEmpty ? nil : prefix)
                     } != nil
             }
             if succeeded { dismiss() }

@@ -4,8 +4,8 @@
     /// A small tracker for UI tests and screenshots (launch with `-ArcDemoTracker`).
     enum MobileDemoData {
         static func seed(_ store: ArcStore) async throws {
-            let app = try await store.createProject(name: "Arc iOS", color: "#5E6AD2")
-            let site = try await store.createProject(name: "Website", color: "#4CB782")
+            let app = try await store.createProject(name: "Arc iOS", ticketPrefix: "ARC", color: "#5E6AD2")
+            let site = try await store.createProject(name: "Website", ticketPrefix: "WEB", color: "#4CB782")
             let epic = try await store.createTicket(
                 NewTicket(
                     title: "Ship the iPhone app",

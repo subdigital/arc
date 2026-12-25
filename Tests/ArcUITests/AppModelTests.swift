@@ -16,6 +16,52 @@ import Testing
         )
     }
 
+    // MARK: Prefixes
+
+    @Test func toastCarriesTheTicketItOpens() throws {
+        let app = try model()
+        app.showToast("Created ARC-1", ticketID: "t1")
+        #expect(app.toast?.ticketID == "t1")
+        app.showToast("Copied title")
+        #expect(app.toast?.ticketID == nil)
+    }
+
+    @Test func movingAcrossPrefixesAsksBeforeRenumbering() async throws {
+        let app = try model()
+        let arc = try await app.store.createProject(name: "Arc")
+        let gifty = try await app.store.createProject(name: "Gifty")
+        await app.reload()
+        let ticket = try await app.store.createTicket(NewTicket(title: "Misfiled", projectId: arc.id))
+
+        await app.move(ticket.id, toProject: gifty.id)
+        let pending = try #require(app.pendingMove)
+        #expect(pending.oldIdentifier == "ARC-1" && pending.newIdentifier == "GIFT-1")
+        #expect(try await app.store.ticket(id: ticket.id).projectId == arc.id)
+
+        await app.confirmPendingMove(renumber: true)
+        #expect(app.pendingMove == nil)
+        #expect(try await app.store.ticket(id: ticket.id).identifier == "GIFT-1")
+
+        // Same prefix: nothing to ask.
+        let sibling = try await app.store.createProject(name: "Gifty Two", ticketPrefix: "GIFT")
+        await app.reload()
+        await app.move(ticket.id, toProject: sibling.id)
+        #expect(app.pendingMove == nil)
+        #expect(try await app.store.ticket(id: ticket.id).projectId == sibling.id)
+    }
+
+    @Test func keepingTheKeyStillMoves() async throws {
+        let app = try model()
+        let arc = try await app.store.createProject(name: "Arc")
+        let gifty = try await app.store.createProject(name: "Gifty")
+        await app.reload()
+        let ticket = try await app.store.createTicket(NewTicket(title: "Misfiled", projectId: arc.id))
+        await app.move(ticket.id, toProject: gifty.id)
+        await app.confirmPendingMove(renumber: false)
+        let moved = try await app.store.ticket(id: ticket.id)
+        #expect(moved.identifier == "ARC-1" && moved.projectId == gifty.id)
+    }
+
     // MARK: Windows
 
     @Test func windowModelsShareDataButKeepTheirOwnNavigation() throws {
@@ -151,7 +197,7 @@ import Testing
 
     @Test func bulkStatusAndPriorityApplyToEveryTicket() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await app.store.createTicket(NewTicket(title: "1", projectId: project.id))
         let two = try await app.store.createTicket(NewTicket(title: "2", projectId: project.id))
 
@@ -166,7 +212,7 @@ import Testing
 
     @Test func waitingOnAppliesToEveryTicketAndRefusesClosedOnes() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await app.store.createTicket(NewTicket(title: "1", projectId: project.id))
         let two = try await app.store.createTicket(NewTicket(title: "2", projectId: project.id, status: .inReview))
         let closed = try await app.store.createTicket(NewTicket(title: "3", projectId: project.id, status: .done))
@@ -196,8 +242,8 @@ import Testing
 
     @Test func bulkMoveChangesEveryTicketsProject() async throws {
         let app = try model()
-        let a = try await app.store.createProject(name: "A")
-        let b = try await app.store.createProject(name: "B")
+        let a = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
+        let b = try await app.store.createProject(name: "B", ticketPrefix: "ARC")
         let task = try await app.store.createTicket(NewTicket(title: "task", projectId: a.id))
         let sub = try await app.store.createTicket(NewTicket(title: "sub", parentId: task.id))
 
@@ -210,7 +256,7 @@ import Testing
 
     @Test func settingAParentAppliesToEveryTicketAndReportsCycles() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let parent = try await app.store.createTicket(NewTicket(title: "parent", projectId: project.id))
         let one = try await app.store.createTicket(NewTicket(title: "one", projectId: project.id))
         let two = try await app.store.createTicket(NewTicket(title: "two", projectId: project.id))
@@ -244,7 +290,7 @@ import Testing
 
     @Test func bulkDeleteRemovesTicketsAndClearsTicks() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await app.store.createTicket(NewTicket(title: "1", projectId: project.id))
         let two = try await app.store.createTicket(NewTicket(title: "2", projectId: project.id))
         app.toggleChecked(one.id)
@@ -258,7 +304,7 @@ import Testing
 
     @Test func pickerAppliesToAllTargets() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let one = try await app.store.createTicket(NewTicket(title: "1", projectId: project.id))
         let two = try await app.store.createTicket(NewTicket(title: "2", projectId: project.id))
         let done = TicketStatus.allCases.firstIndex(of: .done)!
@@ -271,7 +317,7 @@ import Testing
 
     @Test func explicitNavigationAcceptsLegacyAndLocalTempReferences() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let arc = try await app.store.createTicket(NewTicket(title: "Legacy ARC", projectId: project.id))
         let imported = try await app.store.createTicket(NewTicket(title: "Imported", projectId: project.id))
         let importedTemp = try await app.store.createTicket(NewTicket(title: "Imported TEMP", projectId: project.id))
@@ -301,7 +347,7 @@ import Testing
 
     @Test func qualifiedTempNavigationFailsClosedAndUUIDLinksStillOpenBothTickets() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         try await enroll(app.store)
         let local = try await app.store.createTicket(NewTicket(title: "Local", projectId: project.id))
         let imported = UUID().uuidString
@@ -345,7 +391,7 @@ import Testing
 
     @Test func copiedMarkdownLinkSurvivesPromotionAndNeverRoutesToAnotherDevicesAlias() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let source = try await app.store.createTicket(NewTicket(title: "Source", projectId: project.id))
         try await enroll(app.store)
         let target = try await app.store.createTicket(NewTicket(title: "Offline", projectId: project.id))
@@ -378,7 +424,7 @@ import Testing
         }
 
         let otherApp = try model()
-        let otherProject = try await otherApp.store.createProject(name: "B")
+        let otherProject = try await otherApp.store.createProject(name: "B", ticketPrefix: "ARC")
         try await enroll(otherApp.store)
         let otherTarget = try await otherApp.store.createTicket(
             NewTicket(title: "Unrelated", projectId: otherProject.id))
@@ -392,7 +438,7 @@ import Testing
 
     @Test func markdownImageResolverUsesAttachmentIdentityAndBlocksUnmatchedLocalFilesWhenEnrolled() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "Images")
+        let project = try await app.store.createProject(name: "Images", ticketPrefix: "ARC")
         let ticket = try await app.store.createTicket(NewTicket(title: "Paste", projectId: project.id))
         let bytes = Data([0x89, 0x50, 0x4E, 0x47])
         let attachment = try await app.store.addFile(ticketId: ticket.id, data: bytes, filename: "pasted.png")
@@ -417,7 +463,7 @@ import Testing
 
     @Test func copiesTheOpenTicketIdentifierInsteadOfTheListCursor() async throws {
         let app = try model()
-        let project = try await app.store.createProject(name: "A")
+        let project = try await app.store.createProject(name: "A", ticketPrefix: "ARC")
         let selected = try await app.store.createTicket(NewTicket(title: "Selected", projectId: project.id))
         let open = try await app.store.createTicket(NewTicket(title: "Open", projectId: project.id))
         let pasteboard = RecordingPasteboard()

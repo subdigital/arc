@@ -120,7 +120,7 @@ final class MCPSession: @unchecked Sendable {
             ])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
 
-        let project = try session.callTool("create_project", ["name": "API"])
+        let project = try session.callTool("create_project", ["name": "API", "prefix": "ARC"])
         #expect(!project.isError)
         let created = try session.callTool("create_ticket", ["title": "Add OAuth", "project": "API"])
         #expect(!created.isError)
@@ -204,7 +204,7 @@ final class MCPSession: @unchecked Sendable {
         let session = try MCPSession(db: temporaryDatabasePath())
         defer { session.close() }
         _ = try session.initialize()
-        _ = try session.callTool("create_project", ["name": "API"])
+        _ = try session.callTool("create_project", ["name": "API", "prefix": "ARC"])
         let created = try session.callTool(
             "create_milestone",
             [
@@ -236,7 +236,7 @@ final class MCPSession: @unchecked Sendable {
         let session = try MCPSession(db: temporaryDatabasePath())
         defer { session.close() }
         _ = try session.initialize()
-        _ = try session.callTool("create_project", ["name": "API"])
+        _ = try session.callTool("create_project", ["name": "API", "prefix": "ARC"])
         _ = try session.callTool("create_ticket", ["title": "Top", "project": "API"])
         _ = try session.callTool("create_ticket", ["title": "Child", "parent": "ARC-1"])
         let failure = try session.callTool("update_ticket", ["ticket": "ARC-1", "parent": "ARC-2"])

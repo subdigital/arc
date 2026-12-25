@@ -93,6 +93,10 @@ struct CreateTicketSheet: View {
             guard hasLoadedDraft else { return }
             app.ticketDraftStore.save(draft)
         }
+        .task(id: projectID) {
+            // Synced databases number tickets from a reserved block; ask for one as soon as the project is known.
+            if let projectID { try? await app.store.prepareTicketNumbers(projectId: projectID) }
+        }
         .task(id: parentID) {
             guard let parentID else {
                 parent = nil
@@ -250,7 +254,7 @@ struct CreateTicketSheet: View {
             }
             app.ticketDraftStore.clear()
             app.selectedTicketID = ticket.id
-            app.showToast("Created \(ticket.identifier)")
+            app.showToast("Created \(ticket.identifier)", ticketID: ticket.id)
             dismiss()
             guard createMore else { return }
             // Present the form again, carrying the properties over, so it is clear something happened.

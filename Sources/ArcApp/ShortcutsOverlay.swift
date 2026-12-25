@@ -120,9 +120,26 @@ struct ShortcutsOverlay: View {
 }
 
 struct ToastView: View {
+    @Environment(AppModel.self) private var app
     let message: String
+    var ticketID: String?
 
     var body: some View {
+        if let ticketID {
+            Button {
+                app.open(ticket: ticketID)
+            } label: {
+                content
+            }
+            .buttonStyle(.plain)
+            .help("Open ticket")
+            .accessibilityHint("Opens the ticket")
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
             Text(message).font(Theme.rowFont).foregroundStyle(Theme.textPrimary)
