@@ -735,7 +735,7 @@ import Testing
         }
 
         func store(_ name: String) throws -> ArcStore {
-            try ArcStore(path: directory.appendingPathComponent("\(name)/tracker.sqlite").path)
+            try ArcStore(path: directory.appendingPathComponent("\(name)/tracker.sqlite").path, numberWait: .milliseconds(100))
         }
 
         @MainActor func session(_ store: ArcStore, rearmInterval: Duration = .seconds(300)) -> TrackerSyncSession {

@@ -79,7 +79,7 @@ import Testing
         #expect(try await store.task("Second", in: gifty).identifier == "GIFT-2")
     }
 
-    @Test func enrolledStoresKeepTempKeysAndNeverRenumber() async throws {
+    @Test func enrolledStoresWithoutReservedNumbersKeepTempKeysAndDoNotRenumberThem() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()
         let one = try await store.createProject(name: "Arc")
