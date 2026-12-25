@@ -108,14 +108,16 @@ extension ArcStore {
         }
     }
 
-    /// The key a ticket would get if it moved to `projectId`, or nil when its key would not change (an imported or
-    /// sync-issued ticket, or a project with the same prefix).
+    /// The key a ticket would get if it moved to `projectId`, or nil when its key would not change (a sync-issued ticket, or a project with the same prefix).
     public func previewRenumber(ticketId: String, toProject projectId: String) async throws -> String? {
         try await write { db in
             let ticket = try Self.requireTicket(db, id: ticketId)
             guard try Self.canRenumber(db, ticket, toProject: projectId) else { return nil }
             let prefix = try Self.ensurePrefix(db, project: Self.requireProject(db, id: projectId))
-            return try Self.peekNumber(db, prefix: prefix).map { "\(prefix)-\($0)" }
+            guard let number = try Self.peekNumber(db, prefix: prefix) else {
+                throw ArcError.conflict("No \(prefix) ticket numbers remain, so the ticket cannot move there.")
+            }
+            return "\(prefix)-\(number)"
         }
     }
 
@@ -161,9 +163,15 @@ extension ArcStore {
     private static func maxNumber(_ db: Database, prefix: String) throws -> Int {
         // The permanent ARC counter also remembers deleted numbers.
         if prefix == Reference.identifierPrefix { return try ArcDatabase.arcTicketNumberHighWater(db) }
+        // Keys left behind by a renumbered ticket stay retired.
         return try Int.fetchOne(
-            db, sql: "SELECT MAX(number) FROM ticket WHERE prefix = ? AND typeof(number) = 'integer'",
-            arguments: [prefix]) ?? 0
+            db,
+            sql: """
+                SELECT MAX(number) FROM (
+                    SELECT number FROM ticket WHERE prefix = ?1 AND typeof(number) = 'integer'
+                    UNION ALL SELECT number FROM ticket_key_alias WHERE prefix = ?1
+                )
+                """, arguments: [prefix]) ?? 0
     }
 
     /// The next free number for the prefix, or nil once Int.max is used.
@@ -189,10 +197,10 @@ extension ArcStore {
         return TicketKey(prefix: prefix, number: number)
     }
 
-    /// Only locally numbered tickets change keys: imported ones keep their source's key, and a sync-enrolled
+    /// Locally numbered and imported tickets can change keys (the old key keeps resolving). A sync-enrolled
     /// database issues keys through the sync protocol.
     static func canRenumber(_ db: Database, _ ticket: Ticket, toProject projectId: String) throws -> Bool {
-        guard projectId != ticket.projectId, ticket.externalId == nil, ticket.prefix != TicketTempAlias.prefix,
+        guard projectId != ticket.projectId, (ticket.externalId != nil || ticket.prefix != TicketTempAlias.prefix),
             try ArcDatabase.syncTrackerID(db) == nil
         else { return false }
         return try ensurePrefix(db, project: requireProject(db, id: projectId)) != ticket.prefix
