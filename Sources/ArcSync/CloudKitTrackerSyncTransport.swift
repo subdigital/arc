@@ -8,6 +8,7 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
     private static let assetType = "ArcTrackerAssetV1"
     private static let assetMetadataKeys = ["digest", "size"]
     private static let counterType = "ArcTrackerCounterV1"
+    private static let prefixCounterType = "ArcTrackerPrefixCounterV1"
     private static let projectType = "ArcTrackerProjectV1"
     private static let ticketType = "ArcTrackerTicketV1"
     private let container: CKContainer
@@ -495,6 +496,40 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
         try await fetch(counterID).map { try decodeCounter($0, identity: .privateReadReceipt) }
     }
 
+    /// `ARC` is the original shared counter; every other prefix has a counter record of its own.
+    private func counterTarget(_ prefix: String) throws -> (id: CKRecord.ID, type: String) {
+        if prefix == Reference.identifierPrefix { return (counterID, Self.counterType) }
+        guard (try? ProjectPrefix.normalize(prefix)) == prefix else {
+            throw ArcError.invalidArgument("Invalid ticket prefix for a number counter.")
+        }
+        return (.init(recordName: "arc-prefix-counter-\(prefix)", zoneID: zoneID), Self.prefixCounterType)
+    }
+
+    package func prefixCounter(_ prefix: String) async throws -> TrackerSyncCounter? {
+        let target = try counterTarget(prefix)
+        return try await fetch(target.id).map { try decodeCounter($0, requested: target.id, type: target.type) }
+    }
+
+    package func advancePrefixCounter(_ prefix: String, to highWater: Int, expectedRevision: String?) async throws
+        -> TrackerSyncCounter
+    {
+        let target = try counterTarget(prefix)
+        return try await cloudRequest {
+            let record = try await writableRecord(id: target.id, type: target.type, expectedRevision: expectedRevision)
+            if let current = record["highWater"] as? Int64, Int(current) >= highWater {
+                throw TrackerSyncTransportError.conditionalConflict
+            }
+            record["highWater"] = NSNumber(value: highWater)
+            try await validateAccount()
+            let result = try await lease.traceRequest("counter-write") {
+                try await container.privateCloudDatabase.modifyRecords(
+                    saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true)
+            }
+            guard let saved = try result.saveResults[target.id]?.get() else { throw TrackerSyncTransportError.retryable() }
+            return try decodeCounter(saved, requested: target.id, type: target.type, identity: .privateReadReceipt)
+        }
+    }
+
     package func seed() async throws -> TrackerSyncRemoteSeed? {
         try await fetch(counterID).flatMap { try decodeSeed($0, identity: .privateReadReceipt) }
     }
@@ -700,7 +735,13 @@ package struct CloudKitTrackerSyncTransport: TrackerSyncProductionSetupTransport
     }
 
     private func decodeCounter(_ record: CKRecord, identity: RecordIdentity) throws -> TrackerSyncCounter {
-        guard identity.matches(record, requested: counterID, type: Self.counterType),
+        try decodeCounter(record, requested: counterID, type: Self.counterType, identity: identity)
+    }
+
+    private func decodeCounter(
+        _ record: CKRecord, requested: CKRecord.ID, type: String, identity: RecordIdentity = .privateReadReceipt
+    ) throws -> TrackerSyncCounter {
+        guard identity.matches(record, requested: requested, type: type),
             let highWater = record["highWater"] as? Int64, highWater >= 0, let revision = record.recordChangeTag
         else {
             throw ArcError.invalidArgument("Invalid tracker number counter.")

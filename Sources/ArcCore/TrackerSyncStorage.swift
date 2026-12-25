@@ -279,6 +279,11 @@ package enum TrackerSyncStorage {
                     'archivedAt', NEW.archived_at, 'createdAt', NEW.created_at, 'updatedAt', NEW.updated_at)
         """
 
+    /// The project's key prefix lives in a table that exists from schema v16, so only current-schema triggers read it.
+    private static let projectFieldsWithPrefix = """
+        json_insert(\(projectFields), '$.prefix', (SELECT prefix FROM project_ticket_prefix WHERE project_id = NEW.id))
+        """
+
     // Alias ownership, not the TEMP prefix alone, distinguishes unassigned Arc tickets from imports.
     private static let ticketFields = """
         json_object('reference', CASE WHEN NEW.prefix = '\(TicketTempAlias.prefix)' AND EXISTS (
@@ -292,6 +297,14 @@ package enum TrackerSyncStorage {
                     'externalId', NEW.external_id)
         """
 
+    /// Replaces the project capture triggers so they include the ticket prefix.
+    static func reinstallProjectCapture(_ db: Database) throws {
+        for action in ["insert", "update", "delete"] {
+            try db.execute(sql: "DROP TRIGGER IF EXISTS tracker_sync_project_\(action)")
+        }
+        try installCaptureTriggers(db, kind: .project, fields: projectFieldsWithPrefix)
+    }
+
     private static func installProjectCaptureTriggers(_ db: Database) throws {
         try installCaptureTriggers(db, kind: .project, fields: projectFields)
     }
@@ -302,7 +315,7 @@ package enum TrackerSyncStorage {
 
     static func snapshotFields(for kind: Kind, includesFileAttachments: Bool = true) -> String {
         switch kind {
-        case .project: projectFields
+        case .project: projectFieldsWithPrefix
         case .ticket: ticketFields
         case .attachment: includesFileAttachments ? fileAttachmentFields : "json_object(\(linkAttachmentFields))"
         case .comment:

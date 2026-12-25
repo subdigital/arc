@@ -148,10 +148,31 @@ extension ArcStore {
 
     // MARK: - Create
 
+    /// How long a create waits for the sync worker to reserve ticket numbers before issuing a TEMP key.
+    public static let numberWait: Duration = .seconds(20)
+
     @discardableResult
     public func createTicket(_ new: NewTicket) async throws -> Ticket {
+        // With no reserved number left, ask for a block, wait for the sync worker to deliver one, then fall back
+        // to a TEMP key that is promoted later.
+        let deadline = ContinuousClock.now + numberWaitDuration
+        var allowTemp = false
+        while true {
+            do {
+                return try await insertTicket(new, allowTemp: allowTemp)
+            } catch is NoTicketNumbers {
+                if ContinuousClock.now >= deadline {
+                    allowTemp = true
+                } else {
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+            }
+        }
+    }
+
+    private func insertTicket(_ new: NewTicket, allowTemp: Bool) async throws -> Ticket {
         let timestamp = now()
-        return try await write { db in
+        let (ticket, shortage) = try await write { db -> (Ticket?, NoTicketNumbers?) in
             let title = new.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw ArcError.invalidArgument("A title is required.") }
 
@@ -167,10 +188,13 @@ extension ArcStore {
 
             let ticketID = UUID().uuidString
             let key: TicketKey
-            if try ArcDatabase.syncTrackerID(db) != nil {
+            if let issued = try Self.allocateKey(db, project: project) {
+                key = issued
+            } else if allowTemp {
                 key = try TicketTempAlias.allocate(db, ticketID: ticketID)
             } else {
-                key = try Self.allocateKey(db, project: project)
+                // Leave a request for the sync worker; this transaction commits without a ticket.
+                return (nil, NoTicketNumbers(prefix: try Self.ensurePrefix(db, project: project)))
             }
             var ticket = Ticket(
                 id: ticketID,
@@ -201,14 +225,26 @@ extension ArcStore {
             try Self.validateHierarchy(db, ticket)
             try ticket.insert(db)
             ticket = try Self.requireTicket(db, id: ticket.id)
-            return ticket
+            return (ticket, nil)
         }
+        if let shortage { throw shortage }
+        return ticket!
     }
 
     // MARK: - Update
 
     @discardableResult
     public func updateTicket(id: String, _ patch: TicketPatch) async throws -> Ticket {
+        do {
+            return try await applyTicketUpdate(id: id, patch)
+        } catch let error as NoTicketNumbers {
+            // The move is blocked, but the sync worker is asked for a block so a retry can succeed.
+            try await requestTicketNumbers(prefix: error.prefix)
+            throw error.arcError
+        }
+    }
+
+    private func applyTicketUpdate(id: String, _ patch: TicketPatch) async throws -> Ticket {
         let timestamp = now()
         return try await write { db in
             var ticket = try Self.requireTicket(db, id: id)
@@ -224,7 +260,9 @@ extension ArcStore {
             if let projectId = patch.projectId, projectId != ticket.projectId {
                 let project = try Self.requireProject(db, id: projectId)
                 if patch.renumberOnMove, try Self.canRenumber(db, ticket, toProject: projectId) {
-                    let key = try Self.allocateKey(db, project: project)
+                    guard let key = try Self.allocateKey(db, project: project) else {
+                        throw NoTicketNumbers(prefix: try Self.ensurePrefix(db, project: project))
+                    }
                     try db.execute(
                         sql: "INSERT OR REPLACE INTO ticket_key_alias (prefix, number, ticket_id) VALUES (?, ?, ?)",
                         arguments: [ticket.prefix, ticket.number, ticket.id])

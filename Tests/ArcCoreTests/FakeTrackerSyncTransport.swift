@@ -141,6 +141,26 @@ actor FakeTrackerSyncTransport: TrackerSyncAssetTransport, TrackerSyncEnrollment
 
     func counter() async throws -> TrackerSyncCounter? { storedCounter }
 
+    private var prefixCounters: [String: TrackerSyncCounter] = [:]
+    private(set) var prefixAdvances: [(prefix: String, highWater: Int)] = []
+
+    func prefixCounter(_ prefix: String) async throws -> TrackerSyncCounter? {
+        prefix == "ARC" ? currentCounter : prefixCounters[prefix]
+    }
+
+    func advancePrefixCounter(_ prefix: String, to highWater: Int, expectedRevision: String?) async throws
+        -> TrackerSyncCounter
+    {
+        let existing = prefix == "ARC" ? currentCounter : prefixCounters[prefix]
+        guard existing?.revision == expectedRevision, (existing?.highWater ?? 0) < highWater else {
+            throw TrackerSyncTransportError.conditionalConflict
+        }
+        let counter = TrackerSyncCounter(highWater: highWater, revision: nextRevision())
+        if prefix == "ARC" { currentCounter = counter } else { prefixCounters[prefix] = counter }
+        prefixAdvances.append((prefix, highWater))
+        return counter
+    }
+
     func seed() async throws -> TrackerSyncRemoteSeed? {
         if let hook = beforeSeedRead {
             beforeSeedRead = nil

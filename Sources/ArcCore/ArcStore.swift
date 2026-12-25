@@ -7,6 +7,7 @@ public final class ArcStore: Sendable {
     public let path: String
     public let pool: DatabasePool
     let now: @Sendable () -> Date
+    let numberWaitDuration: Duration
 
     public static let projectColors = [
         "#5E6AD2", "#4CB782", "#F2C94C", "#F2994A", "#EB5757", "#BB87FC", "#4EA7FC", "#26B5CE",
@@ -19,7 +20,11 @@ public final class ArcStore: Sendable {
         ]
 
     /// Opens the store at `path`, or at `ARC_DB_PATH` / the default location when `path` is nil.
-    public init(path: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) throws {
+    public init(
+        path: String? = nil, now: @escaping @Sendable () -> Date = { Date() },
+        numberWait: Duration = ArcStore.numberWait
+    ) throws {
+        numberWaitDuration = numberWait
         let resolved = path ?? ArcDatabase.resolvePath()
         self.path = resolved
         self.pool = try ArcDatabase.open(path: resolved)
@@ -31,7 +36,13 @@ public final class ArcStore: Sendable {
     }
 
     func write<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
-        do { return try await pool.write(body) } catch { throw ArcError.wrapping(error) }
+        do {
+            return try await pool.write(body)
+        } catch let shortage as NoTicketNumbers {
+            throw shortage  // callers turn this into a request for numbers, then a user-facing error
+        } catch {
+            throw ArcError.wrapping(error)
+        }
     }
 
     // MARK: - Projects

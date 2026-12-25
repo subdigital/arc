@@ -108,20 +108,51 @@ extension ArcStore {
         }
     }
 
-    /// The key a ticket would get if it moved to `projectId`, or nil when its key would not change (a sync-issued ticket, or a project with the same prefix).
+    /// The key a ticket would get if it moved to `projectId`, or nil when its key would not change (an unissued
+    /// TEMP key, or a project with the same prefix).
     public func previewRenumber(ticketId: String, toProject projectId: String) async throws -> String? {
-        try await write { db in
-            let ticket = try Self.requireTicket(db, id: ticketId)
-            guard try Self.canRenumber(db, ticket, toProject: projectId) else { return nil }
-            let prefix = try Self.ensurePrefix(db, project: Self.requireProject(db, id: projectId))
-            guard let number = try Self.peekNumber(db, prefix: prefix) else {
-                throw ArcError.conflict("No \(prefix) ticket numbers remain, so the ticket cannot move there.")
+        do {
+            return try await write { db -> String? in
+                let ticket = try Self.requireTicket(db, id: ticketId)
+                guard try Self.canRenumber(db, ticket, toProject: projectId) else { return nil }
+                let prefix = try Self.ensurePrefix(db, project: Self.requireProject(db, id: projectId))
+                guard let number = try Self.peekNumber(db, prefix: prefix) else {
+                    throw NoTicketNumbers(prefix: prefix)
+                }
+                return "\(prefix)-\(number)"
             }
-            return "\(prefix)-\(number)"
+        } catch let error as NoTicketNumbers {
+            try await requestTicketNumbers(prefix: error.prefix)
+            throw error.arcError
+        }
+    }
+
+    func requestTicketNumbers(prefix: String) async throws {
+        guard try await read({ try ArcDatabase.syncTrackerID($0) != nil }) else { return }
+        try await write { try Self.requestNumbers($0, prefix: prefix) }
+    }
+
+    /// Asks the sync worker to reserve ticket numbers for the project's prefix ahead of time, for example when the
+    /// creation screen opens. Does nothing in a database that is not synced or already holds enough numbers.
+    public func prepareTicketNumbers(projectId: String) async throws {
+        try await write { db in
+            guard try ArcDatabase.syncTrackerID(db) != nil else { return }
+            let prefix = try Self.ensurePrefix(db, project: Self.requireProject(db, id: projectId))
+            if try Self.remainingNumbers(db, prefix: prefix) < Self.blockLowWater {
+                try Self.requestNumbers(db, prefix: prefix)
+            }
         }
     }
 
     // MARK: Internals
+
+    /// A synced database has no reserved number left for the prefix (or an unsynced one has run out).
+    struct NoTicketNumbers: Error {
+        let prefix: String
+        var arcError: ArcError {
+            .conflict("No \(prefix) ticket numbers are available right now, so the ticket cannot move there.")
+        }
+    }
 
     static func ticketPrefixes(_ db: Database) throws -> [String: String] {
         var result = Dictionary(
@@ -160,7 +191,7 @@ extension ArcStore {
                 """, arguments: [projectId, prefix, next])
     }
 
-    private static func maxNumber(_ db: Database, prefix: String) throws -> Int {
+    static func maxNumber(_ db: Database, prefix: String) throws -> Int {
         // The permanent ARC counter also remembers deleted numbers.
         if prefix == Reference.identifierPrefix { return try ArcDatabase.arcTicketNumberHighWater(db) }
         // Keys left behind by a renumbered ticket stay retired.
@@ -174,8 +205,18 @@ extension ArcStore {
                 """, arguments: [prefix]) ?? 0
     }
 
-    /// The next free number for the prefix, or nil once Int.max is used.
+    /// Numbers reserved per request, and the remainder below which the next block is requested.
+    static let blockSize = 50
+    static let blockLowWater = 10
+
+    /// The next free number for the prefix, or nil when none is available: Int.max is used, or (in a synced
+    /// database) no reserved number remains.
     static func peekNumber(_ db: Database, prefix: String) throws -> Int? {
+        if try ArcDatabase.syncTrackerID(db) != nil {
+            return try Int.fetchOne(
+                db, sql: "SELECT MIN(next) FROM ticket_number_block WHERE prefix = ? AND next <= last",
+                arguments: [prefix])
+        }
         let stored =
             try Int.fetchOne(
                 db, sql: "SELECT MAX(next_number) FROM project_ticket_prefix WHERE prefix = ?", arguments: [prefix])
@@ -184,9 +225,73 @@ extension ArcStore {
         return overflow ? nil : max(stored, afterHighest)
     }
 
-    /// Issues the next number for the project's prefix.
-    static func allocateKey(_ db: Database, project: Project) throws -> TicketKey {
+    /// The numbers still reserved for the prefix on this device.
+    static func remainingNumbers(_ db: Database, prefix: String) throws -> Int {
+        try Int.fetchOne(
+            db,
+            sql: "SELECT COALESCE(SUM(last - next + 1), 0) FROM ticket_number_block WHERE prefix = ? AND next <= last",
+            arguments: [prefix]) ?? 0
+    }
+
+    /// The highest number this device has seen for the prefix, counting reserved blocks.
+    static func highestKnownNumber(_ db: Database, prefix: String) throws -> Int {
+        let reserved =
+            try Int.fetchOne(
+                db, sql: "SELECT MAX(last) FROM ticket_number_block WHERE prefix = ?", arguments: [prefix]) ?? 0
+        return max(reserved, try maxNumber(db, prefix: prefix))
+    }
+
+    /// Gives tickets that fell back to TEMP keys their project's key, from the reserved numbers.
+    static func promoteTempTickets(_ db: Database) throws {
+        guard try ArcDatabase.syncTrackerID(db) != nil else { return }
+        let tickets = try Ticket.fetchAll(
+            db,
+            sql: """
+                SELECT * FROM ticket WHERE prefix = 'TEMP' AND external_id IS NULL
+                    AND EXISTS (SELECT 1 FROM ticket_temp_alias WHERE ticket_id = ticket.id AND number = ticket.number)
+                    AND NOT EXISTS (SELECT 1 FROM tracker_sync_upload WHERE entity_kind = 'ticket'
+                        AND entity_id = ticket.id AND accepted_revision IS NULL)
+                ORDER BY created_at, number
+                """)
+        for ticket in tickets {
+            let prefix = try ensurePrefix(db, project: requireProject(db, id: ticket.projectId))
+            guard let number = try takeReservedNumber(db, prefix: prefix) else { continue }
+            try db.execute(
+                sql: "UPDATE ticket SET prefix = ?, number = ? WHERE id = ?", arguments: [prefix, number, ticket.id])
+        }
+    }
+
+    static func requestNumbers(_ db: Database, prefix: String) throws {
+        try db.execute(sql: "INSERT OR IGNORE INTO ticket_number_request (prefix) VALUES (?)", arguments: [prefix])
+    }
+
+    /// Takes the next reserved number, requesting a new block when the stock runs low. Nil when none is left.
+    static func takeReservedNumber(_ db: Database, prefix: String) throws -> Int? {
+        guard
+            let row = try Row.fetchOne(
+                db,
+                sql: "SELECT next, last FROM ticket_number_block WHERE prefix = ? AND next <= last ORDER BY next LIMIT 1",
+                arguments: [prefix])
+        else {
+            try requestNumbers(db, prefix: prefix)
+            return nil
+        }
+        let number: Int = row["next"]
+        try db.execute(
+            sql: "UPDATE ticket_number_block SET next = next + 1 WHERE prefix = ? AND next = ?",
+            arguments: [prefix, number])
+        // Rows that are used up stay behind with next > last; clear them.
+        try db.execute(sql: "DELETE FROM ticket_number_block WHERE prefix = ? AND next > last", arguments: [prefix])
+        if try remainingNumbers(db, prefix: prefix) < blockLowWater { try requestNumbers(db, prefix: prefix) }
+        return number
+    }
+
+    /// Issues the next number for the project's prefix. Nil in a synced database that has no number reserved.
+    static func allocateKey(_ db: Database, project: Project) throws -> TicketKey? {
         let prefix = try ensurePrefix(db, project: project)
+        if try ArcDatabase.syncTrackerID(db) != nil {
+            return try takeReservedNumber(db, prefix: prefix).map { TicketKey(prefix: prefix, number: $0) }
+        }
         guard let number = try peekNumber(db, prefix: prefix) else {
             throw ArcError.conflict("No \(prefix) ticket numbers remain.")
         }
@@ -197,11 +302,10 @@ extension ArcStore {
         return TicketKey(prefix: prefix, number: number)
     }
 
-    /// Locally numbered and imported tickets can change keys (the old key keeps resolving). A sync-enrolled
-    /// database issues keys through the sync protocol.
+    /// Locally numbered and imported tickets can change keys (the old key keeps resolving). A ticket that still
+    /// has a TEMP key is numbered by its project's prefix when it is promoted.
     static func canRenumber(_ db: Database, _ ticket: Ticket, toProject projectId: String) throws -> Bool {
-        guard projectId != ticket.projectId, (ticket.externalId != nil || ticket.prefix != TicketTempAlias.prefix),
-            try ArcDatabase.syncTrackerID(db) == nil
+        guard projectId != ticket.projectId, ticket.externalId != nil || ticket.prefix != TicketTempAlias.prefix
         else { return false }
         return try ensurePrefix(db, project: requireProject(db, id: projectId)) != ticket.prefix
     }

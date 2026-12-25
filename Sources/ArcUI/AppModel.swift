@@ -356,7 +356,15 @@ package final class AppModel {
     /// Moves a ticket to another project. When that would give it a new key (`ARC-4` → `GIFT-1`), asks first,
     /// because links, commits and notes elsewhere may use the old one.
     package func move(_ id: String, toProject projectID: String) async {
-        guard let newIdentifier = try? await store.previewRenumber(ticketId: id, toProject: projectID),
+        let preview: String?
+        do {
+            preview = try await store.previewRenumber(ticketId: id, toProject: projectID)
+        } catch {
+            // No numbers are available for the destination prefix: block the move and say why.
+            await perform { throw error }
+            return
+        }
+        guard let newIdentifier = preview,
             let ticket = try? await store.ticket(id: id),
             let project = projects.first(where: { $0.id == projectID })
         else {
