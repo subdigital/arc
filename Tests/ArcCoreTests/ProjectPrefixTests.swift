@@ -66,6 +66,19 @@ import Testing
         #expect(try await store.task("Next", in: gifty).identifier == "GIFT-2")
     }
 
+    @Test func renumberedTicketsAnswerToTheirOldKeyAndRetireIt() async throws {
+        let store = try makeStore()
+        let arc = try await store.createProject(name: "Arc")
+        let gifty = try await store.createProject(name: "Gifty")
+        let first = try await store.task("First", in: gifty)
+        let moved = try await store.updateTicket(id: first.id, TicketPatch(projectId: arc.id, renumberOnMove: true))
+        #expect(moved.identifier == "ARC-1")
+        let old = try await store.resolveTicket("GIFT-1")
+        #expect(old.id == first.id && old.identifier == "ARC-1")
+        // The retired key is not issued again.
+        #expect(try await store.task("Second", in: gifty).identifier == "GIFT-2")
+    }
+
     @Test func enrolledStoresKeepTempKeysAndNeverRenumber() async throws {
         let store = try makeStore()
         try await store.setSyncTrackerIDForTesting()

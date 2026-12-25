@@ -110,9 +110,19 @@ extension ArcStore {
     static func ticket(_ db: Database, lookup: Reference.TicketLookup) throws -> Ticket? {
         let key = lookup.key
         guard key.prefix == TicketTempAlias.prefix else {
-            return try Ticket.fetchOne(
+            if let ticket = try Ticket.fetchOne(
                 db, sql: "SELECT * FROM ticket WHERE prefix = ? AND number = ?",
                 arguments: [key.prefix, key.number])
+            {
+                return ticket
+            }
+            // A renumbered ticket still answers to its previous key.
+            return try Ticket.fetchOne(
+                db,
+                sql: """
+                    SELECT ticket.* FROM ticket_key_alias alias JOIN ticket ON ticket.id = alias.ticket_id
+                    WHERE alias.prefix = ? AND alias.number = ?
+                    """, arguments: [key.prefix, key.number])
         }
         let aliasID = try TicketTempAlias.ticketID(db, number: key.number)
         if lookup.namespace == .local {
@@ -215,6 +225,9 @@ extension ArcStore {
                 let project = try Self.requireProject(db, id: projectId)
                 if patch.renumberOnMove, try Self.canRenumber(db, ticket, toProject: projectId) {
                     let key = try Self.allocateKey(db, project: project)
+                    try db.execute(
+                        sql: "INSERT OR REPLACE INTO ticket_key_alias (prefix, number, ticket_id) VALUES (?, ?, ?)",
+                        arguments: [ticket.prefix, ticket.number, ticket.id])
                     ticket.prefix = key.prefix
                     ticket.number = key.number
                 }

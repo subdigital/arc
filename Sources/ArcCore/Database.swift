@@ -413,6 +413,20 @@ public enum ArcDatabase {
             }
         }
 
+        // A renumbered ticket keeps resolving by its old key. Device-local, and never reused for new tickets.
+        migrator.registerMigration("v17") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE ticket_key_alias (
+                        prefix TEXT NOT NULL COLLATE NOCASE,
+                        number INTEGER NOT NULL CHECK (typeof(number) = 'integer' AND number > 0),
+                        ticket_id TEXT NOT NULL,
+                        PRIMARY KEY (prefix, number)
+                    ) WITHOUT ROWID;
+                    CREATE INDEX ticket_key_alias_ticket ON ticket_key_alias (ticket_id);
+                    """)
+        }
+
         return migrator
     }
 
