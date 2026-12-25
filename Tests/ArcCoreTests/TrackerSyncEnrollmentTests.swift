@@ -59,7 +59,7 @@ import Testing
 
         let parentKey = TrackerSyncStorage.Key(kind: .ticket, id: parent.id)
         await cloud.beforeSaving(parentKey) {
-            let otherWriter = try ArcStore(path: source.path)
+            let otherWriter = try ArcStore(path: source.path, numberWait: .milliseconds(50))
             _ = try await otherWriter.updateTicket(id: parent.id, TicketPatch(title: "Queued edit"))
             let queued = try await otherWriter.task("Queued new ticket", in: project)
             #expect(queued.identifier == "TEMP-1")
@@ -132,7 +132,7 @@ import Testing
         try await sync(joined, cloud)
         #expect(try await joined.ticket(id: parent.id).title == "Queued edit")
         #expect(try await joined.attachments(ticketId: parent.id).allSatisfy { $0.id != removedFile.id })
-        #expect(await cloud.storedCounter?.highWater == 4)
+        #expect(await cloud.storedCounter?.highWater == 53)
         #expect(try await joined.resolveTicket("ARC-4").title == "Queued new ticket")
         let oldSeedRecord = try #require(snapshot.first { $0.key == parentKey })
         await cloud.replayInFeed(oldSeedRecord)

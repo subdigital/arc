@@ -161,7 +161,8 @@ extension ArcStore {
             do {
                 return try await insertTicket(new, allowTemp: allowTemp)
             } catch is NoTicketNumbers {
-                if ContinuousClock.now >= deadline {
+                // Nobody can deliver a block unless a sync worker is running against this database.
+                if ContinuousClock.now >= deadline || !syncWorkerIsRunning() {
                     allowTemp = true
                 } else {
                     try await Task.sleep(for: .milliseconds(250))

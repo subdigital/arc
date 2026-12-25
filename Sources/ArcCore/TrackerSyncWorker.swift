@@ -459,7 +459,7 @@ package struct TrackerSyncWorker: Sendable {
         }
         for prefix in prefixes {
             try lease.check()
-            try await reserveBlock(prefix: prefix)
+            do { try await reserveBlock(prefix: prefix) } catch is TrackerSyncBlocksUnsupported { return }
         }
     }
 

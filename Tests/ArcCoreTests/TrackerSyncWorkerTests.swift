@@ -45,7 +45,7 @@ import Testing
         try await worker.syncOnce()
         let legacyTombstone = try #require(await cloud.storedRecord(for: ticketKey(existing.id)))
         #expect(legacyTombstone.body.fields == nil && legacyTombstone.body.assignedArcNumber == 1)
-        #expect(await cloud.storedCounter?.highWater == 3)
+        #expect(await cloud.storedCounter?.highWater == 53)
     }
 
     @Test func concurrentInitialCounterCreatesRetryWithoutDuplicateNumbers() async throws {
@@ -134,7 +134,7 @@ import Testing
 
         try await restarted.syncOnce()
         #expect(await cloud.storedRecord(for: key)?.body.fields?.contains("Newer while uploading") == true)
-        #expect(await cloud.storedCounter?.highWater == 1)
+        #expect(await cloud.storedCounter?.highWater == 51)
         #expect(try await pending(in: reopened).isEmpty)
         // Both own revisions may arrive late, after the local baseline has moved ahead.
         await cloud.setFeedHidden(false)
@@ -209,7 +209,7 @@ import Testing
         #expect(try await pending(in: reopened).isEmpty)
         #expect(try await conflicts(in: reopened, for: key).first?.contains("Still pending") == true)
         #expect(await cloud.saved.filter { $0.key == key }.count == 1)
-        #expect(await cloud.storedCounter?.highWater == 1)
+        #expect(await cloud.storedCounter?.highWater == 51)
         await cloud.setFeedHidden(false)
         try await restarted.syncOnce()
         #expect(try await inboxRevisions(in: reopened).isEmpty)
@@ -230,7 +230,7 @@ import Testing
         let remote = try #require(await cloud.storedRecord(for: key))
         #expect(remote.body.fields == nil && remote.body.assignedArcNumber == 1)
         #expect(try await pending(in: store).isEmpty)
-        #expect(await cloud.storedCounter?.highWater == 1)
+        #expect(await cloud.storedCounter?.highWater == 51)
     }
 
     @Test func deletingNeverUploadedTempTicketDoesNotConsumeNumber() async throws {
