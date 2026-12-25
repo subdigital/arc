@@ -432,11 +432,17 @@ package struct TrackerSyncWorker: Sendable {
         if unnumbered, current != nil, let ticketFields = fields {
             guard let remoteNumber else { return nil }
             fields = try TrackerSyncExchangeStorage.numberingFields(db, ticketFields, with: remoteNumber)
-        } else if let remoteNumber, fields != nil, remoteNumber != localNumber {
-            return nil
+        } else if let remoteNumber, let fields, remoteNumber != localNumber {
+            // An issued ARC number changes only when the ticket moved to another project (and took that key).
+            let projectID = try String.fetchOne(db, sql: "SELECT json_extract(?, '$.projectId')", arguments: [fields])
+            let issuedProjectID = try current?.body.fields.flatMap {
+                try String.fetchOne(db, sql: "SELECT json_extract(?, '$.projectId')", arguments: [$0])
+            }
+            guard projectID != issuedProjectID else { return nil }
         }
+        let movedAway = fields != nil && remoteNumber != nil && localNumber != remoteNumber
         return UploadSnapshot(
-            generation: row["generation"], fields: fields, assignedNumber: remoteNumber ?? localNumber,
+            generation: row["generation"], fields: fields, assignedNumber: movedAway ? localNumber : remoteNumber ?? localNumber,
             needsNumber: unnumbered && current == nil, replacesTombstone: replacesTombstone)
     }
 
@@ -469,7 +475,7 @@ package struct TrackerSyncWorker: Sendable {
                 try await prefix == Reference.identifierPrefix
                 ? transport.counter() : transport.prefixCounter(prefix)
             try await checkAccount()
-            // The original shared counter must already exist; other prefixes start after the local numbers.
+            // The original shared counter exists from enrollment (or the first TEMP upload creates it).
             if counter == nil && prefix == Reference.identifierPrefix { return }
             let plan = try await store.read { db -> (Int, Bool) in
                 let stocked = try ArcStore.remainingNumbers(db, prefix: prefix) >= ArcStore.blockLowWater
