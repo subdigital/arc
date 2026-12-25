@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import GRDB
 
@@ -125,6 +126,20 @@ extension ArcStore {
             try await requestTicketNumbers(prefix: error.prefix)
             throw error.arcError
         }
+    }
+
+    /// Whether a sync worker (in this app or another process) currently holds this database's worker lock.
+    func syncWorkerIsRunning() -> Bool {
+        let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path + ".tracker-sync.lock"
+        // Open without creating: no lock file means no worker has ever run here.
+        let descriptor = open(path, O_RDWR | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            flock(descriptor, LOCK_UN)
+            return false
+        }
+        return errno == EWOULDBLOCK
     }
 
     func requestTicketNumbers(prefix: String) async throws {

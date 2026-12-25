@@ -104,17 +104,20 @@ package protocol TrackerSyncTransport: Sendable {
     ) async throws -> TrackerSyncRecord
 }
 
+/// A transport that cannot reserve per-prefix ticket numbers. Tickets then wait for a transport that can.
+package struct TrackerSyncBlocksUnsupported: Error {}
+
 extension TrackerSyncTransport {
     /// Per-prefix number counters. The `ARC` prefix continues the original shared counter.
     package func prefixCounter(_ prefix: String) async throws -> TrackerSyncCounter? {
-        throw ArcError.invalidArgument("This transport cannot reserve ticket numbers.")
+        throw TrackerSyncBlocksUnsupported()
     }
 
     /// Conditionally moves a prefix's counter forward, creating it when `expectedRevision` is nil.
     package func advancePrefixCounter(_ prefix: String, to highWater: Int, expectedRevision: String?) async throws
         -> TrackerSyncCounter
     {
-        throw ArcError.invalidArgument("This transport cannot reserve ticket numbers.")
+        throw TrackerSyncBlocksUnsupported()
     }
 }
 

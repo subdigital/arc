@@ -34,7 +34,7 @@ import Testing
                 Int.fetchOne(db, sql: "SELECT generation FROM tracker_sync_upload")
             )
         }
-        #expect(pending == [11, 43])
+        #expect(pending == [11, 44])
         #expect(baseline == "v10-revision")
         #expect(uploading == 42)
     }
@@ -90,7 +90,7 @@ import Testing
         _ = try await migrated.createProject(name: "New write", ticketPrefix: "ARC")
         try await migrated.read { db in
             let pending = try TrackerSyncStorage.pendingChanges(db)
-            #expect(pending.map(\.generation) == [42, 61])
+            #expect(pending.map(\.generation) == [42, 62])
             #expect(pending.first?.key == .init(kind: .relation, id: edge))
             #expect(
                 try String.fetchOne(db, sql: "SELECT replaces_tombstone FROM tracker_sync_outbox WHERE generation = 42")
