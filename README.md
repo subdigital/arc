@@ -20,7 +20,7 @@ A lightweight native issue tracker for the Mac and iPhone, built for one person 
 
 - macOS 26+
 - Swift 6 toolchain (Xcode 26 or newer)
-- For the iPhone app: iOS 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you change `iOS/project.yml`
+- For the iPhone app: iOS 26+ and [Tuist](https://tuist.dev), which `mise install` installs at the pinned version
 
 ## Build and run
 
@@ -70,13 +70,15 @@ Use the same selected Xcode toolchain across agents to avoid formatter-version d
 
 ## iPhone app
 
-The iOS app lives in `iOS/` (the Xcode project, generated from `iOS/project.yml`) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.
+The iOS app lives in `iOS/` (the app shell and its Tuist project, `iOS/Project.swift`) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.
 
 ```sh
 mise run ios-build       # build for the simulator and run the UI tests
 mise run ios-device      # Development signing, install on a connected iPhone
-mise run ios-project     # regenerate iOS/ArcMobile.xcodeproj from iOS/project.yml
+mise run ios-project     # generate iOS/ArcMobile.xcworkspace from iOS/Project.swift (--open opens it)
 ```
+
+The Xcode project and workspace are generated and ignored by Git. Open or build the workspace, not `ArcMobile.xcodeproj`: the project alone skips the iOS lockfile and modifies the Mac app's. Change targets and build settings in `iOS/Project.swift`, not in Xcode, and run `ios-project` after changing it, switching branches or cloning. The other `ios-*` tasks generate the project themselves. `iOS/.package.resolved` pins the iOS app's packages, separately from the Mac app's `Package.resolved`, so commit both when a shared dependency changes.
 
 `ios-build` needs no Apple Developer account. The UI tests launch the app with `-ArcDemoTracker`, which opens a seeded demo tracker in Debug builds; use the same argument in the Xcode scheme to try the app without iCloud. Set `ARC_UI_SNAPSHOT_DIR` (as `TEST_RUNNER_ARC_UI_SNAPSHOT_DIR` for `xcodebuild`) to save the screenshots the tests take.
 

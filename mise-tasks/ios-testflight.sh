@@ -6,7 +6,7 @@ cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/ios.sh
 
 arc_ios_require_release_sdk
-arc_ios_configure
+arc_ios_require_signing
 : "${ARC_ASC_APP_ID:?Set ARC_ASC_APP_ID (the App Store Connect app ID) in .local/signing.env.}"
 
 build_number="${ARC_IOS_BUILD_NUMBER:-$(asc builds next-build-number --app "$ARC_ASC_APP_ID" --platform IOS --output json | python3 -c 'import json, sys; print(json.load(sys.stdin)["nextBuildNumber"])')}"
@@ -25,10 +25,11 @@ options="$ARC_IOS_BUILD_DIR/ExportOptions.plist"
 rm -rf "$archive" "$export_dir"
 mkdir -p "$ARC_IOS_BUILD_DIR"
 profile_uuid="$(arc_ios_app_store_profile)"
+arc_ios_generate
 
 echo "Archiving build $build_number"
 xcodebuild archive \
-    -project "$ARC_IOS_PROJECT" \
+    -workspace "$ARC_IOS_WORKSPACE" \
     -scheme "$ARC_IOS_SCHEME" \
     -configuration Release \
     -destination "generic/platform=iOS" \

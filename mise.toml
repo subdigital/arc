@@ -1,6 +1,8 @@
 [tools]
 "github:rorkai/App-Store-Connect-CLI" = { version = "latest", rename_exe = "asc" }
 jq = "latest"
+# Generates the iOS Xcode project from iOS/Project.swift.
+tuist = "4.218.5"
 
 [tasks.build]
 description = "Build and sign build/Arc-dev.app, including the CLI"
