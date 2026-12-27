@@ -100,6 +100,7 @@ final class TrackerTests: XCTestCase {
             ? app.textFields["newTicket.title"] : app.textViews["newTicket.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.typeText("Opened from the toast")
+        snapshot("create-large")
         app.buttons["newTicket.create"].tap()
         XCTAssertTrue(app.buttons["toast"].waitForExistence(timeout: 5))
         snapshot("created-toast-large")
@@ -190,5 +191,34 @@ final class TrackerTests: XCTestCase {
         entry.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Beta"].waitForExistence(timeout: 5))
         snapshot("milestones-large")
+    }
+
+    @MainActor
+    private func openMovePrompt(snapshotName: String) {
+        XCTAssertTrue(app.buttons["ticket.ARC-2"].waitForExistence(timeout: 10))
+        app.buttons["ticket.ARC-2"].tap()
+        let project = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Project'")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        project.tap()
+        let website = app.buttons["Website"].firstMatch
+        XCTAssertTrue(website.waitForExistence(timeout: 5))
+        website.tap()
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Move and Renumber as WEB-'")).firstMatch
+                .waitForExistence(timeout: 5))
+        snapshot(snapshotName)
+    }
+
+    @MainActor
+    func testMovingATicketOffersToRenumberIt() {
+        openMovePrompt(snapshotName: "move-prompt")
+    }
+
+    @MainActor
+    func testMovePromptAtLargeTextSizes() {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        openMovePrompt(snapshotName: "move-prompt-large")
     }
 }
