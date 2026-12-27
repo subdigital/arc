@@ -15,11 +15,14 @@ struct TicketDetailView: View {
     @State private var descriptionSaveTask: Task<Void, Never>?
     @State private var newSubtask = ""
     @State private var commentDraft = ""
+    @State private var commentDraftLoaded = false
     @State private var replyingTo: String?
     @State private var replyDraft = ""
     @FocusState private var titleFocused: Bool
     @FocusState private var commentFocused: Bool
     @FocusState private var replyFocused: Bool
+
+    private let commentDrafts = CommentDraftStore()
 
     var body: some View {
         Group {
@@ -47,6 +50,15 @@ struct TicketDetailView: View {
             }
         }
         .task(id: app.feed.generation) { await load() }
+        .onAppear {
+            if !commentDraftLoaded {
+                commentDraft = commentDrafts.load(ticketID: ticketID)
+                commentDraftLoaded = true
+            }
+        }
+        .onChange(of: commentDraft) {
+            if commentDraftLoaded { commentDrafts.save(commentDraft, ticketID: ticketID) }
+        }
         .onKeyPress(phases: .down) { press in
             if press.key == .escape {
                 if isEditingDescription { finishEditingDescription() } else { app.goBack() }

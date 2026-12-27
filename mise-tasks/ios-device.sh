@@ -5,7 +5,8 @@ set -euo pipefail
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/ios.sh
 
-arc_ios_configure
+arc_ios_require_signing
+arc_generate
 auth=()
 while IFS= read -r flag; do auth+=("$flag"); done < <(arc_ios_auth_flags)
 
@@ -19,7 +20,7 @@ if [[ -z "$device" ]]; then
 fi
 
 xcodebuild build \
-    -project "$ARC_IOS_PROJECT" \
+    -workspace "$ARC_WORKSPACE" \
     -scheme "$ARC_IOS_SCHEME" \
     -configuration Debug \
     -destination "generic/platform=iOS" \

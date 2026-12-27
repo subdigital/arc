@@ -5,10 +5,10 @@ set -euo pipefail
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
 . scripts/ios.sh
 
-arc_ios_configure_if_possible
+arc_generate
 simulator="$(arc_ios_simulator_id)"
 xcodebuild test \
-    -project "$ARC_IOS_PROJECT" \
+    -workspace "$ARC_WORKSPACE" \
     -scheme "$ARC_IOS_SCHEME" \
     -destination "platform=iOS Simulator,id=$simulator" \
     -derivedDataPath "$ARC_IOS_BUILD_DIR/DerivedData" \

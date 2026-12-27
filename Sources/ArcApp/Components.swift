@@ -260,9 +260,13 @@ struct LabelChip: View {
             Text(label.name).lineLimit(1)
             if let onRemove {
                 Button(action: onRemove) {
-                    Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                        .frame(width: 20, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.horizontal, -6)
+                .help("Remove label")
                 .accessibilityLabel("Remove label \(label.name)")
             }
         }

@@ -202,70 +202,99 @@ EOF
     return 1
 }
 
-arc_assemble_app() (
-    bin="$1"
-    app="$2"
+# Prints an entitlements file from macOS/ with its $(...) values filled in, like Xcode does.
+arc_expand_entitlements() {
+    sed -e "s/\$(ARC_TEAM_ID)/$ARC_TEAM_ID/g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$ARC_BUNDLE_ID/g" \
+        -e "s/\$(ARC_CONTAINER_ID)/$ARC_CONTAINER_ID/g" "$1"
+}
 
-    rm -rf "$app" || return 1
-    mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" || return 1
-    cp "$bin/ArcApp" "$app/Contents/MacOS/ArcApp" || return 1
-    cp "$bin/arc" "$app/Contents/Helpers/arc" || return 1
-    cp Resources/Info.plist "$app/Contents/Info.plist" || return 1
-    cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns" || return 1
-    for bundle in "$bin"/*.bundle; do
-        if [ -e "$bundle" ]; then
-            cp -R "$bundle" "$app/Contents/Resources/" || return 1
-        fi
-    done
-)
-
-arc_write_cloudkit_entitlements() (
-    entitlements="$1"
-    environment="$2"
-    "$ARC_PLUTIL_TOOL" -create xml1 "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.application-identifier' -string "$ARC_TEAM_ID.$ARC_BUNDLE_ID" "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.team-identifier' -string "$ARC_TEAM_ID" "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-environment' -string "$environment" "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-identifiers' -array "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-container-identifiers.0' -string "$ARC_CONTAINER_ID" "$entitlements" &&
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.developer\.icloud-services' -json '["CloudKit"]' "$entitlements" || return 1
-    if [ "$environment" = Development ]; then
-        "$ARC_PLUTIL_TOOL" -insert 'com\.apple\.security\.get-task-allow' -bool true "$entitlements" || return 1
-    fi
-)
-
-arc_sign_app() (
+# Signs a built Mac app for CloudKit. Signing is development or release.
+#   arc_sign_mac_app <app> <identity> <profile> <signing>
+arc_sign_mac_app() (
     app="$1"
     identity="$2"
     profile="$3"
-    mode="$4"
-
-    case "$mode" in
-        adhoc) set -- --timestamp=none ;;
-        development) environment=Development; set -- --timestamp=none ;;
-        release) environment=Production; set -- --options runtime --timestamp ;;
-        *) echo "Unknown signing mode: $mode" >&2; return 1 ;;
+    case "$4" in
+        development) source=macOS/Development.entitlements; set -- --timestamp=none ;;
+        release) source=macOS/Production.entitlements; set -- --options runtime --timestamp ;;
+        *) echo "Unknown signing mode: $4" >&2; return 1 ;;
     esac
 
-    if [ -n "${ARC_BUNDLE_ID:-}" ]; then
-        "$ARC_PLUTIL_TOOL" -replace CFBundleIdentifier -string "$ARC_BUNDLE_ID" "$app/Contents/Info.plist" || return 1
+    arc_require_cloudkit_config
+    arc_require_file "$profile" || return 1
+    entitlements="$(mktemp -t arc-entitlements)" || return 1
+    trap 'rm -f "$entitlements"' EXIT
+    arc_expand_entitlements "$source" > "$entitlements" || return 1
+    cp "$profile" "$app/Contents/embedded.provisionprofile" || return 1
+    # Inside out: the app's signature covers the tool. The tool gets no entitlements, because macOS kills a
+    # tool that has them without a profile.
+    codesign --force "$@" --sign "$identity" "$app/Contents/Helpers/arc" &&
+        codesign --force "$@" --entitlements "$entitlements" --sign "$identity" "$app"
+)
+
+arc_plist_string() {
+    "$ARC_PLUTIL_TOOL" -extract "$1" raw -o - "$2" 2>/dev/null || true
+}
+
+arc_expect() {
+    if [ "$2" != "$3" ]; then
+        echo "The built app has the wrong $1: '$2'; expected '$3'." >&2
+        return 1
     fi
-    app_entitlements=
-    if [ "$mode" != adhoc ]; then
-        arc_require_cloudkit_config
-        arc_require_file "$profile" || return 1
-        cp "$profile" "$app/Contents/embedded.provisionprofile" || return 1
-        "$ARC_PLUTIL_TOOL" -insert ArcCloudKitContainerIdentifier -string "$ARC_CONTAINER_ID" "$app/Contents/Info.plist" || return 1
-        app_entitlements="$(mktemp -t arc-entitlements)" || return 1
-        trap 'rm -f "$app_entitlements"' EXIT
-        arc_write_cloudkit_entitlements "$app_entitlements" "$environment" || return 1
+}
+
+# Checks what a built Mac app is really signed with, before anything uses or notarizes it.
+# Signing is adhoc, development or release.
+arc_verify_mac_app() (
+    app="$1"
+    signing="$2"
+    profile="$3"
+    info="$app/Contents/Info.plist"
+    helper="$app/Contents/Helpers/arc"
+
+    codesign --verify --strict "$helper" && codesign --verify --deep --strict "$app" || return 1
+    if [ -n "${ARC_BUNDLE_ID:-}" ]; then
+        arc_expect 'bundle ID' "$(arc_plist_string CFBundleIdentifier "$info")" "$ARC_BUNDLE_ID" || return 1
     fi
 
-    codesign --force "$@" --sign "$identity" "$app/Contents/Helpers/arc" || return 1
-    if [ -n "$app_entitlements" ]; then
-        set -- "$@" --entitlements "$app_entitlements"
+    entitlements="$(mktemp -t arc-entitlements)" || return 1
+    trap 'rm -f "$entitlements"' EXIT
+    codesign -d --entitlements - --xml "$helper" > "$entitlements" 2>/dev/null || return 1
+    if [ -s "$entitlements" ]; then
+        echo "The arc command-line tool must not have entitlements." >&2
+        return 1
     fi
-    codesign --force "$@" --sign "$identity" "$app" || return 1
-    codesign --verify --strict --verbose=2 "$app/Contents/Helpers/arc" || return 1
-    codesign --verify --deep --strict --verbose=2 "$app"
+    codesign -d --entitlements - --xml "$app" > "$entitlements" 2>/dev/null || return 1
+
+    if [ "$signing" = adhoc ]; then
+        # macOS refuses to launch an ad hoc app with iCloud entitlements.
+        if [ -s "$entitlements" ] || [ -e "$app/Contents/embedded.provisionprofile" ]; then
+            echo "An ad hoc build must not have entitlements or a provisioning profile." >&2
+            return 1
+        fi
+        arc_expect 'CloudKit container' "$(arc_plist_string ArcCloudKitContainerIdentifier "$info")" ''
+        return
+    fi
+
+    case "$signing" in
+        development) environment=Development; debugging=true ;;
+        release) environment=Production; debugging= ;;
+        *) echo "Unknown signing mode: $signing" >&2; return 1 ;;
+    esac
+    cmp "$profile" "$app/Contents/embedded.provisionprofile" || return 1
+    arc_expect 'CloudKit container' "$(arc_plist_string ArcCloudKitContainerIdentifier "$info")" "$ARC_CONTAINER_ID" &&
+        arc_expect 'application entitlement' "$(arc_plist_string 'com\.apple\.application-identifier' "$entitlements")" "$ARC_TEAM_ID.$ARC_BUNDLE_ID" &&
+        arc_expect 'team entitlement' "$(arc_plist_string 'com\.apple\.developer\.team-identifier' "$entitlements")" "$ARC_TEAM_ID" &&
+        arc_expect 'container entitlement' "$(arc_plist_string 'com\.apple\.developer\.icloud-container-identifiers.0' "$entitlements")" "$ARC_CONTAINER_ID" &&
+        arc_expect 'service entitlement' "$(arc_plist_string 'com\.apple\.developer\.icloud-services.0' "$entitlements")" CloudKit &&
+        arc_expect 'environment entitlement' "$(arc_plist_string 'com\.apple\.developer\.icloud-container-environment' "$entitlements")" "$environment" &&
+        arc_expect 'debugging entitlement' "$(arc_plist_string 'com\.apple\.security\.get-task-allow' "$entitlements")" "$debugging" || return 1
+    if [ "$signing" = release ]; then
+        for code in "$app" "$helper"; do
+            if ! codesign -dv --verbose=4 "$code" 2>&1 | grep -E 'flags=.*runtime' >/dev/null; then
+                echo "The release signature of $code does not enable the hardened runtime." >&2
+                return 1
+            fi
+        done
+    fi
 )
