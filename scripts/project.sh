@@ -22,8 +22,7 @@ arc_generate() {
     env "$@" tuist generate --no-open
 }
 
-# Builds the Mac app and puts it at the output path. Signing is adhoc, development or release.
-# Project.swift signs ad hoc unless these ARC_MAC_* settings override it.
+# Builds the Mac app, signs it and puts it at the output path. Signing is adhoc, development or release.
 #   arc_build_mac_app <Debug|Release> <output.app> <identity> <profile> <signing>
 arc_build_mac_app() (
     configuration="$1"
@@ -35,19 +34,8 @@ arc_build_mac_app() (
     set --
     if [ "$signing" != adhoc ]; then
         arc_require_cloudkit_config
-        uuid="$(arc_install_profile "$profile")" || return 1
-        set -- "ARC_MAC_CODE_SIGN_IDENTITY=$identity" "ARC_MAC_PROVISIONING_PROFILE=$uuid" \
-            "ARC_MAC_TEAM_ID=$ARC_TEAM_ID" "ARC_MAC_CONTAINER_ID=$ARC_CONTAINER_ID"
+        set -- "ARC_MAC_CONTAINER_ID=$ARC_CONTAINER_ID"
     fi
-    case "$signing" in
-        adhoc) ;;
-        development) set -- "$@" ARC_MAC_ENTITLEMENTS=macOS/Development.entitlements ;;
-        release)
-            set -- "$@" ARC_MAC_ENTITLEMENTS=macOS/Production.entitlements \
-                ARC_MAC_HARDENED_RUNTIME=YES ARC_MAC_CODE_SIGN_FLAGS=--timestamp
-            ;;
-        *) echo "Unknown signing mode: $signing" >&2; return 1 ;;
-    esac
 
     derived="${ARC_DERIVED_DATA:-build/DerivedData}"
     xcodebuild build \
@@ -69,6 +57,9 @@ arc_build_mac_app() (
     trap 'rm -rf "$staging"' EXIT
     staged="$staging/${output##*/}"
     ditto "$built" "$staged" || return 1
+    if [ "$signing" != adhoc ]; then
+        arc_sign_mac_app "$staged" "$identity" "$profile" "$signing" || return 1
+    fi
     arc_verify_mac_app "$staged" "$signing" "$profile" || return 1
     rm -rf "$output"
     mv "$staged" "$output"

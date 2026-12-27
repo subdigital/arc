@@ -24,6 +24,7 @@ export ARC_SECURITY_TOOL ARC_DATE_TOOL
 cd "$TMP"
 unset ARC_DEVELOPMENT_SIGNING ARC_DEVELOPMENT_PROVISIONING_PROFILE ARC_TEAM_ID ARC_BUNDLE_ID ARC_CONTAINER_ID
 ln -s "$ROOT/scripts" scripts
+ln -s "$ROOT/macOS" macOS
 . scripts/project.sh
 
 fail() {
@@ -57,12 +58,6 @@ build_app() {
     codesign --force --sign - "$@" "$app/Contents/Helpers/arc" 2>/dev/null
     if [ -n "$app_entitlements" ]; then set -- "$@" --entitlements "$app_entitlements"; fi
     codesign --force --sign - "$@" "$app" 2>/dev/null
-}
-
-# Expands an entitlements file from macOS/ the way Xcode does.
-expand_entitlements() {
-    sed -e "s/\$(ARC_TEAM_ID)/$ARC_TEAM_ID/; s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$ARC_BUNDLE_ID/; s/\$(ARC_CONTAINER_ID)/$ARC_CONTAINER_ID/" \
-        "$ROOT/macOS/$1.entitlements" > "$TMP/$1.entitlements"
 }
 
 assert_rejected() {
@@ -153,8 +148,17 @@ arc_configure_development_signing
 release_profile="$TMP/release.provisionprofile"
 write_profile "$release_profile" '2027-01-01T00:00:00Z' "$ARC_CONTAINER_ID" Production '<key>ProvisionsAllDevices</key><true/>'
 arc_validate_profile "$release_profile" Production release
-expand_entitlements Development
-expand_entitlements Production
+arc_expand_entitlements macOS/Development.entitlements > "$TMP/Development.entitlements"
+arc_expand_entitlements macOS/Production.entitlements > "$TMP/Production.entitlements"
+
+# The real signing code, with an ad hoc identity in place of a certificate.
+build_app "$ARC_CONTAINER_ID" '' ''
+arc_sign_mac_app "$app" - "$valid_override" development 2>/dev/null || fail 'could not sign a development build'
+arc_verify_mac_app "$app" development "$valid_override" || fail 'signed a development build wrongly'
+build_app "$ARC_CONTAINER_ID" '' ''
+arc_sign_mac_app "$app" - "$release_profile" release 2>/dev/null || fail 'could not sign a release build'
+arc_verify_mac_app "$app" release "$release_profile" || fail 'signed a release build wrongly'
+if arc_sign_mac_app "$app" - "$TMP/missing.provisionprofile" release >/dev/null 2>&1; then fail 'signed without a profile'; fi
 
 build_app "$ARC_CONTAINER_ID" "$valid_override" "$TMP/Development.entitlements"
 arc_verify_mac_app "$app" development "$valid_override" || fail 'rejected a good development build'
@@ -172,21 +176,15 @@ assert_rejected 'wrong debugging entitlement' "$app" release "$release_profile"
 build_app iCloud.org.example.other "$valid_override" "$TMP/Development.entitlements"
 assert_rejected 'wrong CloudKit container' "$app" development "$valid_override"
 
-# What each signing mode asks Xcode for. Project.swift signs ad hoc when nothing is overridden.
+# Xcode signs ad hoc in every mode, and only CloudKit builds name a container.
 xcodebuild() {
     printf '%s\n' "$@" > "$TMP/xcodebuild.arguments"
     return 1
 }
 arc_build_mac_app Debug "$TMP/out/Arc.app" - '' adhoc && fail 'a failed build succeeded'
-if grep -q '^ARC_MAC_' "$TMP/xcodebuild.arguments"; then fail 'an ad hoc build overrode the signing settings'; fi
+if grep -q '^ARC_MAC_' "$TMP/xcodebuild.arguments"; then fail 'an ad hoc build named a CloudKit container'; fi
 arc_build_mac_app Release "$TMP/out/Arc.app" 'Test Identity' "$release_profile" release && fail 'a failed build succeeded'
-for setting in 'ARC_MAC_CODE_SIGN_IDENTITY=Test Identity' ARC_MAC_PROVISIONING_PROFILE=TEST-UUID \
-    ARC_MAC_ENTITLEMENTS=macOS/Production.entitlements ARC_MAC_HARDENED_RUNTIME=YES ARC_MAC_CODE_SIGN_FLAGS=--timestamp \
-    "ARC_MAC_TEAM_ID=$ARC_TEAM_ID" "ARC_MAC_CONTAINER_ID=$ARC_CONTAINER_ID"; do
-    grep -Fqx -- "$setting" "$TMP/xcodebuild.arguments" || fail "the release build did not set $setting"
-done
-cmp "$release_profile" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/TEST-UUID.provisionprofile" || fail 'the profile was not installed'
-rm "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/TEST-UUID.provisionprofile"
+grep -Fqx -- "ARC_MAC_CONTAINER_ID=$ARC_CONTAINER_ID" "$TMP/xcodebuild.arguments" || fail 'the release build did not name its CloudKit container'
 [ ! -e "$TMP/out/Arc.app" ] || fail 'a failed build left an app'
 
 installed_fallback="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/valid.provisionprofile"
