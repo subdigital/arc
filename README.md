@@ -20,7 +20,8 @@ A lightweight native issue tracker for the Mac and iPhone, built for one person 
 
 - macOS 26+
 - Swift 6 toolchain (Xcode 26 or newer)
-- For the iPhone app: iOS 26+ and [Tuist](https://tuist.dev), which `mise install` installs at the pinned version
+- [Tuist](https://tuist.dev), which `mise install` installs at the pinned version
+- For the iPhone app: iOS 26+ and access to the private Fiddlesticks package
 
 ## Build and run
 
@@ -28,7 +29,10 @@ A lightweight native issue tracker for the Mac and iPhone, built for one person 
 mise run build         # build and sign build/Arc-dev.app, including the CLI
 mise run test          # run the Swift test suite
 mise run run           # rebuild and open build/Arc-dev.app
+mise run project       # generate Arc.xcworkspace; add --open to open it in Xcode
 ```
+
+Without access to Fiddlesticks, set `ARC_MAC_ONLY=1` for `build`, `run` and `project`. That leaves out the iPhone app. It also removes Fiddlesticks from `.package.resolved`; don't commit that change.
 
 Both `build` and `run` refresh the same bundle. If Arc is already running, quit it before launching the new build. Point `/Applications/Arc.app` at `build/Arc-dev.app` once to make Finder and Dock launches use the latest build:
 
@@ -43,9 +47,17 @@ scripts/bundle.sh      # assemble and sign build/Arc.app
 open build/Arc.app
 ```
 
-For continuous rebuilding, `scripts/dev.sh` watches `Sources/` and `Resources/`, updates the same `build/Arc-dev.app`, and relaunches it after each change.
+For continuous rebuilding, `scripts/dev.sh` watches the sources, resources and project files, updates the same `build/Arc-dev.app`, and relaunches it after each change.
 
 The app remembers the screen you were on, so a change is a short blink. If a build fails, the running app stays up and the errors are printed.
+
+## Project structure
+
+`Project.swift` declares the Mac app, its bundled `arc` tool and the iPhone app, with their build settings and signing. Tuist generates `Arc.xcworkspace` and `Arc.xcodeproj` from it. Git ignores both, so change settings in `Project.swift`, not in Xcode. The tasks above generate the project themselves; in Xcode, run `mise run project` again after changing `Project.swift` or switching branches.
+
+The app targets in `macOS/` and `iOS/` are thin shells. The code, including both apps' screens, is in `Package.swift`, so `mise run test` covers it without launching an app.
+
+Each has its own lockfile: `.package.resolved` for the workspace and `Package.resolved` for `swift build` and `swift test`. Commit both when a dependency changes. Always open or build the workspace: building `Arc.xcodeproj` alone skips the first lockfile and modifies the second. Ignore Tuist's suggestion to run `tuist install`, because Xcode resolves the packages.
 
 ## Swift formatting
 
@@ -63,22 +75,20 @@ mise run format-check  # lint all project Swift sources
 
 Paths are relative to the repository root. Without mise, use `scripts/format.sh`
 and `scripts/format.sh --check` with the same paths. Commands without paths cover
-`Package.swift`, `Sources/`, `Tests/`, `iOS/`, and `scripts/`, excluding build output
+`Package.swift`, `Project.swift`, `Tuist.swift`, `Sources/`, `Tests/`, `macOS/`, `iOS/`, and `scripts/`, excluding build output
 and dependencies. Project Swift sources share a formatting baseline; format and
 check touched files before finishing, and use the full check to verify the baseline.
 Use the same selected Xcode toolchain across agents to avoid formatter-version drift.
 
 ## iPhone app
 
-The iOS app lives in `iOS/` (the app shell and its Tuist project, `iOS/Project.swift`) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.
+The iOS app lives in `iOS/` (the app shell) and `Sources/ArcMobile`. It shares the core, sync and UI packages with the Mac app. On first launch it finds the tracker your Mac has put in iCloud and downloads a full copy, so it works offline; it does not create a tracker of its own.
 
 ```sh
 mise run ios-build       # build for the simulator and run the UI tests
 mise run ios-device      # Development signing, install on a connected iPhone
-mise run ios-project     # generate iOS/ArcMobile.xcworkspace from iOS/Project.swift (--open opens it)
 ```
 
-The Xcode project and workspace are generated and ignored by Git. Open or build the workspace, not `ArcMobile.xcodeproj`: the project alone skips the iOS lockfile and modifies the Mac app's. Change targets and build settings in `iOS/Project.swift`, not in Xcode, and run `ios-project` after changing it, switching branches or cloning. The other `ios-*` tasks generate the project themselves. `iOS/.package.resolved` pins the iOS app's packages, separately from the Mac app's `Package.resolved`, so commit both when a shared dependency changes.
 
 `ios-build` needs no Apple Developer account. The UI tests launch the app with `-ArcDemoTracker`, which opens a seeded demo tracker in Debug builds; use the same argument in the Xcode scheme to try the app without iCloud. Set `ARC_UI_SNAPSHOT_DIR` (as `TEST_RUNNER_ARC_UI_SNAPSHOT_DIR` for `xcodebuild`) to save the screenshots the tests take.
 

@@ -1,8 +1,8 @@
 import ArgumentParser
 
-@main
-struct Arc: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+/// Run by macOS/CLI/ArcTool.swift, the entry point of the `arc` tool.
+public struct Arc: AsyncParsableCommand {
+    public static let configuration = CommandConfiguration(
         commandName: "arc",
         abstract: "Arc issue tracker: projects and tickets with parents and children for you and your coding agents.",
         discussion: """
@@ -28,4 +28,6 @@ struct Arc: AsyncParsableCommand {
             SkillCommand.self,
         ]
     )
+
+    public init() {}
 }

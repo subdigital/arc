@@ -6,8 +6,9 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .executable(name: "arc", targets: ["arc"]),
-        .executable(name: "ArcApp", targets: ["ArcApp"]),
-        // Libraries shared with the iOS app project.
+        // Libraries for the app and command-line targets in Project.swift.
+        .library(name: "ArcApp", targets: ["ArcApp"]),
+        .library(name: "ArcCLI", targets: ["ArcCLI"]),
         .library(name: "ArcCore", targets: ["ArcCore"]),
         .library(name: "ArcMarkdown", targets: ["ArcMarkdown"]),
         .library(name: "ArcSync", targets: ["ArcSync"]),
@@ -51,20 +52,25 @@ let package = Package(
             name: "ArcUI",
             dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", .product(name: "GRDB", package: "GRDB.swift")]
         ),
-        // The iOS screens. The app in iOS/ is only the shell around ArcMobileRoot.
+        // The iOS screens. The app target in iOS/ is only the shell around ArcMobileRoot.
         .target(
             name: "ArcMobile",
             dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", "ArcUI", .product(name: "GRDB", package: "GRDB.swift")]
         ),
-        .executableTarget(
-            name: "arc",
+        // The `arc` commands.
+        .target(
+            name: "ArcCLI",
             dependencies: [
                 "ArcAgentKit",
                 "ArcCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
-            ]
+            ],
+            path: "Sources/arc"
         ),
-        .executableTarget(
+        // For the command-line tests. Project.swift builds the copy inside Arc.app from the same file.
+        .executableTarget(name: "arc", dependencies: ["ArcCLI"], path: "macOS/CLI"),
+        // The Mac app's windows and screens. The app target in macOS/ is only the shell.
+        .target(
             name: "ArcApp",
             dependencies: [
                 "ArcCore", "ArcAgentKit", "ArcMarkdown", "ArcSync", "ArcUI",

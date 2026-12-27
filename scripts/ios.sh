@@ -1,24 +1,13 @@
 #!/bin/sh
 
 # Shared by the ios-* mise tasks. Entry points source this after changing to the repository root.
-. scripts/signing.sh
+. scripts/project.sh
 
-ARC_IOS_WORKSPACE="iOS/ArcMobile.xcworkspace"
 ARC_IOS_SCHEME="ArcMobile"
 ARC_IOS_BUILD_DIR="${ARC_IOS_BUILD_DIR:-build/ios}"
 ARC_IOS_SIMULATOR="${ARC_IOS_SIMULATOR:-iPhone 17 Pro}"
 ARC_TESTFLIGHT_GROUP="${ARC_TESTFLIGHT_GROUP:-Internal}"
 ARC_IOS_APP_STORE_PROFILE_NAME="${ARC_IOS_APP_STORE_PROFILE_NAME:-Arc iOS App Store}"
-
-# Generates the Xcode workspace from iOS/Project.swift. It isn't checked in, so every ios-* task calls
-# this first. Signing values from .local/signing.env go into the generated project, so Xcode and
-# xcodebuild both sign with them. Without them it builds for the simulator only.
-arc_ios_generate() {
-    TUIST_ARC_TEAM_ID="${ARC_TEAM_ID:-}" \
-    TUIST_ARC_BUNDLE_ID="${ARC_BUNDLE_ID:-com.example.arc}" \
-    TUIST_ARC_CONTAINER_ID="${ARC_CONTAINER_ID:-iCloud.com.example.arc}" \
-        tuist generate --no-open --path iOS
-}
 
 arc_ios_require_signing() {
     : "${ARC_TEAM_ID:?Set ARC_TEAM_ID in .local/signing.env or the environment.}"

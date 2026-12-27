@@ -6,7 +6,7 @@
 #   Ctrl-C                stop (also quits the app)
 set -u
 cd "$(dirname "$0")/.."
-. scripts/signing.sh
+. scripts/project.sh
 
 arc_configure_development_signing || exit 1
 
@@ -14,6 +14,7 @@ echo "[dev] using $ARC_DEV_SIGN_MODE signing"
 
 STAMP="$(mktemp -t arc-dev)"
 APP="build/Arc-dev.app"
+NEXT="build/.dev/Arc-dev.app"
 PID=""
 
 stop_app() {
@@ -27,41 +28,34 @@ stop_app() {
 cleanup() { stop_app; rm -f "$STAMP"; exit 0; }
 trap cleanup INT TERM
 
-assemble_app() {
-    bin="$1"
-    temp="$APP.tmp"
-    if ! arc_assemble_app "$bin" "$temp" ||
-        ! arc_sign_app "$temp" "$ARC_DEV_IDENTITY" "$ARC_DEV_PROFILE" "$ARC_DEV_SIGN_MODE" >/dev/null
-    then
-        rm -rf "$temp"
-        return 1
-    fi
-    rm -rf "$APP"
-    mv "$temp" "$APP"
-}
-
 build_and_run() {
+    # Only these need a new project; Xcode picks up changes to the package itself.
+    regenerate="$(find Project.swift Tuist.swift macOS -newer "$STAMP" 2>/dev/null | head -1)"
     touch "$STAMP"
-    if output="$(swift build 2>&1)"; then
-        bin="$(swift build --show-bin-path)"
+    if [ -n "$regenerate" ] && ! output="$(arc_generate 2>&1)"; then
+        echo "$output" | tail -20
+        echo "[dev] could not generate the project; keeping the running app"
+        return
+    fi
+    # Build beside the running app, then replace and relaunch it.
+    if output="$(arc_build_mac_app Debug "$NEXT" "$ARC_DEV_IDENTITY" "$ARC_DEV_PROFILE" "$ARC_DEV_SIGN_MODE" 2>&1)"; then
         stop_app
-        if assemble_app "$bin"; then
-            "$APP/Contents/MacOS/ArcApp" &
-            PID=$!
-            echo "[dev] launched $APP ($(date +%H:%M:%S))"
-        else
-            echo "[dev] could not assemble and sign $APP"
-        fi
+        rm -rf "$APP"
+        mv "$NEXT" "$APP"
+        "$APP/Contents/MacOS/ArcApp" &
+        PID=$!
+        echo "[dev] launched $APP ($(date +%H:%M:%S))"
     else
-        echo "$output" | grep -E "error:" | head -20
+        echo "$output" | grep -E "error:|wrong|must not" | cut -c1-300 | head -20
         echo "[dev] build failed; keeping the running app"
     fi
 }
 
 changed() {
-    find Sources Resources Package.swift -type f \( -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name 'Package.swift' \) -newer "$STAMP" 2>/dev/null | head -1
+    find Sources Resources macOS Package.swift Project.swift Tuist.swift -type f \( -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name '*.icns' \) -newer "$STAMP" 2>/dev/null | head -1
 }
 
+arc_generate >/dev/null || exit 1
 build_and_run
 while :; do
     sleep 1
