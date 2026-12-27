@@ -452,6 +452,11 @@ public enum ArcDatabase {
                     """)
         }
 
+        // Keys a ticket used to have are synced with it, so a losing key from an offline move resolves everywhere.
+        migrator.registerMigration("v19") { db in
+            try TrackerSyncStorage.reinstallTicketCapture(db)
+        }
+
         return migrator
     }
 

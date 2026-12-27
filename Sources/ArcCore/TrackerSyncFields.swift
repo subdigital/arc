@@ -62,6 +62,7 @@ struct TrackerSyncFields: Equatable {
         hierarchy, .init("title"), .init("description"), .init("priority"),
         .init("workflow", "status", "startedAt", "completedAt", "canceledAt", "sortKey", "waitingOn"),
         .init("archivedAt"), .init("createdAt"), .init("identity", "reference", "externalId"),
+        .init("aliases", "keyAliases"),
     ]
 
     private var values: [String: Value]
@@ -76,6 +77,8 @@ struct TrackerSyncFields: Equatable {
             }
         // Records written before project prefixes synced have no prefix.
         if kind == .project, values["prefix"] == nil { values["prefix"] = .null }
+        // Records written before moved tickets synced their old keys have none.
+        if kind == .ticket, values["keyAliases"] == nil { values["keyAliases"] = .null }
         var expectedKeys = Set(Self.groups(kind).flatMap(\.keys) + metadata)
         if kind == .attachment, values["kind"] == nil { expectedKeys.subtract(Self.fileAttachment.keys) }
         guard Set(values.keys) == expectedKeys else { throw Invalid(reason: "Unexpected or missing synced fields.") }
@@ -154,6 +157,11 @@ struct TrackerSyncFields: Equatable {
     ) rethrows -> Self {
         var merged = remote
         for group in groups(kind) {
+            if group.name == "aliases" {
+                // Keys a ticket has had only accumulate, so both sides' aliases are kept.
+                merged.setAliases(aliases(of: local).union(aliases(of: remote)))
+                continue
+            }
             let localFields = local.values(in: group)
             let remoteFields = remote.values(in: group)
             guard localFields != remoteFields, localFields != baseline?.values(in: group) else { continue }
@@ -174,11 +182,34 @@ struct TrackerSyncFields: Equatable {
         if kind == .ticket, let baseline, local.values["projectId"] != baseline.values["projectId"],
             merged.values["projectId"] != local.values["projectId"]
         {
+            // The losing key stays resolvable everywhere, not only on the device that issued it.
+            if case .reference(let key) = local.values["reference"] {
+                merged.setAliases(aliases(of: merged).union([key.identifier]))
+            }
             merged.values["reference"] = remote.values["reference"]
         }
         // updatedAt is display/import metadata, not a logical edit or a source of ordering.
         if !merged.matches(remote, kind: kind) { merged.values["updatedAt"] = local.values["updatedAt"] }
         return merged
+    }
+
+    private static func aliases(of fields: Self) -> Set<String> {
+        guard case .text(let raw) = fields.values["keyAliases"] else { return [] }
+        return Set(raw.split(separator: ",").map(String.init))
+    }
+
+    private mutating func setAliases(_ keys: Set<String>) {
+        values["keyAliases"] = keys.isEmpty ? .null : .text(keys.sorted().joined(separator: ","))
+    }
+
+    /// Previous keys of the ticket as (prefix, number) pairs; malformed entries are ignored.
+    var aliasKeys: [(prefix: String, number: Int64)] {
+        Self.aliases(of: self).compactMap { raw in
+            guard let dash = raw.lastIndex(of: "-"), let number = Int64(raw[raw.index(after: dash)...]), number > 0,
+                dash != raw.startIndex
+            else { return nil }
+            return (String(raw[..<dash]), number)
+        }
     }
 
     func text(_ key: String) throws -> String? {
