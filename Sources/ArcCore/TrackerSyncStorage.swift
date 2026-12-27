@@ -297,6 +297,22 @@ package enum TrackerSyncStorage {
                     'externalId', NEW.external_id)
         """
 
+    /// Keys a ticket used to have travel with it, so every device resolves them. Only current-schema triggers read
+    /// `ticket_key_alias`, which exists from schema v17.
+    private static let ticketFieldsWithAliases = """
+        json_insert(\(ticketFields), '$.keyAliases', (
+            SELECT group_concat(prefix || '-' || number, ',') FROM (
+                SELECT prefix, number FROM ticket_key_alias WHERE ticket_id = NEW.id ORDER BY prefix, number)))
+        """
+
+    /// Replaces the ticket capture triggers so they include the key aliases.
+    static func reinstallTicketCapture(_ db: Database) throws {
+        for action in ["insert", "update", "delete"] {
+            try db.execute(sql: "DROP TRIGGER IF EXISTS tracker_sync_ticket_\(action)")
+        }
+        try installCaptureTriggers(db, kind: .ticket, fields: ticketFieldsWithAliases)
+    }
+
     /// Replaces the project capture triggers so they include the ticket prefix.
     static func reinstallProjectCapture(_ db: Database) throws {
         for action in ["insert", "update", "delete"] {
@@ -316,7 +332,7 @@ package enum TrackerSyncStorage {
     static func snapshotFields(for kind: Kind, includesFileAttachments: Bool = true) -> String {
         switch kind {
         case .project: projectFieldsWithPrefix
-        case .ticket: ticketFields
+        case .ticket: ticketFieldsWithAliases
         case .attachment: includesFileAttachments ? fileAttachmentFields : "json_object(\(linkAttachmentFields))"
         case .comment:
             """

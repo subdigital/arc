@@ -273,6 +273,14 @@ enum TrackerSyncMaterialization {
         case .ticket:
             let ticket = try merged.ticket(id: key.id, assignedNumber: incoming.record.body.assignedArcNumber)
             try saveTicket(db, ticket)
+            for alias in merged.aliasKeys where !(alias.prefix == ticket.prefix && alias.number == ticket.number) {
+                // A key that is in use by another ticket is not taken over.
+                try db.execute(
+                    sql: """
+                        INSERT OR IGNORE INTO ticket_key_alias (prefix, number, ticket_id)
+                        SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM ticket WHERE prefix = ?1 AND number = ?2)
+                        """, arguments: [alias.prefix, alias.number, ticket.id])
+            }
         case .milestone: try saveMilestoneAndAssignedTickets(db, key: key, fields: merged)
         default: try saveDependent(db, key: key, fields: merged)
         }

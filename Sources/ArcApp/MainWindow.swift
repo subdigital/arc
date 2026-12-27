@@ -63,7 +63,7 @@ struct MainWindow: View {
             Button("Cancel", role: .cancel) { app.pendingMove = nil }
         } message: { move in
             Text(
-                "\(move.oldIdentifier) would become \(move.newIdentifier). The old number stops working in links, commit messages and notes outside Arc."
+                "\(move.oldIdentifier) would become \(move.newIdentifier). The old number keeps working as an alias in Arc, but links, commit messages and notes outside Arc will show the new number."
             )
         }
         .environment(

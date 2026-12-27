@@ -155,8 +155,11 @@ import Testing
             #expect(try await store.resolveTicket("ARC-1").id == ticket.id)
             #expect(try await store.read { try TrackerSyncStorage.pendingChanges($0).isEmpty })
         }
-        // The device that handed out the losing key keeps it as an alias that still resolves.
-        #expect(try await b.resolveTicket("ZETA-51").identifier == "GIFT-1")
+        // The losing key resolves on every device, including the one that never issued it.
+        for store in [a, b] {
+            #expect(try await store.resolveTicket("ZETA-51").id == ticket.id)
+            #expect(try await store.resolveTicket("ZETA-51").identifier == "GIFT-1")
+        }
     }
 
     @Test func aLocalMoveThatLosesToAnUnrelatedRemoteEditStillMatchesItsProjectsKey() async throws {
