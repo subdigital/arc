@@ -202,20 +202,34 @@ EOF
     return 1
 }
 
-# Xcode finds a provisioning profile by UUID among the installed ones. Installs it and prints its UUID.
-arc_install_profile() (
-    profile="$1"
+# Prints an entitlements file from macOS/ with its $(...) values filled in, like Xcode does.
+arc_expand_entitlements() {
+    sed -e "s/\$(ARC_TEAM_ID)/$ARC_TEAM_ID/g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$ARC_BUNDLE_ID/g" \
+        -e "s/\$(ARC_CONTAINER_ID)/$ARC_CONTAINER_ID/g" "$1"
+}
+
+# Signs a built Mac app for CloudKit. Signing is development or release.
+#   arc_sign_mac_app <app> <identity> <profile> <signing>
+arc_sign_mac_app() (
+    app="$1"
+    identity="$2"
+    profile="$3"
+    case "$4" in
+        development) source=macOS/Development.entitlements; set -- --timestamp=none ;;
+        release) source=macOS/Production.entitlements; set -- --options runtime --timestamp ;;
+        *) echo "Unknown signing mode: $4" >&2; return 1 ;;
+    esac
+
+    arc_require_cloudkit_config
     arc_require_file "$profile" || return 1
-    uuid="$("$ARC_SECURITY_TOOL" cms -D -i "$profile" 2>/dev/null | "$ARC_PLUTIL_TOOL" -extract UUID raw -o - -)" || {
-        echo "Provisioning profile has no UUID: $profile" >&2
-        return 1
-    }
-    installed="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-    mkdir -p "$installed" || return 1
-    if ! cmp -s "$profile" "$installed/$uuid.provisionprofile"; then
-        cp "$profile" "$installed/$uuid.provisionprofile" || return 1
-    fi
-    printf '%s\n' "$uuid"
+    entitlements="$(mktemp -t arc-entitlements)" || return 1
+    trap 'rm -f "$entitlements"' EXIT
+    arc_expand_entitlements "$source" > "$entitlements" || return 1
+    cp "$profile" "$app/Contents/embedded.provisionprofile" || return 1
+    # Inside out: the app's signature covers the tool. The tool gets no entitlements, because macOS kills a
+    # tool that has them without a profile.
+    codesign --force "$@" --sign "$identity" "$app/Contents/Helpers/arc" &&
+        codesign --force "$@" --entitlements "$entitlements" --sign "$identity" "$app"
 )
 
 arc_plist_string() {

@@ -21,19 +21,14 @@ func signingValues(defaultBundleID: String) -> SettingsDictionary {
 
 // MARK: - Mac
 
-/// Signs ad hoc by default, without CloudKit. The Mac tasks override the ARC_MAC_* values for Apple Development
-/// and Developer ID builds: overriding CODE_SIGN_* on the command line would also reach the package targets.
+/// Xcode always signs the Mac app ad hoc, without CloudKit. The Mac tasks then sign it for CloudKit themselves
+/// (`arc_sign_mac_app` in scripts/signing.sh), because Xcode refuses to sign manually with the profiles it manages.
 let macSigning: SettingsDictionary = signingValues(defaultBundleID: "org.arc-tracker.arc").merging([
-    "ARC_MAC_CODE_SIGN_IDENTITY": "-",
-    "ARC_MAC_CODE_SIGN_FLAGS": "--timestamp=none",
-    "ARC_MAC_HARDENED_RUNTIME": "NO",
-    "ARC_MAC_TEAM_ID": "",
     "CODE_SIGN_STYLE": "Manual",
-    "CODE_SIGN_IDENTITY": "$(ARC_MAC_CODE_SIGN_IDENTITY)",
-    "OTHER_CODE_SIGN_FLAGS": "$(ARC_MAC_CODE_SIGN_FLAGS)",
-    "ENABLE_HARDENED_RUNTIME": "$(ARC_MAC_HARDENED_RUNTIME)",
-    "DEVELOPMENT_TEAM": "$(ARC_MAC_TEAM_ID)",
-    // The entitlements files are complete, and an ad hoc build has none.
+    "CODE_SIGN_IDENTITY": "-",
+    "OTHER_CODE_SIGN_FLAGS": "--timestamp=none",
+    "DEVELOPMENT_TEAM": "",
+    // An ad hoc build has no entitlements.
     "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO",
 ])
 
@@ -61,12 +56,8 @@ let macTargets: [Target] = [
                 "EXECUTABLE_NAME": "ArcApp",
                 "PRODUCT_MODULE_NAME": "ArcMacShell",
                 "ENABLE_DEBUG_DYLIB": "NO",
-                // Empty without CloudKit signing.
+                // The Mac tasks set it for CloudKit builds.
                 "ARC_MAC_CONTAINER_ID": "",
-                "ARC_MAC_ENTITLEMENTS": "",
-                "ARC_MAC_PROVISIONING_PROFILE": "",
-                "CODE_SIGN_ENTITLEMENTS": "$(ARC_MAC_ENTITLEMENTS)",
-                "PROVISIONING_PROFILE_SPECIFIER": "$(ARC_MAC_PROVISIONING_PROFILE)",
             ])
         )
     ),
