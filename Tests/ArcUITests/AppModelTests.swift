@@ -38,7 +38,7 @@ import Testing
         #expect(pending.oldIdentifier == "ARC-1" && pending.newIdentifier == "GIFT-1")
         #expect(try await app.store.ticket(id: ticket.id).projectId == arc.id)
 
-        await app.confirmPendingMove(renumber: true)
+        await app.confirm(pending, renumber: true)
         #expect(app.pendingMove == nil)
         #expect(try await app.store.ticket(id: ticket.id).identifier == "GIFT-1")
 
@@ -57,9 +57,77 @@ import Testing
         await app.reload()
         let ticket = try await app.store.createTicket(NewTicket(title: "Misfiled", projectId: arc.id))
         await app.move(ticket.id, toProject: gifty.id)
-        await app.confirmPendingMove(renumber: false)
+        let pending = try #require(app.pendingMove)
+        app.pendingMove = nil  // The prompt clears this as it closes, before its button's task runs.
+        await app.confirm(pending, renumber: false)
         let moved = try await app.store.ticket(id: ticket.id)
         #expect(moved.identifier == "ARC-1" && moved.projectId == gifty.id)
+    }
+
+    @Test func movingFromAListAsksLikeTheTicketPage() async throws {
+        let app = try model()
+        let web = try await app.store.createProject(name: "Website", ticketPrefix: "WEB")
+        let mobile = try await app.store.createProject(name: "Mobile", ticketPrefix: "MOB")
+        await app.reload()
+        let ticket = try await app.store.createTicket(NewTicket(title: "One", projectId: web.id))
+
+        await app.move([ticket.id], toProject: mobile.id)
+        let pending = try #require(app.pendingMove)
+        #expect(pending.title == "Move to Mobile?")
+        #expect(pending.renumberLabel == "Move and Renumber as MOB-1" && pending.keepLabel == "Move and Keep WEB-1")
+        #expect(pending.message.hasPrefix("WEB-1 would become MOB-1. "))
+        #expect(try await app.store.ticket(id: ticket.id).projectId == web.id)
+
+        await app.confirm(pending, renumber: true)
+        #expect(try await app.store.ticket(id: ticket.id).identifier == "MOB-1")
+        #expect(app.toast?.message == "Moved 1 ticket")
+    }
+
+    @Test(arguments: [true, false])
+    func movingSeveralTicketsAsksOnceAndRenumbersInOrder(renumber: Bool) async throws {
+        let app = try model()
+        let web = try await app.store.createProject(name: "Website", ticketPrefix: "WEB")
+        let mobile = try await app.store.createProject(name: "Mobile", ticketPrefix: "MOB")
+        await app.reload()
+        var tickets: [Ticket] = []
+        for index in 1...10 {
+            tickets.append(try await app.store.createTicket(NewTicket(title: "\(index)", projectId: web.id)))
+        }
+        let already = try await app.store.createTicket(NewTicket(title: "Already there", projectId: mobile.id))
+
+        await app.move(tickets.reversed().map(\.id) + [already.id], toProject: mobile.id)
+        let pending = try #require(app.pendingMove)
+        #expect(pending.title == "Move 10 tickets to Mobile?")
+        #expect(pending.renumberLabel == "Move and Renumber" && pending.keepLabel == "Move and Keep Numbers")
+        #expect(pending.message.hasPrefix("They would get new numbers, starting with WEB-1 as MOB-2. "))
+        #expect(try await app.store.ticket(id: tickets[0].id).projectId == web.id)
+
+        await app.confirm(pending, renumber: renumber)
+        for (index, ticket) in tickets.enumerated() {
+            let moved = try await app.store.ticket(id: ticket.id)
+            #expect(moved.projectId == mobile.id)
+            #expect(moved.identifier == (renumber ? "MOB-\(index + 2)" : "WEB-\(index + 1)"))
+        }
+        #expect(try await app.store.ticket(id: already.id).identifier == "MOB-1")
+        #expect(app.toast?.message == "Moved 10 tickets")
+    }
+
+    @Test func movingAMixSaysHowManyTicketsGetNewNumbers() async throws {
+        let app = try model()
+        let web = try await app.store.createProject(name: "Website", ticketPrefix: "WEB")
+        let mobile = try await app.store.createProject(name: "Mobile", ticketPrefix: "MOB")
+        let sibling = try await app.store.createProject(name: "Mobile Two", ticketPrefix: "MOB")
+        await app.reload()
+        let one = try await app.store.createTicket(NewTicket(title: "One", projectId: web.id))
+        let two = try await app.store.createTicket(NewTicket(title: "Two", projectId: sibling.id))
+
+        await app.move([one.id, two.id], toProject: mobile.id)
+        let pending = try #require(app.pendingMove)
+        #expect(pending.message.hasPrefix("1 of them would get a new number: WEB-1 as MOB-2. "))
+
+        await app.confirm(pending, renumber: true)
+        #expect(try await app.store.ticket(id: one.id).identifier == "MOB-2")
+        #expect(try await app.store.ticket(id: two.id).identifier == "MOB-1")
     }
 
     // MARK: Windows
@@ -247,7 +315,8 @@ import Testing
         let task = try await app.store.createTicket(NewTicket(title: "task", projectId: a.id))
         let sub = try await app.store.createTicket(NewTicket(title: "sub", parentId: task.id))
 
-        await app.bulkUpdate([sub.id, task.id], TicketPatch(projectId: b.id), done: "Moved")
+        await app.move([sub.id, task.id], toProject: b.id)
+        #expect(app.pendingMove == nil)
         #expect(try await app.store.ticket(id: task.id).projectId == b.id)
         #expect(try await app.store.ticket(id: sub.id).projectId == b.id)
         #expect(app.toast?.message == "Moved 2 tickets")
