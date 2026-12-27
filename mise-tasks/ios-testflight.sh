@@ -25,11 +25,11 @@ options="$ARC_IOS_BUILD_DIR/ExportOptions.plist"
 rm -rf "$archive" "$export_dir"
 mkdir -p "$ARC_IOS_BUILD_DIR"
 profile_uuid="$(arc_ios_app_store_profile)"
-arc_ios_generate
+arc_generate
 
 echo "Archiving build $build_number"
 xcodebuild archive \
-    -workspace "$ARC_IOS_WORKSPACE" \
+    -workspace "$ARC_WORKSPACE" \
     -scheme "$ARC_IOS_SCHEME" \
     -configuration Release \
     -destination "generic/platform=iOS" \

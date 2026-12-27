@@ -13,7 +13,7 @@ fi
 
 # Limit traversal to our sources, never .build, build, or downloaded dependencies.
 if [[ $# -eq 0 ]]; then
-    set -- Package.swift Sources Tests iOS scripts
+    set -- Package.swift Project.swift Tuist.swift Sources Tests macOS iOS scripts
 fi
 
 exec xcrun swift-format "$mode" "${options[@]}" \

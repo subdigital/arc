@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Always dark, whatever the system appearance is; this also covers sheets, menus and popovers.
         NSApp.appearance = NSAppearance(named: .darkAqua)
-        // Launched outside a .app bundle (swift run, or Xcode running the bare executable), the
+        // Launched outside a .app bundle (running the bare executable), the
         // process defaults to a background policy: no Dock icon, no key window, no keyboard focus.
         NSApp.setActivationPolicy(.regular)
     }
@@ -31,10 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
-@main
+/// Called by the app target's main.swift (macOS/App).
 @MainActor
-private enum ArcAppEntryPoint {
-    static func main() async {
+public enum ArcAppEntryPoint {
+    public static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if arguments.contains(TrackerSyncProductionSmoke.flag) {
             do {

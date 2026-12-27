@@ -23,7 +23,8 @@ ARC_DATE_TOOL="$TMP/date"
 export ARC_SECURITY_TOOL ARC_DATE_TOOL
 cd "$TMP"
 unset ARC_DEVELOPMENT_SIGNING ARC_DEVELOPMENT_PROVISIONING_PROFILE ARC_TEAM_ID ARC_BUNDLE_ID ARC_CONTAINER_ID
-. "$ROOT/scripts/signing.sh"
+ln -s "$ROOT/scripts" scripts
+. scripts/project.sh
 
 fail() {
     echo "signing_test: $*" >&2
@@ -36,29 +37,47 @@ assert_contains() {
     printf '%s\n' "$haystack" | grep -Fq "$needle" || fail "expected output to contain: $needle"
 }
 
+# A real bundle with real ad hoc signatures, so the checks run against what codesign reports.
 app="$TMP/Arc.app"
-mkdir -p "$app/Contents/Helpers"
-cp "$ROOT/Resources/Info.plist" "$app/Contents/Info.plist"
+#   build_app <container> <profile> <entitlements> <codesign options...>
+build_app() {
+    app_container="$1"
+    app_profile="$2"
+    app_entitlements="$3"
+    shift 3
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
+    cp /usr/bin/true "$app/Contents/MacOS/ArcApp"
+    cp /usr/bin/true "$app/Contents/Helpers/arc"
+    plutil -create xml1 "$app/Contents/Info.plist"
+    plutil -insert CFBundleExecutable -string ArcApp "$app/Contents/Info.plist"
+    plutil -insert CFBundleIdentifier -string "${ARC_BUNDLE_ID:-org.example.local}" "$app/Contents/Info.plist"
+    plutil -insert ArcCloudKitContainerIdentifier -string "$app_container" "$app/Contents/Info.plist"
+    if [ -n "$app_profile" ]; then cp "$app_profile" "$app/Contents/embedded.provisionprofile"; fi
+    codesign --force --sign - "$@" "$app/Contents/Helpers/arc" 2>/dev/null
+    if [ -n "$app_entitlements" ]; then set -- "$@" --entitlements "$app_entitlements"; fi
+    codesign --force --sign - "$@" "$app" 2>/dev/null
+}
 
-# Capture the entitlements passed to codesign without requiring an Apple certificate.
-codesign() {
-    while [ "$#" -gt 0 ]; do
-        if [ "$1" = --entitlements ]; then
-            cp "$2" "$TMP/signed.entitlements"
-            return
-        fi
-        shift
-    done
+# Expands an entitlements file from macOS/ the way Xcode does.
+expand_entitlements() {
+    sed -e "s/\$(ARC_TEAM_ID)/$ARC_TEAM_ID/; s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$ARC_BUNDLE_ID/; s/\$(ARC_CONTAINER_ID)/$ARC_CONTAINER_ID/" \
+        "$ROOT/macOS/$1.entitlements" > "$TMP/$1.entitlements"
+}
+
+assert_rejected() {
+    expected="$1"
+    shift
+    if output="$(arc_verify_mac_app "$@" 2>&1)"; then fail "accepted a bad build: $expected"; fi
+    assert_contains "$output" "$expected"
 }
 
 arc_configure_development_signing
 [ "$ARC_DEV_SIGN_MODE:$ARC_DEV_IDENTITY:$ARC_DEV_PROFILE" = 'adhoc:-:' ] || fail 'expected ad hoc signing by default'
-arc_sign_app "$app" "$ARC_DEV_IDENTITY" "$ARC_DEV_PROFILE" "$ARC_DEV_SIGN_MODE"
-[ ! -e "$TMP/signed.entitlements" ] || fail 'ad hoc signing unexpectedly passed entitlements'
-[ ! -e "$app/Contents/embedded.provisionprofile" ] || fail 'ad hoc signing embedded a profile'
-if plutil -extract ArcCloudKitContainerIdentifier raw -o - "$app/Contents/Info.plist" >/dev/null 2>&1; then
-    fail 'ad hoc bundle unexpectedly configured CloudKit'
-fi
+build_app '' '' ''
+arc_verify_mac_app "$app" adhoc '' || fail 'rejected a good ad hoc build'
+build_app iCloud.org.example.arc '' ''
+assert_rejected 'wrong CloudKit container' "$app" adhoc ''
 
 if output="$(ARC_DEVELOPMENT_SIGNING=cloudkit arc_configure_development_signing 2>&1)"; then
     fail 'CloudKit signing unexpectedly succeeded without a team ID'
@@ -68,7 +87,7 @@ assert_contains "$output" 'Set ARC_TEAM_ID'
 mkdir .local
 printf '%s\n' 'ARC_TEAM_ID=TESTTEAM01' 'ARC_BUNDLE_ID=org.example.arc' \
     'ARC_CONTAINER_ID=iCloud.org.example.arc' 'ARC_DEVELOPMENT_SIGNING=cloudkit' > .local/signing.env
-. "$ROOT/scripts/signing.sh"
+. scripts/project.sh
 
 system_profiler_output="$TMP/system-profiler-output"
 printf '%s\n' '      Provisioning UDID: TEST-MAC' > "$system_profiler_output"
@@ -89,6 +108,8 @@ write_profile() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>UUID</key>
+    <string>TEST-UUID</string>
     <key>ExpirationDate</key>
     <date>$expiration</date>
     <key>TeamIdentifier</key>
@@ -129,31 +150,44 @@ resolved="$(arc_resolve_development_profile)"
 
 arc_configure_development_signing
 [ "$ARC_DEV_SIGN_MODE:$ARC_DEV_PROFILE" = "development:$valid_override" ] || fail 'local config did not enable CloudKit signing'
-for mode in development release; do
-    cp "$ROOT/Resources/Info.plist" "$app/Contents/Info.plist"
-    case "$mode" in
-        development) environment=Development; signing_profile="$valid_override" ;;
-        release)
-            environment=Production
-            signing_profile="$TMP/release.provisionprofile"
-            write_profile "$signing_profile" '2027-01-01T00:00:00Z' "$ARC_CONTAINER_ID" Production '<key>ProvisionsAllDevices</key><true/>'
-            arc_validate_profile "$signing_profile" Production release
-            ;;
-    esac
-    arc_sign_app "$app" 'Test Identity' "$signing_profile" "$mode"
-    cmp "$signing_profile" "$app/Contents/embedded.provisionprofile" || fail 'wrong embedded profile'
-    [ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = "$ARC_BUNDLE_ID" ] || fail 'wrong bundle ID'
-    [ "$(plutil -extract ArcCloudKitContainerIdentifier raw -o - "$app/Contents/Info.plist")" = "$ARC_CONTAINER_ID" ] || fail 'wrong bundle container'
-    [ "$(plutil -extract 'com\.apple\.application-identifier' raw -o - "$TMP/signed.entitlements")" = "$ARC_TEAM_ID.$ARC_BUNDLE_ID" ] || fail 'wrong application entitlement'
-    [ "$(plutil -extract 'com\.apple\.developer\.team-identifier' raw -o - "$TMP/signed.entitlements")" = "$ARC_TEAM_ID" ] || fail 'wrong team entitlement'
-    [ "$(plutil -extract 'com\.apple\.developer\.icloud-container-identifiers.0' raw -o - "$TMP/signed.entitlements")" = "$ARC_CONTAINER_ID" ] || fail 'wrong container entitlement'
-    [ "$(plutil -extract 'com\.apple\.developer\.icloud-container-environment' raw -o - "$TMP/signed.entitlements")" = "$environment" ] || fail 'wrong environment entitlement'
-    if debug_entitlement="$(plutil -extract 'com\.apple\.security\.get-task-allow' raw -o - "$TMP/signed.entitlements" 2>/dev/null)"; then
-        [ "$mode:$debug_entitlement" = 'development:true' ] || fail 'unexpected debugging entitlement'
-    elif [ "$mode" = development ]; then
-        fail 'missing development debugging entitlement'
-    fi
+release_profile="$TMP/release.provisionprofile"
+write_profile "$release_profile" '2027-01-01T00:00:00Z' "$ARC_CONTAINER_ID" Production '<key>ProvisionsAllDevices</key><true/>'
+arc_validate_profile "$release_profile" Production release
+expand_entitlements Development
+expand_entitlements Production
+
+build_app "$ARC_CONTAINER_ID" "$valid_override" "$TMP/Development.entitlements"
+arc_verify_mac_app "$app" development "$valid_override" || fail 'rejected a good development build'
+assert_rejected 'must not have entitlements' "$app" adhoc ''
+assert_rejected 'wrong environment entitlement' "$app" release "$valid_override"
+if arc_verify_mac_app "$app" development "$release_profile" >/dev/null 2>&1; then fail 'accepted the wrong embedded profile'; fi
+
+build_app "$ARC_CONTAINER_ID" "$release_profile" "$TMP/Production.entitlements" --options runtime
+arc_verify_mac_app "$app" release "$release_profile" || fail 'rejected a good release build'
+build_app "$ARC_CONTAINER_ID" "$release_profile" "$TMP/Production.entitlements"
+assert_rejected 'does not enable the hardened runtime' "$app" release "$release_profile"
+plutil -insert 'com\.apple\.security\.get-task-allow' -bool true "$TMP/Production.entitlements"
+build_app "$ARC_CONTAINER_ID" "$release_profile" "$TMP/Production.entitlements" --options runtime
+assert_rejected 'wrong debugging entitlement' "$app" release "$release_profile"
+build_app iCloud.org.example.other "$valid_override" "$TMP/Development.entitlements"
+assert_rejected 'wrong CloudKit container' "$app" development "$valid_override"
+
+# What each signing mode asks Xcode for. Project.swift signs ad hoc when nothing is overridden.
+xcodebuild() {
+    printf '%s\n' "$@" > "$TMP/xcodebuild.arguments"
+    return 1
+}
+arc_build_mac_app Debug "$TMP/out/Arc.app" - '' adhoc && fail 'a failed build succeeded'
+if grep -q '^ARC_MAC_' "$TMP/xcodebuild.arguments"; then fail 'an ad hoc build overrode the signing settings'; fi
+arc_build_mac_app Release "$TMP/out/Arc.app" 'Test Identity' "$release_profile" release && fail 'a failed build succeeded'
+for setting in 'ARC_MAC_CODE_SIGN_IDENTITY=Test Identity' ARC_MAC_PROVISIONING_PROFILE=TEST-UUID \
+    ARC_MAC_ENTITLEMENTS=macOS/Production.entitlements ARC_MAC_HARDENED_RUNTIME=YES ARC_MAC_CODE_SIGN_FLAGS=--timestamp \
+    "ARC_MAC_TEAM_ID=$ARC_TEAM_ID" "ARC_MAC_CONTAINER_ID=$ARC_CONTAINER_ID"; do
+    grep -Fqx -- "$setting" "$TMP/xcodebuild.arguments" || fail "the release build did not set $setting"
 done
+cmp "$release_profile" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/TEST-UUID.provisionprofile" || fail 'the profile was not installed'
+rm "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/TEST-UUID.provisionprofile"
+[ ! -e "$TMP/out/Arc.app" ] || fail 'a failed build left an app'
 
 installed_fallback="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/valid.provisionprofile"
 write_profile "$installed_fallback" '2027-01-01T00:00:00Z' "$ARC_CONTAINER_ID" Development "$device_list"
