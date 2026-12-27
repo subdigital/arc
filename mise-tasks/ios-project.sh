@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Regenerate iOS/ArcMobile.xcodeproj from iOS/project.yml (needs xcodegen)"
+#MISE description="Generate the iOS Xcode workspace from iOS/Project.swift (add --open to open it)"
 set -euo pipefail
 
 cd "${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}"
-xcodegen generate --spec iOS/project.yml
+. scripts/ios.sh
+
+arc_ios_generate
+if [[ "${1:-}" == "--open" ]]; then open "$ARC_IOS_WORKSPACE"; fi

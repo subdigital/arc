@@ -51,7 +51,7 @@ let package = Package(
             name: "ArcUI",
             dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", .product(name: "GRDB", package: "GRDB.swift")]
         ),
-        // The iOS screens. iOS/ArcMobile.xcodeproj is only the app shell around ArcMobileRoot.
+        // The iOS screens. The app in iOS/ is only the shell around ArcMobileRoot.
         .target(
             name: "ArcMobile",
             dependencies: ["ArcCore", "ArcMarkdown", "ArcSync", "ArcUI", .product(name: "GRDB", package: "GRDB.swift")]
