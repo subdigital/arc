@@ -90,7 +90,7 @@
                 Button("Cancel", role: .cancel) { app.pendingMove = nil }
             } message: { move in
                 Text(
-                    "\(move.oldIdentifier) would become \(move.newIdentifier). The old number keeps working as an alias in Arc, but links, commit messages and notes outside Arc will show the new number."
+                    "\(move.oldIdentifier) would become \(move.newIdentifier). The old number still works in Arc, but links, commit messages and notes outside Arc won't be updated."
                 )
             }
             .confirmationDialog(
