@@ -88,7 +88,7 @@ struct TicketContextMenu: ViewModifier {
             Menu("Move to Project") {
                 ForEach(app.projects) { project in
                     Button(project.name) {
-                        Task { await app.bulkUpdate(targets, TicketPatch(projectId: project.id), done: "Moved") }
+                        Task { await app.move(targets, toProject: project.id) }
                     }
                     .disabled(!many && project.id == ticket.projectId)
                 }

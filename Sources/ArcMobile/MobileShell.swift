@@ -76,22 +76,20 @@
                 Text(error.message)
             }
             .confirmationDialog(
-                "Move to \(app.pendingMove?.projectName ?? "project")?",
+                app.pendingMove?.title ?? "Move to project?",
                 isPresented: Binding(get: { app.pendingMove != nil }, set: { if !$0 { app.pendingMove = nil } }),
                 titleVisibility: .visible,
                 presenting: app.pendingMove
             ) { move in
-                Button("Move and Renumber as \(move.newIdentifier)") {
-                    Task { await app.confirmPendingMove(renumber: true) }
+                Button(move.renumberLabel) {
+                    Task { await app.confirm(move, renumber: true) }
                 }
-                Button("Move and Keep \(move.oldIdentifier)") {
-                    Task { await app.confirmPendingMove(renumber: false) }
+                Button(move.keepLabel) {
+                    Task { await app.confirm(move, renumber: false) }
                 }
                 Button("Cancel", role: .cancel) { app.pendingMove = nil }
             } message: { move in
-                Text(
-                    "\(move.oldIdentifier) would become \(move.newIdentifier). The old number still works in Arc, but links, commit messages and notes outside Arc won't be updated."
-                )
+                Text(move.message)
             }
             .confirmationDialog(
                 app.pendingDeletionIDs.count > 1

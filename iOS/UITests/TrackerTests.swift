@@ -212,6 +212,22 @@ final class TrackerTests: XCTestCase {
     @MainActor
     func testMovingATicketOffersToRenumberIt() {
         openMovePrompt(snapshotName: "move-prompt")
+        let renumber = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Move and Renumber as WEB-'"))
+            .firstMatch
+        let newKey = renumber.label.replacingOccurrences(of: "Move and Renumber as ", with: "")
+        renumber.tap()
+        XCTAssertTrue(app.navigationBars[newKey].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testMovingATicketCanKeepItsNumber() {
+        openMovePrompt(snapshotName: "move-prompt-keep")
+        app.buttons["Move and Keep ARC-2"].firstMatch.tap()
+        let project = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Project' AND label CONTAINS 'Website'")
+        ).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["ARC-2"].exists)
     }
 
     @MainActor

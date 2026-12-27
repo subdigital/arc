@@ -360,7 +360,7 @@ struct BulkActionBar: View {
             Menu("Project") {
                 ForEach(app.projects) { project in
                     Button(project.name) {
-                        Task { await app.bulkUpdate(ids, TicketPatch(projectId: project.id), done: "Moved") }
+                        Task { await app.move(ids, toProject: project.id) }
                     }
                 }
             }

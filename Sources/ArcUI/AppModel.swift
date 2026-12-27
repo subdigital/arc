@@ -356,33 +356,53 @@ package final class AppModel {
     /// Moves a ticket to another project. When that would give it a new key (`ARC-4` → `GIFT-1`), asks first,
     /// because links, commits and notes elsewhere may use the old one.
     package func move(_ id: String, toProject projectID: String) async {
-        let preview: String?
+        await move([id], toProject: projectID, showsToast: false)
+    }
+
+    /// Moves tickets to another project, asking once when any of them would get a new key. Tickets already in the
+    /// project are left alone.
+    package func move(_ ids: [String], toProject projectID: String, showsToast: Bool = true) async {
+        var tickets: [Ticket] = []
+        var renumbered: [(old: String, new: String)] = []
         do {
-            preview = try await store.previewRenumber(ticketId: id, toProject: projectID)
+            for id in ids {
+                let ticket = try await store.ticket(id: id)
+                if ticket.projectId != projectID { tickets.append(ticket) }
+            }
+            // Selections are unordered; number the tickets in the order of their current keys.
+            tickets.sort { $0.identifier.localizedStandardCompare($1.identifier) == .orderedAscending }
+            for ticket in tickets {
+                if let new = try await store.previewRenumber(ticketId: ticket.id, toProject: projectID) {
+                    renumbered.append((ticket.identifier, new))
+                }
+            }
         } catch {
-            // No numbers are available for the destination prefix: block the move and say why.
+            // Usually no numbers are available for the destination prefix: block the move and say why.
             await perform { throw error }
             return
         }
-        guard let newIdentifier = preview,
-            let ticket = try? await store.ticket(id: id),
-            let project = projects.first(where: { $0.id == projectID })
-        else {
-            await perform { try await store.updateTicket(id: id, TicketPatch(projectId: projectID)) }
+        guard !tickets.isEmpty else { return }
+        let ticketIDs = tickets.map(\.id)
+        guard let first = renumbered.first, let project = projects.first(where: { $0.id == projectID }) else {
+            await applyMove(ticketIDs, toProject: projectID, renumber: false, showsToast: showsToast)
             return
         }
         pendingMove = PendingMove(
-            ticketID: id, projectID: projectID, projectName: project.name, oldIdentifier: ticket.identifier,
-            newIdentifier: newIdentifier)
+            ticketIDs: ticketIDs, projectID: projectID, projectName: project.name, renumberCount: renumbered.count,
+            oldIdentifier: first.old, newIdentifier: first.new, showsToast: showsToast)
     }
 
-    package func confirmPendingMove(renumber: Bool) async {
-        guard let move = pendingMove else { return }
+    /// Carries out the move the prompt asked about. Takes the move itself because the prompt clears `pendingMove`
+    /// as it closes, before its button's task runs.
+    package func confirm(_ move: PendingMove, renumber: Bool) async {
         pendingMove = nil
-        await perform {
-            try await store.updateTicket(
-                id: move.ticketID, TicketPatch(projectId: move.projectID, renumberOnMove: renumber))
-        }
+        await applyMove(
+            move.ticketIDs, toProject: move.projectID, renumber: renumber, showsToast: move.showsToast)
+    }
+
+    private func applyMove(_ ids: [String], toProject projectID: String, renumber: Bool, showsToast: Bool) async {
+        await bulkUpdate(
+            ids, TicketPatch(projectId: projectID, renumberOnMove: renumber), done: showsToast ? "Moved" : nil)
     }
 
     package func delete(ticket id: String) async {
@@ -420,8 +440,8 @@ package final class AppModel {
         checkedTicketIDs.contains(id) ? Array(checkedTicketIDs) : [id]
     }
 
-    /// Applies `patch` to each ticket; reports how many could not be changed.
-    package func bulkUpdate(_ ids: [String], _ patch: TicketPatch, done: String) async {
+    /// Applies `patch` to each ticket; reports how many could not be changed. `done` starts the toast; nil shows none.
+    package func bulkUpdate(_ ids: [String], _ patch: TicketPatch, done: String?) async {
         var failures: [String] = []
         for id in ids {
             do {
@@ -431,7 +451,7 @@ package final class AppModel {
             }
         }
         let succeeded = ids.count - failures.count
-        if succeeded > 0 { showToast("\(done) \(succeeded) \(succeeded == 1 ? "ticket" : "tickets")") }
+        if let done, succeeded > 0 { showToast("\(done) \(succeeded) \(succeeded == 1 ? "ticket" : "tickets")") }
         if let first = failures.first {
             present(
                 ArcError.invalidArgument(
@@ -521,13 +541,43 @@ package struct Toast: Identifiable, Equatable {
     }
 }
 
+/// A move that would give at least one ticket a new key, with the wording of the question it asks.
 package struct PendingMove: Identifiable, Equatable {
     package let id = UUID()
-    package var ticketID: String
+    package var ticketIDs: [String]
     package var projectID: String
     package var projectName: String
+    /// How many of the tickets would get a new key.
+    package var renumberCount: Int
+    /// The first ticket that would get a new key, before and after.
     package var oldIdentifier: String
     package var newIdentifier: String
+    package var showsToast: Bool
+
+    private var isSingle: Bool { ticketIDs.count == 1 }
+
+    package var title: String {
+        isSingle ? "Move to \(projectName)?" : "Move \(ticketIDs.count) tickets to \(projectName)?"
+    }
+
+    package var renumberLabel: String {
+        isSingle ? "Move and Renumber as \(newIdentifier)" : "Move and Renumber"
+    }
+
+    package var keepLabel: String {
+        isSingle ? "Move and Keep \(oldIdentifier)" : "Move and Keep Numbers"
+    }
+
+    package var message: String {
+        let outside = "but links, commit messages and notes outside Arc won't be updated."
+        if isSingle {
+            return "\(oldIdentifier) would become \(newIdentifier). The old number still works in Arc, \(outside)"
+        }
+        let subject = renumberCount == ticketIDs.count ? "They" : "\(renumberCount) of them"
+        let object = renumberCount == 1 ? "a new number:" : "new numbers, starting with"
+        return "\(subject) would get \(object) \(oldIdentifier) as \(newIdentifier). "
+            + "Old numbers still work in Arc, \(outside)"
+    }
 }
 
 package struct CreationRequest: Identifiable {
