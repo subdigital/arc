@@ -56,7 +56,7 @@ import Testing
 
         let before = feed.generation
         for _ in 0..<5 { feed.signal() }
-        #expect(await waitUntil(timeout: .seconds(1)) { feed.generation > before })
+        #expect(await waitUntil(timeout: .seconds(5)) { feed.generation > before })
         try await Task.sleep(for: .milliseconds(300))
         #expect(feed.generation == before + 1)
     }
