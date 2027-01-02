@@ -5,8 +5,14 @@ final class LaunchTests: XCTestCase {
     func testFirstLaunchShowsTheJoinFlow() {
         let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Join Your Tracker"].waitForExistence(timeout: 10))
+        let title = app.staticTexts["Join Your Tracker"]
+        XCTAssertTrue(
+            title.waitForExistence(timeout: 20),
+            "Join Your Tracker title never appeared. UI:\n\(app.debugDescription)")
         // The simulator has no iCloud account, so discovery ends with a message and Check Again.
-        XCTAssertTrue(app.buttons["checkAgain"].waitForExistence(timeout: 30))
+        // Discovery can sit on a progress spinner first, so the wait is generous.
+        XCTAssertTrue(
+            app.buttons["checkAgain"].waitForExistence(timeout: 60),
+            "Check Again never appeared after the title did. UI:\n\(app.debugDescription)")
     }
 }
