@@ -38,5 +38,8 @@ import Testing
     @Test func captionIsTheTitleWhenPresent() {
         #expect(galleryCaption(for: attachment("a", title: " Login screen ")) == "Login screen")
         #expect(galleryCaption(for: attachment("a", title: "  ")) == nil)
+        var named = attachment("a", title: "shot.png")
+        named.filename = "shot.png"
+        #expect(galleryCaption(for: named) == nil)
     }
 }

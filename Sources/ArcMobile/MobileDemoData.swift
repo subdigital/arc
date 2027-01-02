@@ -1,5 +1,6 @@
 #if os(iOS) && DEBUG
     import ArcCore
+    import UIKit
 
     /// A small tracker for UI tests and screenshots (launch with `-ArcDemoTracker`).
     enum MobileDemoData {
@@ -39,6 +40,19 @@
             try await store.addComment(
                 ticketId: detail.id, body: "Started on the property rows.", author: .agent, authorName: "Engineer")
             _ = try await store.addLink(ticketId: detail.id, title: "Design", url: "https://example.com/design")
+            for (name, title, color) in [
+                ("home.png", "Home screen mockup", UIColor.systemIndigo),
+                ("detail.png", "Ticket detail, dark", UIColor.systemTeal),
+                ("board.png", "", UIColor.systemOrange),
+            ] {
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
+                    color.setFill()
+                    context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+                }
+                _ = try await store.addFile(
+                    ticketId: detail.id, data: image.pngData() ?? Data(), filename: name,
+                    title: title.isEmpty ? nil : title)
+            }
         }
     }
 #endif

@@ -39,7 +39,7 @@ package func galleryIndex(after index: Int, step: Int, count: Int) -> Int {
 /// The text under an image: its title, or nothing when the title is just the file name.
 package func galleryCaption(for attachment: Attachment) -> String? {
     let title = attachment.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    return title.isEmpty ? nil : title
+    return title.isEmpty || title == attachment.filename ? nil : title
 }
 
 /// A full-size viewer for a ticket's image attachments. Left and right arrows (or a swipe) move between
