@@ -11,6 +11,7 @@ package enum SidebarSelection: Hashable, Sendable {
     case parents
     case milestones
     case project(String)
+    case savedFilter(String)
 
     package var scope: Scope? {
         switch self {
@@ -18,6 +19,7 @@ package enum SidebarSelection: Hashable, Sendable {
         case .waitingOnMe: .waitingOnMe
         case .parents, .milestones: nil
         case .project(let id): .project(id)
+        case .savedFilter(let id): .savedFilter(id)
         }
     }
 }
@@ -62,6 +64,7 @@ package final class AppModel {
     package let trackerSync: TrackerSyncSession?
     package let settingsStore: ViewSettingsStore
     package let ticketDraftStore: TicketDraftStore
+    package let savedFilterStore: SavedFilterStore
     /// Identifies this window. `"main"` is the original window and keeps the pre-multi-window storage keys.
     package let windowID: String
 
@@ -99,7 +102,13 @@ package final class AppModel {
             case "waiting-on-me": selection = .waitingOnMe
             case "parents", "epics": selection = .parents
             case "milestones": selection = .milestones
-            default: if saved.hasPrefix("project:") { selection = .project(String(saved.dropFirst(8))) }
+            default:
+                if saved.hasPrefix("project:") {
+                    selection = .project(String(saved.dropFirst(8)))
+                } else if saved.hasPrefix("saved-filter:") {
+                    let id = String(saved.dropFirst(13))
+                    if savedFilters.contains(where: { $0.id == id }) { selection = .savedFilter(id) }
+                }
             }
             path = (defaults.stringArray(forKey: pathKey) ?? []).compactMap { entry in
                 if entry.hasPrefix("ticket:") { return .ticket(String(entry.dropFirst(7))) }
@@ -125,6 +134,7 @@ package final class AppModel {
             case .parents: "parents"
             case .milestones: "milestones"
             case .project(let id): "project:\(id)"
+            case .savedFilter(let id): "saved-filter:\(id)"
             }
         defaults.set(saved, forKey: navigationKey("selection"))
         defaults.set(
@@ -190,6 +200,8 @@ package final class AppModel {
     }
 
     package var creation: CreationRequest?
+    /// The sidebar's "Saved Filters". Kept in `savedFilterStore`, so every window shows the same ones.
+    package private(set) var savedFilters: [SavedFilter] = []
     package var projectEditor: ProjectEditorRequest?
     package var error: PresentedError?
     package var picker: PickerRequest?
@@ -223,6 +235,7 @@ package final class AppModel {
         trackerSync: TrackerSyncSession? = nil,
         settingsStore: ViewSettingsStore = ViewSettingsStore(),
         ticketDraftStore: TicketDraftStore = TicketDraftStore(),
+        savedFilterStore: SavedFilterStore = SavedFilterStore(),
         feed: ChangeFeed? = nil,
         windowID: String = AppModel.mainWindowID
     ) {
@@ -230,6 +243,8 @@ package final class AppModel {
         self.trackerSync = trackerSync
         self.settingsStore = settingsStore
         self.ticketDraftStore = ticketDraftStore
+        self.savedFilterStore = savedFilterStore
+        self.savedFilters = savedFilterStore.load()
         self.feed = feed ?? ChangeFeed(store: store)
         self.windowID = windowID
     }
@@ -239,7 +254,7 @@ package final class AppModel {
     package func makeWindowModel(windowID: String, settingsStore: ViewSettingsStore) -> AppModel {
         AppModel(
             store: store, trackerSync: trackerSync, settingsStore: settingsStore,
-            ticketDraftStore: ticketDraftStore, feed: feed, windowID: windowID)
+            ticketDraftStore: ticketDraftStore, savedFilterStore: savedFilterStore, feed: feed, windowID: windowID)
     }
 
     package func start() {
@@ -273,14 +288,65 @@ package final class AppModel {
             let references = try await store.ticketReferenceIndex()
             markdownTickets = MarkdownTicketIndex(
                 idsByIdentifier: references.idsByIdentifier, identifiersByID: references.identifiersByID)
+            savedFilters = savedFilterStore.load()
             hasLoaded = true
 
+            if case .savedFilter(let id) = selection, !savedFilters.contains(where: { $0.id == id }) {
+                selection = .allTasks
+            }
             // A selected project that was deleted or archived elsewhere falls back to All Tasks.
             if case .project(let id) = selection, !projects.contains(where: { $0.id == id }) {
                 selection = .allTasks
             }
         } catch {
             present(error)
+        }
+    }
+
+    // MARK: Saved filters
+
+    package func savedFilter(id: String) -> SavedFilter? { savedFilters.first { $0.id == id } }
+
+    /// Saves the filters set on a list under a name, and shows the new saved filter.
+    @discardableResult
+    package func saveFilter(named name: String, from settings: ViewSettings, scope: Scope) -> SavedFilter? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var projectID: String?
+        if case .project(let id) = scope { projectID = id }
+        let filter = SavedFilter(name: trimmed, settings: settings, projectID: projectID)
+        savedFilters = savedFilterStore.load() + [filter]
+        savedFilterStore.save(savedFilters)
+        selection = .savedFilter(filter.id)
+        return filter
+    }
+
+    /// Stores the criteria of a saved filter after its filter bar changed them.
+    package func updateSavedFilter(id: String, from settings: ViewSettings) {
+        var all = savedFilterStore.load()
+        guard let index = all.firstIndex(where: { $0.id == id }) else { return }
+        all[index].update(from: settings)
+        guard all != savedFilters else { return }
+        savedFilterStore.save(all)
+        savedFilters = all
+    }
+
+    package func deleteSavedFilter(id: String) {
+        let remaining = savedFilterStore.load().filter { $0.id != id }
+        savedFilterStore.save(remaining)
+        savedFilters = remaining
+        if selection == .savedFilter(id) { selection = .allTasks }
+    }
+
+    /// The form for a new ticket created from the current sidebar selection: a project or saved filter
+    /// passes its project, labels, status and priority on to the ticket.
+    package func newTicketRequest(parentID: String? = nil) -> CreationRequest {
+        switch selection {
+        case .project(let id): CreationRequest(projectID: id, parentID: parentID)
+        case .savedFilter(let id):
+            savedFilter(id: id).map { CreationRequest(filter: $0, parentID: parentID) }
+                ?? CreationRequest(parentID: parentID)
+        case .allTasks, .waitingOnMe, .parents, .milestones: CreationRequest(parentID: parentID)
         }
     }
 
@@ -586,18 +652,29 @@ package struct CreationRequest: Identifiable {
     package var parentID: String?
     package var status: TicketStatus = .todo
     package var priority: TicketPriority = .none
+    /// Labels the new ticket starts with (ids), inherited from a saved filter.
+    package var labelIDs: [String] = []
     /// Set when the form was reopened by "Create more": the toggle starts on.
     package var createMore = false
 
     package init(
         projectID: String? = nil, parentID: String? = nil, status: TicketStatus = .todo,
-        priority: TicketPriority = .none, createMore: Bool = false
+        priority: TicketPriority = .none, labelIDs: [String] = [], createMore: Bool = false
     ) {
+        self.labelIDs = labelIDs
         self.projectID = projectID
         self.parentID = parentID
         self.status = status
         self.priority = priority
         self.createMore = createMore
+    }
+
+    /// A ticket created while a saved filter is showing inherits the filter's project, labels, status and priority.
+    package init(filter: SavedFilter, parentID: String? = nil) {
+        let defaults = filter.creationDefaults
+        self.init(
+            projectID: defaults.projectID, parentID: parentID, status: defaults.status, priority: defaults.priority,
+            labelIDs: defaults.labelIDs)
     }
 }
 

@@ -67,11 +67,15 @@ package final class TicketListModel {
     package private(set) var openMilestoneCounts: [String: Int] = [:]
     package private(set) var hasLoaded = false
 
-    package init(scope: Scope, store: ArcStore, settingsStore: ViewSettingsStore) {
+    /// With a `savedFilter`, its criteria replace the remembered filters: the saved filter is the source of truth.
+    package init(
+        scope: Scope, store: ArcStore, settingsStore: ViewSettingsStore, savedFilter: SavedFilter? = nil
+    ) {
         self.scope = scope
         self.store = store
         self.settingsStore = settingsStore
-        self.settings = settingsStore.settings(for: scope)
+        let remembered = settingsStore.settings(for: scope)
+        self.settings = savedFilter?.applying(to: remembered) ?? remembered
     }
 
     // MARK: Query
@@ -80,7 +84,7 @@ package final class TicketListModel {
     package nonisolated static func query(for scope: Scope, settings: ViewSettings) -> TicketQuery {
         var query = TicketQuery(includeClosed: true)
         switch scope {
-        case .allTasks:
+        case .allTasks, .savedFilter:
             query.projectIds = settings.projectFilter
         case .waitingOnMe:
             query.projectIds = settings.projectFilter
@@ -101,6 +105,7 @@ package final class TicketListModel {
         }
         query.priorities = Set(settings.priorityFilter.compactMap(TicketPriority.init(rawValue:)))
         query.labelIds = settings.labelFilter
+        query.statuses = settings.statusFilter
         if case .project = scope { query.milestoneId = settings.milestoneFilter }
         return query
     }
@@ -112,7 +117,7 @@ package final class TicketListModel {
 
             var parentQuery = TicketQuery(includeClosed: true)
             switch scope {
-            case .allTasks: parentQuery.projectIds = settings.projectFilter
+            case .allTasks, .savedFilter: parentQuery.projectIds = settings.projectFilter
             case .waitingOnMe:
                 parentQuery.projectIds = settings.projectFilter
                 parentQuery.waitingOn = .user

@@ -10,7 +10,11 @@ struct TicketsView: View {
     @State private var milestone: Milestone?
 
     init(scope: Scope, app: AppModel) {
-        _model = State(initialValue: TicketListModel(scope: scope, store: app.store, settingsStore: app.settingsStore))
+        var savedFilter: SavedFilter?
+        if case .savedFilter(let id) = scope { savedFilter = app.savedFilter(id: id) }
+        _model = State(
+            initialValue: TicketListModel(
+                scope: scope, store: app.store, settingsStore: app.settingsStore, savedFilter: savedFilter))
     }
 
     private struct ReloadKey: Equatable {
@@ -30,6 +34,7 @@ struct TicketsView: View {
         case .project(let id): app.project(id: id)?.name ?? "Project"
         case .children: parentTitle ?? "Sub-tickets"
         case .milestone: milestone?.name ?? "Milestone"
+        case .savedFilter(let id): app.savedFilter(id: id)?.name ?? "Saved Filter"
         }
     }
 
@@ -60,7 +65,7 @@ struct TicketsView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    app.creation = CreationRequest(projectID: defaultProjectID, parentID: parentID)
+                    app.creation = creationRequest
                 } label: {
                     Label("New Ticket", systemImage: "plus")
                 }
@@ -73,6 +78,10 @@ struct TicketsView: View {
             await loadParentTitle()
             await loadMilestone()
         }
+        .onChange(of: model.settings) {
+            // In a saved filter the filter bar edits the saved filter itself.
+            if case .savedFilter(let id) = model.scope { app.updateSavedFilter(id: id, from: model.settings) }
+        }
         .onChange(of: app.layoutToggleRequests) {
             model.settings.layout = model.settings.layout.toggled
         }
@@ -84,7 +93,16 @@ struct TicketsView: View {
         case .allTasks, .waitingOnMe: model.settings.projectFilter.count == 1 ? model.settings.projectFilter.first : nil
         case .children: nil
         case .milestone: milestone?.projectId
+        case .savedFilter: nil
         }
+    }
+
+    /// The new-ticket form for this list; a saved filter's project, labels, status and priority carry over.
+    private var creationRequest: CreationRequest {
+        if case .savedFilter(let id) = model.scope, let filter = app.savedFilter(id: id) {
+            return CreationRequest(filter: filter, parentID: parentID)
+        }
+        return CreationRequest(projectID: defaultProjectID, parentID: parentID)
     }
 
     private var parentID: String? {
@@ -109,7 +127,7 @@ struct TicketsView: View {
                 message: "Create a ticket, or let an agent add one.",
                 buttonTitle: "New Ticket"
             ) {
-                app.creation = CreationRequest(projectID: defaultProjectID, parentID: parentID)
+                app.creation = creationRequest
             }
         } else if model.hasLoaded && model.tickets.isEmpty {
             EmptyStateView(
@@ -122,6 +140,7 @@ struct TicketsView: View {
                 model.settings.labelFilter = []
                 model.settings.milestoneFilter = nil
                 model.settings.priorityFilter = []
+                model.settings.statusFilter = []
                 model.settings.showSubtasks = true
             }
         } else {
@@ -138,10 +157,12 @@ struct TicketsView: View {
 struct FilterBar: View {
     @Environment(AppModel.self) private var app
     @Bindable var model: TicketListModel
+    @State private var namingFilter = false
+    @State private var filterName = ""
 
     var body: some View {
         HStack(spacing: 8) {
-            if model.scope == .allTasks || model.scope == .waitingOnMe {
+            if model.scope.showsProject {
                 projectMenu
             }
             if case .children = model.scope {
@@ -150,6 +171,7 @@ struct FilterBar: View {
             }
             if !model.availableLabels.isEmpty { labelMenu }
             if !model.availableMilestones.isEmpty { milestoneMenu }
+            statusMenu
             priorityMenu
             Toggle(isOn: $model.settings.showSubtasks) {
                 Text("Show sub-tickets").font(Theme.metaFont)
@@ -164,6 +186,7 @@ struct FilterBar: View {
                 .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
+            if canSaveFilter { saveFilterButton }
             if model.settings.hasActiveFilters {
                 Button("Clear filters") {
                     model.settings.projectFilter = []
@@ -171,6 +194,7 @@ struct FilterBar: View {
                     model.settings.labelFilter = []
                     model.settings.milestoneFilter = nil
                     model.settings.priorityFilter = []
+                    model.settings.statusFilter = []
                     model.settings.showSubtasks = true
                 }
                 .buttonStyle(.plain)
@@ -181,6 +205,85 @@ struct FilterBar: View {
         .padding(.horizontal, 14)
         .frame(height: 38)
         .background(Theme.bgContent)
+    }
+
+    /// Filters can be saved from any list that isn't already a saved filter. Labels, projects, statuses and
+    /// priorities are what a saved filter keeps.
+    private var canSaveFilter: Bool {
+        switch model.scope {
+        case .allTasks, .waitingOnMe, .project:
+            !model.settings.projectFilter.isEmpty || !model.settings.labelFilter.isEmpty
+                || !model.settings.statusFilter.isEmpty || !model.settings.priorityFilter.isEmpty
+        case .children, .milestone, .savedFilter: false
+        }
+    }
+
+    private var saveFilterButton: some View {
+        Button {
+            filterName = ""
+            namingFilter = true
+        } label: {
+            Label("Save Filter…", systemImage: "plus.circle").font(Theme.metaFont)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.textSecondary)
+        .help("Save these filters to the sidebar")
+        .popover(isPresented: $namingFilter, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Save Filter").font(.system(size: 13, weight: .semibold))
+                TextField("Name", text: $filterName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                    .onSubmit(commitFilter)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { namingFilter = false }
+                        .keyboardShortcut(.cancelAction)
+                        .buttonStyle(SubtleButtonStyle())
+                    Button("Save", action: commitFilter)
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(AccentButtonStyle())
+                        .disabled(filterName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(14)
+            .background(Theme.bgElevated)
+        }
+    }
+
+    private func commitFilter() {
+        guard app.saveFilter(named: filterName, from: model.settings, scope: model.scope) != nil else { return }
+        namingFilter = false
+    }
+
+    private var statusMenu: some View {
+        Menu {
+            ForEach(TicketStatus.allCases, id: \.self) { status in
+                Toggle(
+                    status.displayName,
+                    isOn: Binding(
+                        get: { model.settings.statusFilter.contains(status) },
+                        set: { isOn in
+                            if isOn {
+                                model.settings.statusFilter.insert(status)
+                            } else {
+                                model.settings.statusFilter.remove(status)
+                            }
+                        }
+                    ))
+            }
+        } label: {
+            FlatChip(
+                title: model.settings.statusFilter.isEmpty
+                    ? "Status" : "Status · \(model.settings.statusFilter.count)",
+                systemImage: "circle.dashed",
+                isActive: !model.settings.statusFilter.isEmpty
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 
     private var projectMenu: some View {

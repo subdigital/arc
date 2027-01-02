@@ -143,6 +143,7 @@ private struct ContentRoot: View {
         case .allTasks: TicketsView(scope: .allTasks, app: app).id("all")
         case .waitingOnMe: TicketsView(scope: .waitingOnMe, app: app).id("waiting-on-me")
         case .project(let id): TicketsView(scope: .project(id), app: app).id(id)
+        case .savedFilter(let id): TicketsView(scope: .savedFilter(id), app: app).id("saved-filter:\(id)")
         case .parents: ParentsOverview()
         case .milestones: MilestonesOverview()
         }

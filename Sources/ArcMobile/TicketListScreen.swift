@@ -63,7 +63,7 @@
 
         private var creationRequest: CreationRequest {
             switch scope {
-            case .allTasks, .waitingOnMe: CreationRequest()
+            case .allTasks, .waitingOnMe, .savedFilter: CreationRequest()
             case .project(let id): CreationRequest(projectID: id)
             case .children(let id): CreationRequest(parentID: id)
             case .milestone: CreationRequest()

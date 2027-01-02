@@ -16,6 +16,8 @@ struct CreateTicketSheet: View {
     @State private var priority: TicketPriority
     @State private var createMore: Bool
     @State private var parent: Ticket?
+    /// Labels inherited from a saved filter; the ticket gets them when it is created.
+    @State private var labels: [TicketLabel] = []
     @State private var showingParentPicker = false
     @State private var hasLoadedDraft = false
     @State private var restoredSavedDraft = false
@@ -96,6 +98,11 @@ struct CreateTicketSheet: View {
         .task(id: projectID) {
             // Synced databases number tickets from a reserved block; ask for one as soon as the project is known.
             if let projectID { try? await app.store.prepareTicketNumbers(projectId: projectID) }
+        }
+        .task {
+            guard !request.labelIDs.isEmpty else { return }
+            let wanted = Set(request.labelIDs)
+            labels = ((try? await app.store.labels()) ?? []).filter { wanted.contains($0.id) }
         }
         .task(id: parentID) {
             guard let parentID else {
@@ -182,6 +189,15 @@ struct CreateTicketSheet: View {
                 }
                 .environment(app)
             }
+            if !labels.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "tag").font(.system(size: 11))
+                    Text(labels.map(\.name).joined(separator: ", ")).lineLimit(1)
+                }
+                .modifier(Pill(isSet: true))
+                .help("Labels from the saved filter")
+                .accessibilityLabel("Labels: \(labels.map(\.name).joined(separator: ", "))")
+            }
             Spacer(minLength: 0)
         }
     }
@@ -244,6 +260,10 @@ struct CreateTicketSheet: View {
         )
         Task {
             guard let ticket = await app.perform({ try await app.store.createTicket(new) }) else { return }
+            if !labels.isEmpty {
+                let names = labels.map(\.name)
+                await app.perform { try await app.store.setLabels(ticketId: ticket.id, names: names) }
+            }
             if !pendingImages.isEmpty {
                 let resolved = await resolve(pendingImages, in: description, ticketID: ticket.id)
                 if resolved != description {
@@ -263,6 +283,7 @@ struct CreateTicketSheet: View {
                 parentID: parentID,
                 status: status,
                 priority: priority,
+                labelIDs: request.labelIDs,
                 createMore: true
             )
             try? await Task.sleep(for: .milliseconds(350))

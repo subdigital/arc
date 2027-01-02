@@ -47,6 +47,20 @@ struct SidebarView: View {
                 }
             }
 
+            if !app.savedFilters.isEmpty {
+                Section("Saved Filters") {
+                    ForEach(app.savedFilters) { filter in
+                        Label(filter.name, systemImage: "line.3.horizontal.decrease.circle")
+                            .tag(SidebarSelection.savedFilter(filter.id))
+                            .contextMenu {
+                                Button("Delete Saved Filter", role: .destructive) {
+                                    app.deleteSavedFilter(id: filter.id)
+                                }
+                            }
+                    }
+                }
+            }
+
             if !app.archivedProjects.isEmpty {
                 Section {
                     DisclosureGroup("Archived", isExpanded: $archivedExpanded) {
