@@ -72,8 +72,25 @@ struct LabelPicker: View {
     }
 
     private var matches: [TicketLabel] {
-        let query = text.trimmingCharacters(in: .whitespaces).lowercased()
-        return query.isEmpty ? all : all.filter { $0.nameKey.contains(query) }
+        Self.rank(all, query: text)
+    }
+
+    /// Labels matching `query`, best first: exact, then prefix, then word-prefix, then substring matches.
+    nonisolated static func rank(_ labels: [TicketLabel], query: String) -> [TicketLabel] {
+        let query = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return labels }
+        func score(_ key: String) -> Int? {
+            if key == query { return 0 }
+            if key.hasPrefix(query) { return 1 }
+            if key.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) {
+                return 2
+            }
+            return key.contains(query) ? 3 : nil
+        }
+        return labels.enumerated()
+            .compactMap { index, label in score(label.nameKey).map { (label, $0, index) } }
+            .sorted { ($0.1, $0.2) < ($1.1, $1.2) }
+            .map(\.0)
     }
 
     private var canCreate: Bool {
@@ -98,7 +115,7 @@ struct LabelPicker: View {
                     moveHighlight(-1)
                     return .handled
                 }
-                .onChange(of: text) { _, _ in highlighted = nil }
+                .onChange(of: text) { _, _ in highlighted = matches.isEmpty ? nil : 0 }
             Divider().overlay(Theme.border)
             ScrollViewReader { proxy in
                 ScrollView {
