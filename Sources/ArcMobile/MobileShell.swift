@@ -183,6 +183,8 @@
             switch selection {
             case .allTasks: TicketListScreen(scope: .allTasks, title: "All Tasks")
             case .waitingOnMe: TicketListScreen(scope: .waitingOnMe, title: "Waiting on Me")
+            case .savedFilter(let id):
+                TicketListScreen(scope: .savedFilter(id), title: app.savedFilter(id: id)?.name ?? "Saved Filter")
             case .parents: ParentsScreen()
             case .milestones: MilestonesScreen()
             case .project(let id): TicketListScreen(scope: .project(id), title: app.project(id: id)?.name ?? "Project")

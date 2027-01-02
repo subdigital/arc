@@ -9,9 +9,16 @@ package enum Scope: Hashable, Sendable {
     case children(String)
     /// One milestone, across the project it belongs to.
     case milestone(String)
+    /// A saved filter from the sidebar.
+    case savedFilter(String)
 
     /// Whether rows should name their project (scopes that span projects).
-    package var showsProject: Bool { self == .allTasks || self == .waitingOnMe }
+    package var showsProject: Bool { 
+        switch self {
+        case .allTasks, .waitingOnMe, .savedFilter: true
+        case .project, .children, .milestone: false
+        }
+    }
 
     package var storageKey: String {
         switch self {
@@ -20,6 +27,7 @@ package enum Scope: Hashable, Sendable {
         case .project(let id): "project:\(id)"
         case .children(let id): "children:\(id)"
         case .milestone(let id): "milestone:\(id)"
+        case .savedFilter(let id): "saved-filter:\(id)"
         }
     }
 }
@@ -39,6 +47,7 @@ package struct ViewSettings: Codable, Equatable, Sendable {
     package var labelFilter: Set<String> = []
     package var milestoneFilter: String?
     package var priorityFilter: Set<Int> = []
+    package var statusFilter: Set<TicketStatus> = []
     package var showSubtasks = true
     /// Board only: whether the Canceled column is shown.
     package var showCanceled = false
@@ -47,15 +56,16 @@ package struct ViewSettings: Codable, Equatable, Sendable {
 
     package var hasActiveFilters: Bool {
         !projectFilter.isEmpty || parentFilter != nil || !labelFilter.isEmpty || milestoneFilter != nil
-            || !priorityFilter.isEmpty || !showSubtasks
+            || !priorityFilter.isEmpty || !statusFilter.isEmpty || !showSubtasks
     }
 
     package init(
         layout: TicketLayout = .list, projectFilter: Set<String> = [], parentFilter: String? = nil,
         labelFilter: Set<String> = [], milestoneFilter: String? = nil, priorityFilter: Set<Int> = [],
-        showSubtasks: Bool = true, showCanceled: Bool = false,
+        statusFilter: Set<TicketStatus> = [], showSubtasks: Bool = true, showCanceled: Bool = false,
         collapsedStatuses: Set<TicketStatus> = [.done, .canceled]
     ) {
+        self.statusFilter = statusFilter
         self.layout = layout
         self.projectFilter = projectFilter
         self.parentFilter = parentFilter
@@ -65,6 +75,24 @@ package struct ViewSettings: Codable, Equatable, Sendable {
         self.showSubtasks = showSubtasks
         self.showCanceled = showCanceled
         self.collapsedStatuses = collapsedStatuses
+    }
+
+    /// Settings saved before a field existed decode with that field's default.
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = ViewSettings()
+        layout = try container.decodeIfPresent(TicketLayout.self, forKey: .layout) ?? defaults.layout
+        projectFilter = try container.decodeIfPresent(Set<String>.self, forKey: .projectFilter) ?? []
+        parentFilter = try container.decodeIfPresent(String.self, forKey: .parentFilter)
+        labelFilter = try container.decodeIfPresent(Set<String>.self, forKey: .labelFilter) ?? []
+        milestoneFilter = try container.decodeIfPresent(String.self, forKey: .milestoneFilter)
+        priorityFilter = try container.decodeIfPresent(Set<Int>.self, forKey: .priorityFilter) ?? []
+        statusFilter = try container.decodeIfPresent(Set<TicketStatus>.self, forKey: .statusFilter) ?? []
+        showSubtasks = try container.decodeIfPresent(Bool.self, forKey: .showSubtasks) ?? true
+        showCanceled = try container.decodeIfPresent(Bool.self, forKey: .showCanceled) ?? false
+        collapsedStatuses =
+            try container.decodeIfPresent(Set<TicketStatus>.self, forKey: .collapsedStatuses)
+            ?? defaults.collapsedStatuses
     }
 }
 

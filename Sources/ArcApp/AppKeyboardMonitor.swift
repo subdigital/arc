@@ -98,9 +98,7 @@ final class AppKeyboardMonitor {
         guard flags.subtracting(.shift).isEmpty, let characters = event.characters else { return false }
         switch characters {
         case "c" where flags.isEmpty:
-            var projectID: String?
-            if case .project(let id) = app.selection { projectID = id }
-            app.creation = CreationRequest(projectID: projectID)
+            app.creation = app.newTicketRequest()
             return true
         case "?":
             app.showingShortcuts = true
