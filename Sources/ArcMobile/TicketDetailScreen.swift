@@ -22,6 +22,7 @@
         @State private var importingFile = false
         @State private var photoItems: [PhotosPickerItem] = []
         @State private var previewURL: URL?
+        @State private var gallery: AttachmentGalleryRequest?
         @State private var titleDraft = ""
         @FocusState private var titleFocused: Bool
 
@@ -60,6 +61,7 @@
                 }
             )
             .quickLookPreview($previewURL)
+            .fullScreenCover(item: $gallery) { AttachmentGallery(request: $0) }
             .sheet(item: $editor) { request in TextEditorSheet(request: request) }
             .sheet(item: $relationPicking) { kind in
                 TicketPickerSheet(title: kind.title, excluding: [ticketID]) { other in
@@ -372,7 +374,7 @@
             Section("Links & Files") {
                 ForEach(detail.attachments) { attachment in
                     Button {
-                        Task { await open(attachment) }
+                        Task { await open(attachment, in: detail.attachments) }
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
@@ -417,13 +419,17 @@
             await app.perform { try await app.store.removeRelation(from: from, to: to, type: kind.type) }
         }
 
-        private func open(_ attachment: Attachment) async {
+        private func open(_ attachment: Attachment, in all: [Attachment]) async {
             if attachment.kind == .link, let string = attachment.url, let url = URL(string: string) {
                 if MarkdownLinker.isTicketURL(url) {
                     _ = MobileLinks.route(url, app: app, attachment: nil)
                 } else {
                     await UIApplication.shared.open(url)
                 }
+                return
+            }
+            if let request = AttachmentGalleryRequest(attachments: all, opening: attachment.id) {
+                gallery = request
                 return
             }
             await preview(attachment: attachment.id)

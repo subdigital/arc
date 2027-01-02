@@ -355,6 +355,7 @@ struct AttachmentsSection: View {
     @State private var addingLink = false
     @State private var linkURL = ""
     @State private var linkTitle = ""
+    @State private var gallery: AttachmentGalleryRequest?
 
     private var images: [Attachment] { attachments.filter { $0.kind == .file && $0.isImage } }
     private var others: [Attachment] { attachments.filter { !($0.kind == .file && $0.isImage) } }
@@ -390,7 +391,11 @@ struct AttachmentsSection: View {
             if !images.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(images) { ImageThumb(attachment: $0) }
+                        ForEach(images) { image in
+                            ImageThumb(attachment: image) {
+                                gallery = AttachmentGalleryRequest(attachments: attachments, opening: image.id)
+                            }
+                        }
                     }
                 }
             }
@@ -405,6 +410,7 @@ struct AttachmentsSection: View {
                 Text("No attachments").font(Theme.rowFont).foregroundStyle(Theme.textTertiary)
             }
         }
+        .sheet(item: $gallery) { AttachmentGallery(request: $0) }
         .dropDestination(for: URL.self) { urls, _ in
             addFiles(urls.filter(\.isFileURL))
             return !urls.isEmpty
@@ -461,12 +467,11 @@ struct AttachmentsSection: View {
 private struct ImageThumb: View {
     @Environment(AppModel.self) private var app
     let attachment: Attachment
+    let show: () -> Void
 
     var body: some View {
         let url = app.store.fileURL(for: attachment)
-        Button {
-            Task { await app.openAttachment(attachment.id) }
-        } label: {
+        Button(action: show) {
             Group {
                 if let url, let image = NSImage(contentsOf: url) {
                     Image(nsImage: image).resizable().scaledToFill()
